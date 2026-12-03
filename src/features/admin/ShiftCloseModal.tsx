@@ -42,7 +42,7 @@ export const ShiftCloseModal: React.FC<ShiftCloseModalProps> = ({
 }) => {
   const { currentShift, closeShift } = useShiftStore();
   const { dailyPrepStock, products, adjustStockPhysicalCount } = useStockStore();
-  const { payments, tabs, tables, closeTabAtomic } = useTableStore();
+  const { payments, tabs, tables, settleOpenTabsWithPix } = useTableStore();
   const { deliveryOrders } = useDeliveryStore();
   const { currentProfile } = useAuthStore();
 
@@ -110,24 +110,10 @@ export const ShiftCloseModal: React.FC<ShiftCloseModalProps> = ({
       const label = isLocalTableNumber(number) ? tableShortLabel({ number: number! }, customer) : customer && customer !== mesa ? `${mesa} · ${customer}` : mesa;
       return { tab: t, label, missing };
     });
-  const paidOpenTabs = openTabs.filter((t) => t.missing <= 0);
-  const unpaidOpenTabs = openTabs.filter((t) => t.missing > 0);
-
-  const closePaidTabs = () => {
-    setErrorMessage(null);
-    const failed: string[] = [];
-    paidOpenTabs.forEach(({ tab, label }) => {
-      try { closeTabAtomic(currentShift.id, tab.id, currentProfile.id); } catch { failed.push(label); }
-    });
-    if (failed.length) setErrorMessage(`Não foi possível encerrar: ${failed.join(', ')}.`);
-  };
+  const openMissingTotal = Math.round(openTabs.reduce((s, t) => s + Math.max(0, t.missing), 0) * 100) / 100;
 
   const handleFinishShift = async () => {
     setErrorMessage(null);
-    if (openTabs.length > 0) {
-      setErrorMessage('Ainda há comandas abertas neste turno. Encerre-as antes de fechar o turno.');
-      return;
-    }
     if (countedCash === null) {
       setErrorMessage('Informe o valor em dinheiro contado na gaveta.');
       return;
@@ -139,6 +125,16 @@ export const ShiftCloseModal: React.FC<ShiftCloseModalProps> = ({
     setIsSubmitting(true);
 
     try {
+      // Comandas que ficaram abertas: o que falta entra como PIX e elas são encerradas
+      if (openTabs.length > 0) {
+        const { failed } = await settleOpenTabsWithPix(currentShift.id, currentProfile.id);
+        if (failed.length) {
+          setIsSubmitting(false);
+          setErrorMessage('Não foi possível encerrar todas as comandas abertas. Confira a internet e tente de novo.');
+          return;
+        }
+      }
+
       // Ajusta contagens físicas se foram preenchidas
       shiftStockItems.forEach((stock) => {
         const count = countOf(stock.product_id);
@@ -208,7 +204,9 @@ export const ShiftCloseModal: React.FC<ShiftCloseModalProps> = ({
                   <p className="font-semibold text-amber-900">
                     {openTabs.length === 1 ? '1 comanda ainda aberta' : `${openTabs.length} comandas ainda abertas`}
                   </p>
-                  <p className="text-[13px] text-amber-900/80">O turno só fecha depois que todas as comandas forem encerradas.</p>
+                  <p className="text-[13px] text-amber-900/80">
+                    Ao fechar o turno, elas serão encerradas sozinhas{openMissingTotal > 0 ? <> e o que falta ({formatBRL(openMissingTotal)}) entra no caixa como PIX</> : null}.
+                  </p>
                 </div>
               </div>
               <ul className="divide-y divide-amber-200 rounded-lg bg-surface text-sm">
@@ -221,16 +219,7 @@ export const ShiftCloseModal: React.FC<ShiftCloseModalProps> = ({
                   </li>
                 ))}
               </ul>
-              {paidOpenTabs.length > 0 && (
-                <button type="button" onClick={closePaidTabs} className="btn-primary min-h-[44px] w-full">
-                  {paidOpenTabs.length === 1 ? 'Encerrar a comanda já paga' : `Encerrar as ${paidOpenTabs.length} comandas já pagas`}
-                </button>
-              )}
-              {unpaidOpenTabs.length > 0 && (
-                <p className="text-[13px] text-amber-900">
-                  {unpaidOpenTabs.length === 1 ? 'A comanda com valor faltando precisa' : 'As comandas com valor faltando precisam'} ser cobrada{unpaidOpenTabs.length === 1 ? '' : 's'} no Caixa (ou anulada{unpaidOpenTabs.length === 1 ? '' : 's'}, se foi engano).
-                </p>
-              )}
+              <p className="text-[13px] text-amber-900">Se alguma foi paga em dinheiro ou cartão, ou foi engano, cobre ou anule no Caixa antes de fechar.</p>
             </div>
           )}
 
@@ -410,7 +399,7 @@ export const ShiftCloseModal: React.FC<ShiftCloseModalProps> = ({
 
           <button
             onClick={handleFinishShift}
-            disabled={isSubmitting || openTabs.length > 0 || countedCash === null || (hasCashDifference && !differenceReason.trim())}
+            disabled={isSubmitting || countedCash === null || (hasCashDifference && !differenceReason.trim())}
             className="btn-danger h-11 px-6 text-sm font-bold flex items-center gap-2 rounded-xl disabled:opacity-50 shadow-xs"
             type="button"
           >

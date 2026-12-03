@@ -119,6 +119,7 @@ interface TableState {
   removePayment: (paymentId: string) => void;
   getTabPayments: (tabId: string) => Payment[];
   closeTabAtomic: (shiftId: string, tabId: string, userId: string) => { tab: Tab; payments: Payment[]; items: OrderItem[] };
+  settleOpenTabsWithPix: (shiftId: string, userId: string) => Promise<{ closed: number; failed: string[] }>;
   quickCloseTabAtomic: (
     shiftId: string,
     tabId: string,
@@ -1053,6 +1054,25 @@ export const useTableStore = create<TableState>((set, get) => ({
       payments: tabPayments,
       items,
     };
+  },
+
+  settleOpenTabsWithPix: async (shiftId, userId) => {
+    // Fechamento do turno (pedido do dono, 03/12): o que faltar em cada comanda aberta
+    // entra como PIX e a comanda é encerrada, para o caixa fechar sem cobrar uma a uma.
+    const open = get().tabs.filter((t) => t.shift_id === shiftId && t.status === 'OPEN');
+    const failed: string[] = [];
+    for (const tab of open) {
+      try {
+        const paid = sumMoney(get().payments.filter((p) => p.tab_id === tab.id && p.status === 'PAID').map((p) => p.amount));
+        const missing = fromCents(toCents(tab.total) - toCents(paid));
+        if (missing > 0) get().addPaymentAtomic(shiftId, tab.id, missing, 'PIX', userId, 'Fechamento automático do turno');
+        get().closeTabAtomic(shiftId, tab.id, userId);
+      } catch {
+        failed.push(tab.id);
+      }
+    }
+    await Promise.allSettled(open.map((t) => pendingPayments.get(t.id)));
+    return { closed: open.length - failed.length, failed };
   },
 
   quickCloseTabAtomic: (shiftId, tabId, amount, method, userId, notes) => {
