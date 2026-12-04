@@ -50,6 +50,9 @@ const DEFAULT_RICE_OPTIONS = [
 ];
 
 const DEFAULT_NON_SKEWER = '8';
+// Acima disso a abertura pede confirmação (arroz fica de fora: as porções passam de 100)
+const SUSPICIOUS_QTY = 200;
+const SUSPICIOUS_CUBAS = 30;
 const DEFAULT_RICE_PORTIONS = '130';
 
 export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose }) => {
@@ -310,6 +313,14 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
         setErrorMsg('Escolha os arrozes de hoje: toque nos botões em "Quais arrozes tem hoje?" (lá em cima).');
         document.getElementById('shift-open-rice')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
+      }
+
+      // Número fora do normal (ex.: 1026 picanhas em 03/12, erro de digitação): pede confirmação
+      const isRiceId = (id: string) => { const p = stockProducts.find((x) => x.id === id); return !!p && isRice(p); };
+      const exaggerated = items.filter((i) => !isRiceId(i.productId)).filter((i) => (i.quantity ?? 0) > SUSPICIOUS_QTY || (i.cubasCount ?? 0) > SUSPICIOUS_CUBAS);
+      if (exaggerated.length) {
+        const lines = exaggerated.map((i) => `${stockProducts.find((p) => p.id === i.productId)?.name ?? 'Item'}: ${i.cubasCount ? `${i.cubasCount} cubas` : i.quantity}`).join('\n');
+        if (!window.confirm(`Confira estas quantidades, parecem muito altas:\n\n${lines}\n\nEstá certo? OK = abrir assim. Cancelar = corrigir.`)) return;
       }
 
       {
