@@ -46,7 +46,7 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
   const [doneness, setDoneness] = useState<MeatDoneness | null>(null);
   const [notes, setNotes] = useState<string>('');
   const [rice, setRice] = useState<string | null>(null);
-  const [returnStock, setReturnStock] = useState<boolean>(true);
+  const [returnStock, setReturnStock] = useState<boolean>(item?.status !== 'IN_PREPARATION'); // na brasa: a carne já foi usada, só volta se marcar (04/12)
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   // Redefine valores iniciais ao abrir ou mudar de item
@@ -333,7 +333,7 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
               {/* Opção de devolução ao estoque se já estava na brasa */}
               {item.status === 'IN_PREPARATION' && (
                 <div className="flex items-center justify-between text-sm pt-1 text-ink-secondary">
-                  <span>Devolver item cancelado ao estoque do turno?</span>
+                  <span>A carne não foi para a brasa? Marque para voltar ao estoque</span>
                   <input
                     type="checkbox"
                     checked={returnStock}
