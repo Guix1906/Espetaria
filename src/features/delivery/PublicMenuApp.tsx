@@ -10,7 +10,7 @@ import { DINE_IN_NOTE } from '../../lib/deliveryStatus';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
 import { menuPhotoUrl } from '../../lib/imageOptimization';
 import { getProductAvailability, menuFlavors } from '../../lib/productAvailability';
-import { isWithinStoreHours, storeClosedText } from '../../lib/storeHours';
+import { isDeliveryManuallyClosed, isWithinStoreHours, storeClosedText } from '../../lib/storeHours';
 import { loadMenuForm, saveMenuForm } from '../../lib/menuDraft';
 import { expandUnits, groupUnits } from '../waiter/orderUnits';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
@@ -325,7 +325,10 @@ export function PublicMenuApp() {
   // Relógio de minuto em minuto: às 23h (ou à 0h de quarta) o cardápio fecha sozinho
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(id); }, []);
-  const isOpen = currentShift?.status === 'ABERTO' && isWithinStoreHours(now, settings.delivery_open_override_date, settings.delivery_cutoff_time, settings.updated_at);
+  const isOpen = currentShift?.status === 'ABERTO' && isWithinStoreHours(now, settings.delivery_open_override_date, null, settings.updated_at);
+  // "Pausar delivery" fecha só a entrega: consumo local e retirada continuam
+  const deliveryPaused = isDeliveryManuallyClosed(now, settings.delivery_cutoff_time, settings.updated_at);
+  const modeOptions = deliveryPaused ? MODE_OPTIONS.filter((o) => o.id !== 'DELIVERY') : MODE_OPTIONS;
 
   // Atualizar a página: continua na mesma etapa, com a sacola e as escolhas guardadas
   const [step, setStep] = useState<Step>(() => {
@@ -336,6 +339,7 @@ export function PublicMenuApp() {
   });
   const [savedForm] = useState(() => loadMenuForm<{ orderMode: OrderMode; payment: DeliveryPaymentMethod; changeFor: string; noChange: boolean; otherChange: boolean }>());
   const [orderMode, setOrderMode] = useState<OrderMode>(savedForm.orderMode ?? 'DELIVERY');
+  useEffect(() => { if (deliveryPaused && orderMode === 'DELIVERY') setOrderMode('PICKUP'); }, [deliveryPaused, orderMode]);
   const [query, setQuery] = useState('');
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
@@ -531,6 +535,7 @@ export function PublicMenuApp() {
     setFormError(null);
     const err = validateDelivery() || validatePayment();
     if (err) { setFormError(err); return; }
+    if (deliveryPaused && orderMode === 'DELIVERY') { setOrderMode('PICKUP'); setFormError('A entrega está pausada agora. Escolha retirada ou consumir no local.'); return; }
     if (!currentShift || !isOpen) { setFormError('A loja está fechada no momento. Aguarde a abertura para enviar o pedido.'); return; }
     setSending(true);
     try {
@@ -589,7 +594,7 @@ export function PublicMenuApp() {
       ) : (
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
       )}
-      {isOpen ? `Aberto agora · ${isPickup ? pickupEta : deliveryEta}` : `Fechado no momento · ${storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at)}`}
+      {isOpen ? `Aberto agora · ${isPickup ? pickupEta : deliveryEta}${deliveryPaused ? ' · entrega pausada, só retirada e consumo local' : ''}` : `Fechado no momento · ${storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at)}`}
     </p>
   );
   const logo = <img src="/brand/logo-sabor-da-carne-288.webp" alt="" width={56} height={56} className="h-14 w-14 shrink-0 rounded-full border border-[#e8b64a] object-cover" />;
@@ -902,7 +907,7 @@ export function PublicMenuApp() {
         <TopBar title={isPickup ? localLabel : 'Entrega'} onBack={back} />
         <Progress n={1} />
         <div className="space-y-5 px-5 pt-5">
-          <Segmented label="Como você quer receber" value={orderMode} onChange={setOrderMode} options={MODE_OPTIONS} />
+          <Segmented label="Como você quer receber" value={orderMode} onChange={setOrderMode} options={modeOptions} />
           {deliveryFields()}
           {formError && <Alert>{formError}</Alert>}
         </div>
@@ -965,7 +970,7 @@ export function PublicMenuApp() {
             <section>
               <h2 className="mb-4 flex items-center gap-3 text-[20px] font-semibold">{num(1)}Como você quer receber?</h2>
               <div className="mb-5 grid grid-cols-3 gap-3">
-                {MODE_OPTIONS.map((m) => m.id).map((t) => <button key={t} type="button" role="radio" aria-checked={orderMode === t} onClick={() => setOrderMode(t)} className={`flex items-center gap-3 rounded-md bg-surface text-left ${orderMode === t ? 'border-2 border-brand-500 p-[15px]' : 'border border-line p-4'}`}><Radio on={orderMode === t} /><span><span className="block text-[16px] font-semibold">{MODE_OPTIONS.find((m) => m.id === t)!.label}</span><span className="block text-[14px] text-ink-muted">{t === 'DELIVERY' ? `${deliveryEta}${zones.length ? ` · a partir de ${formatBRL(minFee)}` : ''}` : `${pickupEta} · sem taxa`}</span></span></button>)}
+                {modeOptions.map((m) => m.id).map((t) => <button key={t} type="button" role="radio" aria-checked={orderMode === t} onClick={() => setOrderMode(t)} className={`flex items-center gap-3 rounded-md bg-surface text-left ${orderMode === t ? 'border-2 border-brand-500 p-[15px]' : 'border border-line p-4'}`}><Radio on={orderMode === t} /><span><span className="block text-[16px] font-semibold">{MODE_OPTIONS.find((m) => m.id === t)!.label}</span><span className="block text-[14px] text-ink-muted">{t === 'DELIVERY' ? `${deliveryEta}${zones.length ? ` · a partir de ${formatBRL(minFee)}` : ''}` : `${pickupEta} · sem taxa`}</span></span></button>)}
               </div>
               {deliveryFields(true)}
             </section>
@@ -1039,7 +1044,7 @@ export function PublicMenuApp() {
             <p className="mt-1.5 flex items-center gap-2.5 text-[12px] uppercase tracking-[3px] text-[#e8b64a]"><span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" />Espetos na brasa<span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" /></p>
           </div>
           <div className="mt-4 space-y-3 px-5">
-            <p className={`flex items-center gap-2.5 rounded-[10px] border px-3.5 py-2.5 text-[14px] ${isOpen ? 'border-line bg-surface-soft' : 'border-[#4a2620] bg-[#2a1a16]'}`}><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-[#d8382f]'}`} />{isOpen ? <span><b className="font-semibold">Aberto agora</b> · {isPickup ? pickupEta : deliveryEta}</span> : <span><b className="font-semibold">Fechado</b> · {storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at)}</span>}</p>
+            <p className={`flex items-center gap-2.5 rounded-[10px] border px-3.5 py-2.5 text-[14px] ${isOpen ? 'border-line bg-surface-soft' : 'border-[#4a2620] bg-[#2a1a16]'}`}><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-[#d8382f]'}`} />{isOpen ? <span><b className="font-semibold">Aberto agora</b> · {isPickup ? pickupEta : deliveryEta}{deliveryPaused && ' · entrega pausada, só retirada e consumo local'}</span> : <span><b className="font-semibold">Fechado</b> · {storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at)}</span>}</p>
             
             {searchBox}
           </div>
