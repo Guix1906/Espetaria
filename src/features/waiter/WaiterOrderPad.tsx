@@ -24,6 +24,7 @@ import { TabItemsPanel } from './TabItemsPanel';
 import { optimizeThumbnailUrl } from '../../lib/imageOptimization';
 import { syncService } from '../../lib/syncService';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
+import { canCloseTabs } from '../../lib/tabPermissions';
 
 const TOP = 'TOP';
 /** Aba Espetos: só os de carne. Assados da categoria Entradas (queijo, pão de alho, cebola) ficam em Porções, como no cardápio digital. */
@@ -58,6 +59,7 @@ interface WaiterOrderPadProps {
 export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTableTransferred }: WaiterOrderPadProps) {
   const { currentProfile } = useAuthStore();
   const canManageProducts = !dedicated && ['MASTER', 'GERENTE'].includes(currentProfile.role);
+  const canCloseTab = canCloseTabs(currentProfile.role);
   const { products, dailyPrepStock, categories: storeCategories } = useStockStore();
   const { addItem, updateQuantity, removeItem, getCart, getCartItemsCount, getCartTotal, clearCart } = useCartStore();
   const { tabs, orderItems, addOrderAtomic } = useTableStore();
@@ -517,7 +519,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
               </div>
               {cart.length > 0 && <button type="button" className="w-full text-center text-sm font-semibold text-rose-700 hover:underline" onClick={() => clearCart(table.id)}>Limpar pedido</button>}
             </div>
-            {activeTab && (
+            {activeTab && canCloseTab && (
               <div className="space-y-2 border-t border-line bg-surface-soft px-4 py-3">
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm text-ink-muted">Conta da mesa</span>
@@ -578,7 +580,8 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
         isOpen={isViewTabOpen}
         onClose={() => setIsViewTabOpen(false)}
         onRequestBill={() => { useTableStore.getState().requestBill(table.id); setBillRequested(true); setIsViewTabOpen(false); }}
-        onSettleTab={() => setIsSettlementOpen(true)}
+        // Mesa só fecha no caixa (pedido do dono, 11/12): no celular do garçom não há "Receber e encerrar"
+        onSettleTab={dedicated || !canCloseTab ? undefined : () => setIsSettlementOpen(true)}
         onTransferTable={() => { setIsViewTabOpen(false); setIsTransferModalOpen(true); }}
       />
       {activeTab && (

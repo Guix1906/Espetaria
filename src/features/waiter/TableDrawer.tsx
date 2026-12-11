@@ -11,6 +11,7 @@ import { useShiftStore } from '../../stores/useShiftStore';
 import { useTableStore } from '../../stores/useTableStore';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { askReturnToStock } from '../../lib/askReturnToStock';
+import { canCloseTabs } from '../../lib/tabPermissions';
 import type { OrderItem, RestaurantTable, Tab } from '../../types/domain';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
 
@@ -189,7 +190,7 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
             <span className="text-lg font-semibold text-ink">Total</span>
             <span className="font-mono text-3xl font-bold tabular-nums text-ink">{formatBRL(tab?.total ?? subtotal)}</span>
           </div>
-          {!paying && (
+          {!paying && canCloseTabs(currentProfile.role) && (
             <button type="button" onClick={() => setPaying(true)} className="btn-primary mt-3 min-h-[52px] w-full text-base">
               <Receipt className="h-5 w-5" aria-hidden="true" />Cobrar
             </button>

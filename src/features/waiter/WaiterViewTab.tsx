@@ -14,6 +14,7 @@ import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { usePrintStore } from '../../stores/usePrintStore';
 import { formatBRL } from '../../lib/formatters';
 import { isFreshReady } from '../../lib/productionStatus';
+import { canCloseTabs } from '../../lib/tabPermissions';
 import { useTableStore } from '../../stores/useTableStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { TabItemsPanel } from './TabItemsPanel';
@@ -39,7 +40,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   const { tabs, getTabOrderItems } = useTableStore();
   const { notify } = useFeedback();
   const { currentProfile } = useAuthStore();
-  const canSettle = ['MASTER', 'GERENTE', 'CAIXA'].includes(currentProfile.role);
+  const canSettle = canCloseTabs(currentProfile.role);
   const [printing, setPrinting] = React.useState(false);
   const [reprintingProduction, setReprintingProduction] = React.useState(false);
 
@@ -208,6 +209,9 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
                   <span className="flex items-center gap-2"><Receipt className="w-4 h-4 text-brand-700" />Pedir a conta</span>
                   <span className="text-base font-medium text-ink-muted">A conta sai na impressora da churrasqueira</span>
                 </button>
+              )}
+              {!(canSettle && onSettleTab) && (
+                <p className="text-center text-sm text-ink-muted">O pagamento e o fechamento da mesa são feitos no caixa.</p>
               )}
             </div>
           </div>
