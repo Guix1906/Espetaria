@@ -28,6 +28,9 @@ import { SectionTabs } from '../../components/ui/SectionTabs';
 import type { TableStatus } from '../../types/enums';
 import { WaiterOpenTabSheet } from './WaiterOpenTabSheet';
 import { WaiterOrderPad } from './WaiterOrderPad';
+import { isSupabaseConfigured } from '../../lib/supabase';
+import { useConnectionStore } from '../../stores/useConnectionStore';
+import { useConnectionProblem } from '../../components/layout/ConnectionBanner';
 
 interface WaiterModuleProps {
   onOpenShiftClick?: () => void;
@@ -130,6 +133,18 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   const allTables = useMemo(() => tables.filter((table) => table.active).sort((a, b) => a.number - b.number), [tables]);
   // Salão = mesas de verdade; as "mesas" internas do consumo local (nº 900+) ficam só na aba própria
   const activeTables = useMemo(() => allTables.filter((table) => !isLocalTable(table)), [allTables]);
+  // Mesas ainda não chegaram do servidor (PC sem internet, 11/12): diz isso em vez de mostrar o salão vazio
+  const tablesLoaded = useConnectionStore((s) => s.tablesLoaded);
+  const connection = useConnectionProblem().problem;
+  const tablesWaitNotice = isSupabaseConfigured && !tablesLoaded && activeTables.length === 0 && (
+    <EmptyState
+      icon={LayoutGrid}
+      title={connection ? 'Sem conexão com o servidor' : 'Carregando as mesas…'}
+      description={connection
+        ? 'Nada foi apagado: as mesas e as comandas abertas aparecem aqui assim que a internet voltar. Confira o Wi-Fi ou o cabo da loja.'
+        : 'Buscando as mesas e as comandas abertas.'}
+    />
+  );
   const openTabByTable = useMemo(() => {
     const map = new Map<string, Tab>();
     for (const tab of tabs) {
@@ -307,7 +322,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
               />
             )}
           </div>
-        ) : (<>
+        ) : tablesWaitNotice || (<>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="filter-bar" aria-label="Filtrar mesas">
             {filterOptions.map((opt) => (
@@ -567,7 +582,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
     </button>
   );
 
-  const tablesSection = (
+  const tablesSection = tablesWaitNotice || (
     <div className="space-y-3.5">
       {readyBanner}
       <div className="grid grid-cols-3 gap-1 rounded-md bg-surface-muted p-1" role="tablist" aria-label="Filtrar mesas">

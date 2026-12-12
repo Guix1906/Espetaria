@@ -1,5 +1,6 @@
 import { AccessTabs, AuthShell, ForgotPassword, PasswordField, authButton, authError, authInput, authLabel, friendlyAuthError, rememberEmail, rememberedEmail } from '../auth/AuthShell';
 import { PontoLogo } from '../../components/layout/BrandMark';
+import { ConnectionBanner, useConnectionProblem } from '../../components/layout/ConnectionBanner';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogOut, Volume2, VolumeX } from 'lucide-react';
 import { audioService } from '../../lib/audio';
@@ -70,6 +71,7 @@ export function WaiterPortal() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
+  const connection = useConnectionProblem().problem;
   const [audio, setAudio] = useState(() => audioService.getAudioEnabled());
   const [menuOpen, setMenuOpen] = useState(false);
   const profiles = availableProfiles.filter(isWaiterProfile);
@@ -243,8 +245,8 @@ export function WaiterPortal() {
           <div className="min-w-0">
             <PontoLogo size={22} />
             <p className="flex min-w-0 items-center gap-1.5 truncate text-base text-ink-muted">
-              <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${!online ? 'bg-rose-600' : isSupabaseConfigured ? 'bg-emerald-600' : 'bg-amber-500'}`} aria-hidden="true" />
-              <span className="truncate">{identified ? currentProfile.name : 'Área do garçom'}{!online ? ' · sem conexão' : ''}</span>
+              <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${!online || connection ? 'bg-rose-600' : isSupabaseConfigured ? 'bg-emerald-600' : 'bg-amber-500'}`} aria-hidden="true" />
+              <span className="truncate">{identified ? currentProfile.name : 'Área do garçom'}{!online || connection ? ' · sem conexão' : ''}</span>
             </p>
           </div>
           {identified && (
@@ -265,12 +267,13 @@ export function WaiterPortal() {
         </div>
       </header>
       <main id="waiter-content" tabIndex={-1} className="mx-auto max-w-5xl outline-none">
-        {(!isSupabaseConfigured || !online) && (
+        {!isSupabaseConfigured && (
           <div className="mx-3 mt-3 space-y-2 sm:mx-4" role="status">
-            {!isSupabaseConfigured && <p className="rounded bg-amber-50 px-3 py-2 text-base text-amber-900">Demonstração local: pedidos não são sincronizados com outros aparelhos.</p>}
-            {!online && <p className="rounded bg-rose-50 px-3 py-2 text-base text-rose-800">Sem conexão. Os pedidos não chegam à produção até a internet voltar.</p>}
+            <p className="rounded bg-amber-50 px-3 py-2 text-base text-amber-900">Demonstração local: pedidos não são sincronizados com outros aparelhos.</p>
           </div>
         )}
+        {/* Sem internet ou servidor sem responder: os pedidos não chegam à produção até voltar */}
+        {identified && <ConnectionBanner className="mx-3 mt-3 rounded-md sm:mx-4" />}
         {error && <p role="alert" className="mx-3 mt-3 rounded bg-rose-50 px-3 py-2 text-base text-rose-800 sm:mx-4">{error}</p>}
         <WaiterModule dedicated settings={
           <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">

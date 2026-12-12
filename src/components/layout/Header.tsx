@@ -1,10 +1,11 @@
-import { CalendarDays, Check, ChevronDown, Clock3, LogOut, Menu, Smartphone, UserRound, Volume2, VolumeX, WifiOff } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, Clock3, LogOut, Menu, Smartphone, UserRound, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { audioService } from '../../lib/audio';
 import { formatRole } from '../../lib/formatters';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { PrinterStatusWidget, PrinterAlertBanner } from './PrinterStatusWidget';
+import { ConnectionBanner } from './ConnectionBanner';
 import { PAGE_TITLES, type ActiveTab } from './navigation';
 
 interface HeaderProps {
@@ -17,7 +18,6 @@ interface HeaderProps {
 export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen }: HeaderProps) {
   const { currentProfile, availableProfiles, switchProfile, canSwitchProfile, signOut } = useAuthStore();
   const { currentShift } = useShiftStore();
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
   const [isAudioEnabled, setIsAudioEnabled] = useState(() => audioService.getAudioEnabled());
   const headerRef = useRef<HTMLElement>(null);
@@ -26,14 +26,6 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen }:
   const profileId = useId();
   const isManager = currentProfile.role === 'MASTER' || currentProfile.role === 'GERENTE';
   const toggleAudio = () => { const next = !isAudioEnabled; audioService.setAudioEnabled(next); setIsAudioEnabled(next); if (next) audioService.playNewOrderSound(); };
-
-  useEffect(() => {
-    const online = () => setIsOnline(true);
-    const offline = () => setIsOnline(false);
-    window.addEventListener('online', online);
-    window.addEventListener('offline', offline);
-    return () => { window.removeEventListener('online', online); window.removeEventListener('offline', offline); };
-  }, []);
 
   useEffect(() => {
     const header = headerRef.current;
@@ -170,7 +162,8 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen }:
       </div>
       {/* Faixa "Impressora sem sinal" só na Visão geral (pedido do dono, 22/11) */}
       {overview && <PrinterAlertBanner />}
-      {!isOnline && <div className="flex items-center justify-center gap-2 bg-rose-600 px-4 py-1.5 text-sm font-semibold text-white" role="alert"><WifiOff className="h-4 w-4" aria-hidden="true" />Sem conexão</div>}
+      {/* Sem internet ou servidor sem responder (PC da loja, 11/12): avisa em vez de mostrar a tela vazia */}
+      <ConnectionBanner />
     </header>
   );
 }

@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { usePrintStore } from '../stores/usePrintStore';
 import { useDeliveryStore } from '../stores/useDeliveryStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
+import { useConnectionStore } from '../stores/useConnectionStore';
 import type { RestaurantTable, Tab, Order, OrderItem, DailyPrepStock, Shift, Payment, Product, WhatsAppMessage, Category, PrinterStatusRecord } from '../types/domain';
 
 /** Lista grande de ids não cabe numa URL só: busca em partes e junta (também evita o limite de 1000 linhas). */
@@ -194,6 +195,8 @@ class SyncService {
         orders: ordersList,
         orderItems: itemsList,
       });
+      useConnectionStore.getState().markTablesLoaded();
+      useConnectionStore.getState().markOk();
 
       // 5. Busca estoque do turno se houver turno aberto
       if (shiftData) {
@@ -230,6 +233,7 @@ class SyncService {
       this.isHydrated = true;
       logger.info({ context: 'SyncService', message: 'Hidratação de dados remotos concluída com sucesso.' });
     } catch (err) {
+      useConnectionStore.getState().markFail();
       logger.error({ context: 'SyncService', message: 'Erro ao hidratar dados do Supabase', error: err });
     } finally {
       this.isHydrating = false;
@@ -606,7 +610,8 @@ class SyncService {
         supabase.from('restaurant_tables').select('*').eq('active', true).order('number', { ascending: true }),
       ]);
 
-      if (shiftErr || tabsErr || tablesErr) return;
+      if (shiftErr || tabsErr || tablesErr) { useConnectionStore.getState().markFail(); return; }
+      useConnectionStore.getState().markOk();
 
       const localShift = useShiftStore.getState().currentShift;
 
@@ -671,9 +676,11 @@ class SyncService {
         if (operationalSnapshot(mergedTables, mergedTabs) !== operationalSnapshot(store.tables, store.tabs)) {
           useTableStore.setState({ tables: mergedTables, tabs: mergedTabs });
         }
+        useConnectionStore.getState().markTablesLoaded();
       }
       await this.pollOpenTabOrders(normalizedOpenTabs.map((t) => t.id));
     } catch (err) {
+      useConnectionStore.getState().markFail();
       logger.debug({ context: 'SyncService', message: 'Aviso em pollOperationalDelta', error: err });
     } finally {
       this.isPolling = false;

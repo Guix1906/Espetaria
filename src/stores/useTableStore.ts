@@ -147,7 +147,9 @@ interface TableState {
 }
 
 export const useTableStore = create<TableState>((set, get) => ({
-  tables: INITIAL_TABLES,
+  // Com o banco, as mesas só aparecem quando chegam de lá: as 60 de exemplo, todas "livres", escondiam
+  // as comandas abertas quando o PC da loja ficou sem internet (11/12). Exemplo só na demonstração.
+  tables: isSupabaseConfigured ? [] : INITIAL_TABLES,
   tabs: [],
   orders: [],
   orderItems: [],
