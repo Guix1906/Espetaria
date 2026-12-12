@@ -25,7 +25,7 @@ import { optimizeThumbnailUrl } from '../../lib/imageOptimization';
 import { syncService } from '../../lib/syncService';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
 import { canCloseTabs } from '../../lib/tabPermissions';
-import { isTabInClosing, receiptSummary, useStaffNameMap } from '../../lib/staffNames';
+import { billRequestSummary, isTabInClosing, receiptSummary, useStaffNameMap } from '../../lib/staffNames';
 
 const TOP = 'TOP';
 /** Aba Espetos: só os de carne. Assados da categoria Entradas (queijo, pão de alho, cebola) ficam em Porções, como no cardápio digital. */
@@ -131,7 +131,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   };
 
   const activeTab = tabs.find((tab) => (tab.table_id === table.id || tab.table_id === `table-${table.number}`) && tab.status === 'OPEN');
-  const { names: staffNames, me } = useStaffNameMap([activeTab?.payment_received_by]);
+  const { names: staffNames, me } = useStaffNameMap([activeTab?.payment_received_by, activeTab?.bill_requested_by]);
   // Abriu a mesa ou o carrinho: saldo do estoque direto do banco, para o garçom nunca ver número velho
   useEffect(() => { void syncService.refreshStock(); }, [table.id, isCartDrawerOpen]);
   // Mesa aberta na lista mas sem comanda neste celular: confere no banco antes de mostrar "encerrada"
@@ -367,7 +367,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
               </div>)
           : orderSent && cartCount === 0 ? <div role="status" className="notice items-center justify-between border-emerald-200 bg-emerald-50 text-emerald-800"><div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5" aria-hidden="true" /><span>Pedido enviado à produção.</span></div><button type="button" className="icon-button bg-emerald-50 text-emerald-800" onClick={() => setOrderSent(false)} aria-label="Dispensar confirmação"><X className="h-4 w-4" /></button></div>
           : isTabInClosing(activeTab) ? <p role="status" className="notice border-brand-200 bg-brand-50 text-brand-900">Em fechamento: {receiptSummary(activeTab!, staffNames, me)}. O caixa encerra a mesa.</p>
-          : (billRequested || table.status === 'AGUARDANDO_CONTA') ? <p role="status" className="notice border-brand-200 bg-brand-50 text-brand-900">Conta pedida. Aguarde o atendimento do caixa.</p>
+          : (billRequested || table.status === 'AGUARDANDO_CONTA') ? <p role="status" className="notice border-brand-200 bg-brand-50 text-brand-900">{billRequestSummary(activeTab, staffNames, me) ?? 'Conta pedida'}. Aguarde o atendimento do caixa.</p>
           : null}
         {/* Mesa aberta sem nenhum pedido: o garçom pode desfazer (abriu a mesa errada) */}
         {activeTab && cartCount === 0 && !useTableStore.getState().getTabOrderItems(activeTab.id).some((item) => item.status !== 'CANCELLED') && (

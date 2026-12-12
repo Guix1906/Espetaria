@@ -33,7 +33,7 @@ import { OrderItem, Payment, Product, RestaurantTable, Tab } from '../../types/d
 import { PaymentMethod } from '../../types/enums';
 import { PixPaymentModal } from '../pix/PixPaymentModal';
 import { ReceiptModal } from './ReceiptModal';
-import { firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
+import { billRequestSummary, firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 interface TableSettlementModalProps {
   table: RestaurantTable;
@@ -82,9 +82,12 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   const payments = currentTab ? getTabPayments(currentTab.id) : [];
   const orders = useTableStore((s) => s.orders);
   const orderById = new Map(orders.filter((o) => o.tab_id === currentTab?.id).map((o) => [o.id, o]));
-  const { names: staffNames, me } = useStaffNameMap([...[...orderById.values()].map((o) => o.created_by), currentTab?.payment_received_by]);
+  const { names: staffNames, me } = useStaffNameMap([...[...orderById.values()].map((o) => o.created_by), currentTab?.payment_received_by, currentTab?.bill_requested_by, currentTab?.opened_by]);
   const inClosing = isTabInClosing(currentTab);
   const receiverName = inClosing ? staffNameOf(currentTab?.payment_received_by, staffNames, me) ?? 'garçom' : null;
+  const billSummary = billRequestSummary(currentTab, staffNames, me);
+  const billRequesterName = staffNameOf(currentTab?.bill_requested_by, staffNames, me);
+  const openerName = staffNameOf(currentTab?.opened_by, staffNames, me);
 
   // Permissão para editar comanda em fechamento (após pagamento parcial)
   const canEditInSettlement = ['MASTER', 'GERENTE', 'CAIXA'].includes(currentProfile.role);
@@ -386,6 +389,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   // Pagamento, de cima para baixo: saldo, forma, valor, lançar, encerrar
   const paymentBody = (
     <>
+      {billSummary && <p className="text-sm font-medium text-ink-secondary">{billSummary}</p>}
       {inClosing && currentTab.payment_received_by && (
         <div role="status" className="rounded-xl bg-brand-50 p-3 text-brand-900">
           <p className="text-base font-semibold">Em fechamento — {receiverName}</p>
@@ -633,7 +637,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
                 <h3 className="font-bold text-ink text-lg leading-none flex items-center gap-2 font-sans">
                   <span>Fechamento de conta — {tableShortLabel(table, currentTab?.customer_name)}</span>
                   {inClosing ? <StatusTag kind="bill" className="font-semibold">Em fechamento — {firstName(receiverName)}</StatusTag>
-                    : table.status === 'AGUARDANDO_CONTA' && <StatusTag kind="bill" className="font-semibold">Conta pedida</StatusTag>}
+                    : table.status === 'AGUARDANDO_CONTA' && <StatusTag kind="bill" className="font-semibold">{billRequesterName ? `Conta pedida — ${firstName(billRequesterName)}` : 'Conta pedida'}</StatusTag>}
                 </h3>
                 <p className="text-xs text-ink-muted mt-1 flex items-center gap-2">
                   <span>{currentTab.customer_name}</span>
@@ -643,7 +647,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
                     {currentTab.people_count} {currentTab.people_count === 1 ? 'pessoa' : 'pessoas'}
                   </span>
                   <span>•</span>
-                  <span>Aberta às {new Date(currentTab.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span>Aberta às {new Date(currentTab.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}{openerName ? ` por ${openerName}` : ''}</span>
                 </p>
               </div>
             </div>

@@ -90,3 +90,38 @@ export function receiptSummary(tab: Pick<Tab, 'payment_received_by' | 'payment_r
   const at = tab.payment_received_at ? ` às ${new Date(tab.payment_received_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
   return `${who} recebeu${amount}${method}${at}`;
 }
+
+const hhmmOf = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+/** "Lucas pediu a conta às 22:05" (null se ninguém pediu ou não se sabe quem). */
+export function billRequestSummary(tab: Pick<Tab, 'bill_requested_by' | 'bill_requested_at'> | undefined | null, names: Record<string, string>, me?: { id: string; name: string }): string | null {
+  if (!tab?.bill_requested_by) return null;
+  const who = staffNameOf(tab.bill_requested_by, names, me) ?? 'Alguém da equipe';
+  return `${who} pediu a conta${tab.bill_requested_at ? ` às ${hhmmOf(tab.bill_requested_at)}` : ''}`;
+}
+
+/**
+ * História de uma comanda encerrada: quem pediu a conta, quem recebeu o dinheiro e quem encerrou.
+ * Quem recebeu = o garçom que marcou "Recebi o pagamento"; senão, quem lançou os pagamentos no caixa.
+ */
+export function closedTabHistory(
+  tab: Pick<Tab, 'bill_requested_by' | 'payment_received_by' | 'closed_by'>,
+  paymentReceivers: (string | null | undefined)[],
+  names: Record<string, string>,
+  me?: { id: string; name: string },
+): string[] {
+  const name = (id: string | null | undefined) => staffNameOf(id, names, me);
+  const parts: string[] = [];
+  const asked = name(tab.bill_requested_by);
+  if (asked) parts.push(`Conta pedida por ${asked}`);
+  const waiter = name(tab.payment_received_by);
+  if (waiter) {
+    parts.push(`Recebido por ${waiter} (garçom)`);
+  } else {
+    const cashiers = [...new Set(paymentReceivers.map(name).filter((n): n is string => !!n))];
+    if (cashiers.length) parts.push(`Recebido por ${cashiers.join(' e ')}`);
+  }
+  const closer = name(tab.closed_by);
+  if (closer) parts.push(`Encerrada por ${closer}`);
+  return parts;
+}

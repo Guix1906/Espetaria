@@ -156,6 +156,9 @@ export interface Tab {
   payment_received_method?: PaymentMethod | null;
   payment_received_amount?: number | null;
   payment_received_notes?: string | null;
+  /** Quem pediu a conta da mesa e quando (00078). */
+  bill_requested_by?: string | null;
+  bill_requested_at?: string | null;
 }
 
 export interface Order {

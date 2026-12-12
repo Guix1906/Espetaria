@@ -10,7 +10,7 @@ vi.mock('../../lib/supabase', () => ({
 import { useTableStore } from '../useTableStore';
 import { useAuthStore } from '../useAuthStore';
 import { INITIAL_PROFILES, INITIAL_TABLES } from '../../lib/mockData';
-import { firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf } from '../../lib/staffNames';
+import { billRequestSummary, closedTabHistory, firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf } from '../../lib/staffNames';
 import { summarizeWaiterReceipts } from '../../lib/financeData';
 import { auditEventFromLog } from '../../lib/auditData';
 import { parseMoneyInput } from '../../features/waiter/WaiterReceivePaymentSheet';
@@ -159,5 +159,46 @@ describe('Migração 00077', () => {
     const setup = readFileSync(resolve(__dirname, '../../../supabase/setup_complete.sql'), 'utf8');
     expect(setup).toContain('mark_tab_payment_received');
     expect(setup).toContain('trg_tabs_payment_received');
+  });
+});
+
+describe('Quem pediu a conta e quem recebeu (00078)', () => {
+  beforeEach(() => {
+    useTableStore.setState({ tables: INITIAL_TABLES, tabs: [makeTab()], orders: [], orderItems: [], payments: [] });
+    useAuthStore.setState({ currentProfile: waiter });
+  });
+
+  it('pedir a conta grava quem pediu na comanda aberta', () => {
+    useTableStore.getState().requestBill(INITIAL_TABLES[0]!.id);
+    const tab = useTableStore.getState().tabs[0]!;
+    expect(tab.bill_requested_by).toBe(waiter.id);
+    expect(tab.bill_requested_at).toBeTruthy();
+    expect(tab.status).toBe('OPEN');
+    expect(billRequestSummary(tab, { [waiter.id]: 'Lucas' })).toMatch(/^Lucas pediu a conta às \d{2}:\d{2}$/);
+    expect(billRequestSummary(makeTab(), {})).toBeNull();
+  });
+
+  it('comanda encerrada conta a história: pediu a conta, recebeu e encerrou', () => {
+    const names = { [waiter.id]: 'Lucas', [cashier.id]: 'Ana', 'bruno': 'Bruno' };
+    expect(closedTabHistory({ bill_requested_by: 'bruno', payment_received_by: waiter.id, closed_by: cashier.id }, [cashier.id], names))
+      .toEqual(['Conta pedida por Bruno', 'Recebido por Lucas (garçom)', 'Encerrada por Ana']);
+    // Sem garçom: quem recebeu é quem lançou os pagamentos no caixa
+    expect(closedTabHistory({ bill_requested_by: null, payment_received_by: null, closed_by: cashier.id }, [cashier.id, cashier.id], names))
+      .toEqual(['Recebido por Ana', 'Encerrada por Ana']);
+  });
+
+  it('auditoria mostra quem pediu a conta', () => {
+    const e = auditEventFromLog({ id: 'l2', created_at: '2026-12-12T22:00:00Z', user_id: 'u1', action: 'PEDIU_CONTA', entity_type: 'tabs', old_data: null, new_data: { table_number: 7, total: 80, waiter_name: 'Lucas' } }, new Map([['u1', 'Lucas']]))!;
+    expect(e.kind).toBe('CONTA_PEDIDA');
+    expect(e.detail).toMatch(/^Mesa 7 · conta de R\$\s?80,00 · pedida por Lucas$/);
+  });
+
+  it('migração 00078 grava quem pediu e está no setup_complete.sql', () => {
+    const sql = readFileSync(resolve(__dirname, '../../../supabase/migrations/00078_bill_requested_by.sql'), 'utf8');
+    expect(sql).toMatch(/bill_requested_by = v_uid/);
+    expect(sql).toMatch(/'PEDIU_CONTA'/);
+    expect(sql).toMatch(/enqueue_bill_print/);
+    const setup = readFileSync(resolve(__dirname, '../../../supabase/setup_complete.sql'), 'utf8');
+    expect(setup).toContain('00078_bill_requested_by.sql');
   });
 });

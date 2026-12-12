@@ -113,7 +113,7 @@ interface TableState {
   updateOrderItemStatus: (orderItemId: string, status: OrderItemStatus) => void;
   updateOrderSectorItemsStatus: (orderId: string, sector: ProductionSector, status: OrderItemStatus) => void;
   markDelivered: (orderItemId: string) => void;
-  requestBill: (tableId: string) => void;
+  requestBill: (tableId: string, userId?: string) => void;
   /** Garçom recebeu do cliente: a mesa fica "Em fechamento" com o nome dele; só o caixa encerra. */
   markTabPaymentReceived: (tabId: string, method: PaymentMethod, amount: number | null, userId: string, notes?: string) => Promise<boolean>;
   undoTabPaymentReceived: (tabId: string, userId: string) => Promise<boolean>;
@@ -856,15 +856,22 @@ export const useTableStore = create<TableState>((set, get) => ({
     get().updateOrderItemStatus(orderItemId, 'DELIVERED');
   },
 
-  requestBill: (tableId) => {
+  requestBill: (tableId, userId) => {
     const table = get().tables.find((t) => t.id === tableId);
     if (!table) return;
 
     const now = new Date().toISOString();
+    const who = userId ?? useAuthStore.getState().currentProfile?.id ?? null;
 
     set({
       tables: get().tables.map((t) =>
         t.id === tableId ? { ...t, status: 'AGUARDANDO_CONTA' as const, updated_at: now, updated_by: table.updated_by, version: (t.version || 0) + 1 } : t
+      ),
+      // Quem pediu a conta (00078); o banco grava o mesmo ao confirmar
+      tabs: get().tabs.map((tab) =>
+        (tab.table_id === tableId || tab.table_id === `table-${table.number}`) && tab.status === 'OPEN'
+          ? { ...tab, bill_requested_by: who, bill_requested_at: now }
+          : tab
       ),
     });
 

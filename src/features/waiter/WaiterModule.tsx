@@ -49,7 +49,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   const { tables, tabs, openTab, orders, orderItems } = useTableStore();
   const { currentShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
-  const { names: staffNames, me } = useStaffNameMap(tabs.filter((t) => t.status === 'OPEN').map((t) => t.payment_received_by));
+  const { names: staffNames, me } = useStaffNameMap(tabs.filter((t) => t.status === 'OPEN').flatMap((t) => [t.payment_received_by, t.bill_requested_by]));
   // Vindo da Visão geral com uma mesa escolhida ou restaurando sessão após atualização
   const [selectedTableId, setSelectedTableIdState] = useState<string | null>(() => {
     const focusId = useNavFocusStore.getState().tableId;
@@ -529,7 +529,12 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
       // Etiqueta curta (cabe em 320 px); o nome vai na linha de baixo do cartão
       return { label: 'Fechando', kind: 'bill' as StatusKind, grid: 'Fechando', by: `${who} recebeu` };
     }
-    if (table.status === 'AGUARDANDO_CONTA') return { label: 'Conta pedida', kind: 'bill' as StatusKind };
+    if (table.status === 'AGUARDANDO_CONTA') {
+      const asked = firstName(staffNameOf(tab?.bill_requested_by, staffNames, me));
+      return asked
+        ? { label: 'Conta pedida', kind: 'bill' as StatusKind, by: `${asked} pediu` }
+        : { label: 'Conta pedida', kind: 'bill' as StatusKind };
+    }
     const onGrill = items.filter(isPendingProduction);
     if (onGrill.length) return { label: 'Na brasa', kind: 'preparing' as StatusKind, since: onGrill.reduce((m, i) => (i.created_at < m ? i.created_at : m), onGrill[0]!.created_at) };
     if (!items.length) return { label: 'Sem pedido', kind: 'occupied' as StatusKind };

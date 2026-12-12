@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useStockStore } from '../stores/useStockStore';
 
 /** Tipos mostrados na Auditoria (filtro "Tipo"). */
-export type AuditKind = 'ANULACAO' | 'REABERTURA' | 'ITEM_CANCELADO' | 'ESTORNO' | 'CORRECAO_PAGAMENTO' | 'RECEBIMENTO_GARCOM' | 'DELIVERY_CANCELADO' | 'AJUSTE_CONTAGEM' | 'OUTRO';
+export type AuditKind = 'ANULACAO' | 'REABERTURA' | 'ITEM_CANCELADO' | 'ESTORNO' | 'CORRECAO_PAGAMENTO' | 'RECEBIMENTO_GARCOM' | 'CONTA_PEDIDA' | 'DELIVERY_CANCELADO' | 'AJUSTE_CONTAGEM' | 'OUTRO';
 
 export const AUDIT_KIND_LABEL: Record<AuditKind, string> = {
   ANULACAO: 'Comanda anulada',
@@ -13,6 +13,7 @@ export const AUDIT_KIND_LABEL: Record<AuditKind, string> = {
   ESTORNO: 'Venda estornada',
   CORRECAO_PAGAMENTO: 'Pagamento corrigido',
   RECEBIMENTO_GARCOM: 'Garçom recebeu',
+  CONTA_PEDIDA: 'Conta pedida',
   DELIVERY_CANCELADO: 'Delivery cancelado',
   AJUSTE_CONTAGEM: 'Ajuste de contagem',
   OUTRO: 'Outras ações',
@@ -21,7 +22,7 @@ export const AUDIT_KIND_LABEL: Record<AuditKind, string> = {
 /** Anulações, estornos e cancelamentos ganham etiqueta vermelha. */
 export const AUDIT_KIND_ALERT: Record<AuditKind, boolean> = {
   ANULACAO: true, REABERTURA: false, ITEM_CANCELADO: true, ESTORNO: true,
-  CORRECAO_PAGAMENTO: false, RECEBIMENTO_GARCOM: false, DELIVERY_CANCELADO: true, AJUSTE_CONTAGEM: false, OUTRO: false,
+  CORRECAO_PAGAMENTO: false, RECEBIMENTO_GARCOM: false, CONTA_PEDIDA: false, DELIVERY_CANCELADO: true, AJUSTE_CONTAGEM: false, OUTRO: false,
 };
 
 /** Recebimento pelo garçom (00077): título de cada momento. */
@@ -42,6 +43,14 @@ function receiptDetail(data: Record<string, unknown>): string {
   return [table, money, who].filter(Boolean).join(' · ');
 }
 
+/** "Mesa 12 · conta de R$ 80,00 · pedida por Lucas" (00078) */
+function billRequestDetail(data: Record<string, unknown>): string {
+  const table = typeof data.table_number === 'number' ? (data.table_number >= 900 ? 'Consumo local' : `Mesa ${data.table_number}`) : null;
+  const total = data.total != null ? `conta de ${Number(data.total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : null;
+  const who = typeof data.waiter_name === 'string' && data.waiter_name ? `pedida por ${data.waiter_name}` : null;
+  return [table, total, who].filter(Boolean).join(' · ');
+}
+
 const ACTION_KIND: Record<string, AuditKind> = {
   ANULAR_COMANDA: 'ANULACAO',
   REABRIR_COMANDA: 'REABERTURA',
@@ -56,6 +65,7 @@ const ACTION_KIND: Record<string, AuditKind> = {
   GARCOM_RECEBEU_PAGAMENTO: 'RECEBIMENTO_GARCOM',
   GARCOM_RECEBIMENTO_DESFEITO: 'RECEBIMENTO_GARCOM',
   MESA_ENCERRADA_RECEBIDA_GARCOM: 'RECEBIMENTO_GARCOM',
+  PEDIU_CONTA: 'CONTA_PEDIDA',
 };
 
 /** Ações de rotina que não entram na auditoria (já aparecem em outras telas). */
@@ -95,6 +105,7 @@ export function auditEventFromLog(row: { id: string; created_at: string; user_id
   const data = { ...(row.old_data ?? {}), ...(row.new_data ?? {}) };
   let detail = pick(data, 'product_name', 'customer_name', 'name') ?? (typeof data.order_number === 'number' ? `Pedido #${data.order_number}` : null);
   if (kind === 'RECEBIMENTO_GARCOM') detail = receiptDetail(data) || detail;
+  if (kind === 'CONTA_PEDIDA') detail = billRequestDetail(data) || detail;
   const launcher = row.action === 'CANCELAR_ITEM' && row.entity_id ? launchedBy?.get(row.entity_id) : undefined;
   if (launcher) detail = [detail, `lançado por ${launcher}`].filter(Boolean).join(' · ');
   return {

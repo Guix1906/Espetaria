@@ -27,7 +27,7 @@ import { useNavFocusStore } from '../../stores/useNavFocusStore';
 import { RestaurantTable, Tab } from '../../types/domain';
 import { ReceiptModal } from './ReceiptModal';
 import { TableSettlementModal } from './TableSettlementModal';
-import { isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
+import { closedTabHistory, isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 type CashierFilter = 'WAITING_BILL' | 'ALL_ACTIVE' | 'CLOSED_TODAY';
 
@@ -100,7 +100,10 @@ export const CashierModule: React.FC = () => {
   const openTabOf = (table: RestaurantTable) =>
     tabs.find((tab) => (tab.table_id === table.id || tab.table_id === `table-${table.number}`) && tab.status === 'OPEN');
 
-  const { names: staffNames, me } = useStaffNameMap(tabs.filter((t) => t.status === 'OPEN').map((t) => t.payment_received_by));
+  const { names: staffNames, me } = useStaffNameMap(
+    tabs.filter((t) => t.status === 'OPEN' || t.shift_id === currentShift?.id)
+      .flatMap((t) => [t.payment_received_by, t.bill_requested_by, t.status === 'CLOSED' ? t.closed_by : null]),
+  );
 
   // Mesas e comandas
   const waitingBillTables = tables.filter((t) => t.status === 'AGUARDANDO_CONTA');
@@ -276,7 +279,7 @@ export const CashierModule: React.FC = () => {
                       <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                       {isTabInClosing(currentTab)
                         ? `Em fechamento — ${staffNameOf(currentTab?.payment_received_by, staffNames, me) ?? 'garçom'} recebeu ${sinceLabel(currentTab?.payment_received_at ?? table.updated_at)}`
-                        : `Pediu a conta ${sinceLabel(table.updated_at)}`}
+                        : `${staffNameOf(currentTab?.bill_requested_by, staffNames, me) ?? 'Mesa'} pediu a conta ${sinceLabel(currentTab?.bill_requested_at ?? table.updated_at)}`}
                     </p>
                   )}
                   <div className="flex flex-1 flex-col gap-3 p-4">
@@ -336,6 +339,7 @@ export const CashierModule: React.FC = () => {
                 const table = tables.find((t) => t.id === tab.table_id || `table-${t.number}` === tab.table_id);
                 const tabPayments = payments.filter((p) => p.tab_id === tab.id && p.status === 'PAID');
                 const customer = tab.customer_name && !/^mesa\s*\d+$/i.test(tab.customer_name.trim()) ? tab.customer_name : null;
+                const history = closedTabHistory(tab, tabPayments.map((p) => p.received_by), staffNames, me);
 
                 return (
                   <li key={tab.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
@@ -355,6 +359,9 @@ export const CashierModule: React.FC = () => {
                           </span>
                         ))}
                       </p>
+                      {history.length > 0 && (
+                        <p className="mt-1 text-xs text-ink-secondary">{history.join(' · ')}</p>
+                      )}
                     </div>
                     <span className="font-mono text-lg font-bold tabular-nums text-emerald-800">{formatBRL(tab.total)}</span>
                     <div className="flex w-full gap-2 sm:w-auto">

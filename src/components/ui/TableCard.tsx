@@ -37,12 +37,15 @@ export function TableCard({
   disabled = false,
 }: TableCardProps) {
   const isFree = table.status === 'LIVRE';
-  const { names, me } = useStaffNameMap([tab?.payment_received_by]);
+  const { names, me } = useStaffNameMap([tab?.payment_received_by, tab?.bill_requested_by]);
   const baseStatus = getTableStatusConfig(table.status);
-  // Garçom já recebeu do cliente: "Em fechamento — Lucas" até o caixa encerrar
+  const billBy = firstName(staffNameOf(tab?.bill_requested_by, names, me));
+  // Garçom já recebeu do cliente: "Em fechamento — Lucas" até o caixa encerrar; conta pedida: "Conta pedida — Lucas"
   const status = !isFree && isTabInClosing(tab)
     ? { ...baseStatus, label: `Em fechamento — ${firstName(staffNameOf(tab?.payment_received_by, names, me)) || 'garçom'}` }
-    : baseStatus;
+    : table.status === 'AGUARDANDO_CONTA' && billBy
+      ? { ...baseStatus, label: `Conta pedida — ${billBy}` }
+      : baseStatus;
   const kind = tableStatusKind(table.status);
   const isWaitingBill = table.status === 'AGUARDANDO_CONTA';
 
