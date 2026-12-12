@@ -3,6 +3,7 @@ import { formatBRL, getTableStatusConfig } from '../../lib/formatters';
 import type { RestaurantTable, Tab } from '../../types/domain';
 import { STATUS_STYLES, tableStatusKind } from '../../lib/statusStyles';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
+import { firstName, isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 interface TableCardProps {
   table: RestaurantTable;
@@ -36,7 +37,12 @@ export function TableCard({
   disabled = false,
 }: TableCardProps) {
   const isFree = table.status === 'LIVRE';
-  const status = getTableStatusConfig(table.status);
+  const { names, me } = useStaffNameMap([tab?.payment_received_by]);
+  const baseStatus = getTableStatusConfig(table.status);
+  // Garçom já recebeu do cliente: "Em fechamento — Lucas" até o caixa encerrar
+  const status = !isFree && isTabInClosing(tab)
+    ? { ...baseStatus, label: `Em fechamento — ${firstName(staffNameOf(tab?.payment_received_by, names, me)) || 'garçom'}` }
+    : baseStatus;
   const kind = tableStatusKind(table.status);
   const isWaitingBill = table.status === 'AGUARDANDO_CONTA';
 

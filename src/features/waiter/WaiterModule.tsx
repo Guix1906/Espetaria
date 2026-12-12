@@ -31,6 +31,7 @@ import { WaiterOrderPad } from './WaiterOrderPad';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { useConnectionStore } from '../../stores/useConnectionStore';
 import { useConnectionProblem } from '../../components/layout/ConnectionBanner';
+import { firstName, isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 interface WaiterModuleProps {
   onOpenShiftClick?: () => void;
@@ -48,6 +49,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   const { tables, tabs, openTab, orders, orderItems } = useTableStore();
   const { currentShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
+  const { names: staffNames, me } = useStaffNameMap(tabs.filter((t) => t.status === 'OPEN').map((t) => t.payment_received_by));
   // Vindo da Visão geral com uma mesa escolhida ou restaurando sessão após atualização
   const [selectedTableId, setSelectedTableIdState] = useState<string | null>(() => {
     const focusId = useNavFocusStore.getState().tableId;
@@ -521,6 +523,12 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
       const since = readyItemsOf(table.id).reduce((m, item) => Math.max(m, Math.floor((now - new Date(item.prepared_at ?? item.updated_at).getTime()) / 60000)), 0);
       return { label: since >= 1 ? `Pronto há ${since} min` : 'Pronto agora', kind: (since >= ALERT_LIMITS.readyNotServed ? 'alert' : 'ready') as StatusKind, short: 'Pronto' };
     }
+    const tab = getTableTab(table.id);
+    if (isTabInClosing(tab)) {
+      const who = firstName(staffNameOf(tab?.payment_received_by, staffNames, me)) || 'garçom';
+      // Etiqueta curta (cabe em 320 px); o nome vai na linha de baixo do cartão
+      return { label: 'Fechando', kind: 'bill' as StatusKind, grid: 'Fechando', by: `${who} recebeu` };
+    }
     if (table.status === 'AGUARDANDO_CONTA') return { label: 'Conta pedida', kind: 'bill' as StatusKind };
     const onGrill = items.filter(isPendingProduction);
     if (onGrill.length) return { label: 'Na brasa', kind: 'preparing' as StatusKind, since: onGrill.reduce((m, i) => (i.created_at < m ? i.created_at : m), onGrill[0]!.created_at) };
@@ -627,9 +635,9 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
               return (
                 <button key={table.id} type="button" onClick={() => setSelectedTableId(table.id)}
                   className={`flex h-[64px] flex-col items-center justify-center rounded-md active:brightness-95 ${fill}`}
-                  aria-label={`Mesa ${pad2(table.number)} ocupada, ${chip.label}. Lançar itens`}>
+                  aria-label={`Mesa ${pad2(table.number)} ocupada, ${chip.label}${'by' in chip ? `, ${chip.by}` : ''}. Lançar itens`}>
                   <span className="font-mono text-2xl font-bold leading-none">{pad2(table.number)}</span>
-                  <span className="mt-1 text-base font-semibold leading-none">{'short' in chip ? chip.short : chip.label}</span>
+                  <span className="mt-1 text-base font-semibold leading-none">{'short' in chip ? chip.short : 'grid' in chip ? chip.grid : chip.label}</span>
                 </button>
               );
             })}
@@ -645,11 +653,11 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
             return (
               <li key={table.id}>
                 <button type="button" onClick={() => setSelectedTableId(table.id)} className="flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-left active:bg-surface-muted"
-                  aria-label={`Mesa ${pad2(table.number)}, ${tabName(table, tab)}, ${chip.label}. Lançar itens`}>
+                  aria-label={`Mesa ${pad2(table.number)}, ${tabName(table, tab)}, ${chip.label}${'by' in chip ? `, ${chip.by}` : ''}. Lançar itens`}>
                   <span className="w-11 shrink-0 font-mono text-[24px] font-bold text-ink">{pad2(table.number)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-semibold text-ink">{tabName(table, tab)}</span>
-                    <span className="block truncate text-base text-ink-muted">{tabSubtitle(tab)}</span>
+                    <span className={`block truncate text-base ${'by' in chip ? 'font-semibold text-brand-800' : 'text-ink-muted'}`}>{'by' in chip ? chip.by : tabSubtitle(tab)}</span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
                     <span className="font-mono text-base font-bold text-ink">{formatBRL(tab?.total)}</span>

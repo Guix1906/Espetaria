@@ -27,6 +27,7 @@ import { useNavFocusStore } from '../../stores/useNavFocusStore';
 import { RestaurantTable, Tab } from '../../types/domain';
 import { ReceiptModal } from './ReceiptModal';
 import { TableSettlementModal } from './TableSettlementModal';
+import { isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 type CashierFilter = 'WAITING_BILL' | 'ALL_ACTIVE' | 'CLOSED_TODAY';
 
@@ -98,6 +99,8 @@ export const CashierModule: React.FC = () => {
 
   const openTabOf = (table: RestaurantTable) =>
     tabs.find((tab) => (tab.table_id === table.id || tab.table_id === `table-${table.number}`) && tab.status === 'OPEN');
+
+  const { names: staffNames, me } = useStaffNameMap(tabs.filter((t) => t.status === 'OPEN').map((t) => t.payment_received_by));
 
   // Mesas e comandas
   const waitingBillTables = tables.filter((t) => t.status === 'AGUARDANDO_CONTA');
@@ -271,7 +274,9 @@ export const CashierModule: React.FC = () => {
                   {isWaitingBill && (
                     <p className="flex items-center gap-1.5 bg-brand-600 px-4 py-1.5 text-xs font-bold text-white">
                       <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                      Pediu a conta {sinceLabel(table.updated_at)}
+                      {isTabInClosing(currentTab)
+                        ? `Em fechamento — ${staffNameOf(currentTab?.payment_received_by, staffNames, me) ?? 'garçom'} recebeu ${sinceLabel(currentTab?.payment_received_at ?? table.updated_at)}`
+                        : `Pediu a conta ${sinceLabel(table.updated_at)}`}
                     </p>
                   )}
                   <div className="flex flex-1 flex-col gap-3 p-4">

@@ -18,7 +18,10 @@ import { canCloseTabs } from '../../lib/tabPermissions';
 import { useTableStore } from '../../stores/useTableStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { TabItemsPanel } from './TabItemsPanel';
+import { WaiterReceivePaymentSheet } from './WaiterReceivePaymentSheet';
+import { isTabInClosing, receiptSummary, useStaffNameMap } from '../../lib/staffNames';
 import { RestaurantTable, OrderItem } from '../../types/domain';
+import type { PaymentMethod } from '../../types/enums';
 
 interface WaiterViewTabProps {
   table: RestaurantTable;
@@ -43,6 +46,40 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   const canSettle = canCloseTabs(currentProfile.role);
   const [printing, setPrinting] = React.useState(false);
   const [reprintingProduction, setReprintingProduction] = React.useState(false);
+  const [receiving, setReceiving] = React.useState(false);
+  const [receiveBusy, setReceiveBusy] = React.useState(false);
+  const [receiveError, setReceiveError] = React.useState<string | null>(null);
+  const openTab = tabs.find((t) => t.table_id === table.id && t.status === 'OPEN');
+  const { names, me } = useStaffNameMap([openTab?.payment_received_by]);
+
+  const confirmReceived = async (data: { method: PaymentMethod; amount: number; notes: string }) => {
+    if (!openTab) return;
+    setReceiveBusy(true);
+    setReceiveError(null);
+    try {
+      const ok = await useTableStore.getState().markTabPaymentReceived(openTab.id, data.method, data.amount, currentProfile.id, data.notes);
+      if (ok) {
+        setReceiving(false);
+        notify(`Recebimento anotado. A mesa ficou "Em fechamento" com o seu nome; o caixa encerra.`, 'success');
+      } else {
+        setReceiveError('Não foi possível gravar agora. Confira a internet e tente de novo.');
+      }
+    } catch (err) {
+      setReceiveError(err instanceof Error ? err.message : 'Não foi possível gravar o recebimento.');
+    } finally {
+      setReceiveBusy(false);
+    }
+  };
+
+  const undoReceived = async () => {
+    if (!openTab) return;
+    try {
+      const ok = await useTableStore.getState().undoTabPaymentReceived(openTab.id, currentProfile.id);
+      notify(ok ? 'Recebimento desfeito.' : 'Não foi possível desfazer agora.', ok ? 'success' : 'error');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Não foi possível desfazer.', 'error');
+    }
+  };
 
   const reprintProduction = async () => {
     setReprintingProduction(true);
@@ -191,6 +228,31 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
             )}
 
             <div className="pt-2 space-y-2">
+              {/* Em fechamento: o garçom já recebeu do cliente; o caixa encerra */}
+              {isTabInClosing(currentTab) && (
+                <div role="status" className="rounded-md bg-brand-50 px-3 py-2.5 text-brand-900">
+                  <p className="text-base font-semibold">Em fechamento</p>
+                  <p className="text-base">{receiptSummary(currentTab, names, me)}</p>
+                  {currentTab.payment_received_notes && <p className="text-sm text-brand-800">Obs.: {currentTab.payment_received_notes}</p>}
+                  <p className="mt-1 text-sm text-brand-800">Leve o pagamento ao caixa para encerrar a mesa.</p>
+                  {(currentTab.payment_received_by === currentProfile.id || canSettle) && (
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => { setReceiveError(null); setReceiving(true); }} className="btn-secondary min-h-[44px] text-base">Corrigir</button>
+                      <button type="button" onClick={() => void undoReceived()} className="btn-danger-soft min-h-[44px] text-base">Desfazer</button>
+                    </div>
+                  )}
+                </div>
+              )}
+              {!(canSettle && onSettleTab) && !isTabInClosing(currentTab) && (
+                <button
+                  type="button"
+                  onClick={() => { setReceiveError(null); setReceiving(true); }}
+                  className="btn-success w-full min-h-[52px] text-base font-bold"
+                >
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  <span>Recebi o pagamento</span>
+                </button>
+              )}
               {table.status === 'AGUARDANDO_CONTA' && (
                 <button
                   onClick={() => void reprintBill()}
@@ -210,13 +272,23 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
                   <span className="text-base font-medium text-ink-muted">A conta sai na impressora da churrasqueira</span>
                 </button>
               )}
-              {!(canSettle && onSettleTab) && (
-                <p className="text-center text-sm text-ink-muted">O pagamento e o fechamento da mesa são feitos no caixa.</p>
+              {!(canSettle && onSettleTab) && !isTabInClosing(currentTab) && (
+                <p className="text-center text-sm text-ink-muted">Recebeu do cliente? Toque em "Recebi o pagamento". Quem encerra a mesa é o caixa.</p>
               )}
             </div>
           </div>
         )}
         </div>
+        {receiving && currentTab && (
+          <WaiterReceivePaymentSheet
+            table={table}
+            tab={currentTab}
+            busy={receiveBusy}
+            error={receiveError}
+            onClose={() => setReceiving(false)}
+            onSubmit={(data) => void confirmReceived(data)}
+          />
+        )}
 
       </div>
     </Dialog>

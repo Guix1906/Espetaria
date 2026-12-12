@@ -56,6 +56,26 @@ export interface FinanceDataset {
   costsAvailable?: boolean;
   /** Pagamentos dos entregadores calculados no período. */
   driverPayouts?: { at: string; total: number }[];
+  /** Mesas em que o garçom marcou "Recebi o pagamento" (00077). Vazio sem a migração. */
+  waiterReceipts?: WaiterReceiptRecord[];
+}
+
+export interface WaiterReceiptRecord { at: string; waiter_id: string; method: string | null; amount: number; closed: boolean }
+
+/** Soma por garçom do que ele disse ter recebido (mesas), maior primeiro. */
+export function summarizeWaiterReceipts(receipts: WaiterReceiptRecord[], staff: Record<string, string>) {
+  const map = new Map<string, { tables: number; total: number; byMethod: Record<string, number>; open: number }>();
+  for (const r of receipts) {
+    const name = staff[r.waiter_id] || 'Não identificado';
+    const row = map.get(name) ?? { tables: 0, total: 0, byMethod: {}, open: 0 };
+    row.tables += 1;
+    row.total = Math.round((row.total + r.amount) * 100) / 100;
+    const method = r.method ?? 'OUTROS';
+    row.byMethod[method] = Math.round(((row.byMethod[method] ?? 0) + r.amount) * 100) / 100;
+    if (!r.closed) row.open += 1;
+    map.set(name, row);
+  }
+  return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
 }
 
 /** Dinheiro do dono que sai ou entra no caixa: mexe no saldo, mas não é despesa nem venda. */
@@ -169,6 +189,13 @@ export async function loadFinanceData(from: string, to: string): Promise<Finance
     loadProductCosts(),
     supabase.from('driver_payouts').select('created_at, total').gte('created_at', start).lte('created_at', end),
   ]);
+  // Sem a migração 00077 a coluna não existe: o relatório segue sem esse quadro
+  const receiptsResult = await supabase.from('tabs').select('status, payment_received_by, payment_received_at, payment_received_method, payment_received_amount')
+    .not('payment_received_by', 'is', null).gte('payment_received_at', start).lte('payment_received_at', end).limit(5000);
+  const waiterReceipts: WaiterReceiptRecord[] = receiptsResult.error ? [] : ((receiptsResult.data ?? []) as Row[]).map((r) => ({
+    at: r.payment_received_at as string, waiter_id: r.payment_received_by as string, method: (r.payment_received_method as string) ?? null,
+    amount: num(r.payment_received_amount), closed: r.status === 'CLOSED',
+  }));
 
   // Segunda rodada (depende dos ids acima), também em paralelo, em lotes de 200 ids
   const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 200) }, (_, i) => ids.slice(i * 200, i * 200 + 200));
@@ -214,6 +241,7 @@ export async function loadFinanceData(from: string, to: string): Promise<Finance
     productCosts,
     costsAvailable,
     driverPayouts: (payoutsResult.data ?? []).map((p) => ({ at: p.created_at as string, total: num(p.total) })),
+    waiterReceipts,
   };
 }
 
@@ -246,6 +274,10 @@ function loadDemoData(from: string, to: string, start: string, end: string): Fin
     entries,
     openTabsTotal: tabs.filter((t) => t.status === 'OPEN').reduce((s, t) => s + t.total, 0),
     staff: Object.fromEntries(useAuthStore.getState().availableProfiles.map((p) => [p.id, p.name])),
+    waiterReceipts: tabs.filter((t) => t.payment_received_by && inRange(t.payment_received_at)).map((t) => ({
+      at: t.payment_received_at!, waiter_id: t.payment_received_by!, method: t.payment_received_method ?? null,
+      amount: Number(t.payment_received_amount ?? 0), closed: t.status === 'CLOSED',
+    })),
   };
 }
 

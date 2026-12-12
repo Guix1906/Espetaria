@@ -13,6 +13,7 @@ import { usePrintStore } from '../../stores/usePrintStore';
 import type { OrderItem, RestaurantTable } from '../../types/domain';
 import { askReturnToStock } from '../../lib/askReturnToStock';
 import { ItemSwapModal } from './ItemSwapModal';
+import { orderAuthorLabel, useStaffNameMap } from '../../lib/staffNames';
 
 interface TabItemsPanelProps {
   table: RestaurantTable;
@@ -31,6 +32,10 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
 
   const tab = tabs.find((t) => t.table_id === table.id && t.status === 'OPEN');
   const items = tab ? getTabOrderItems(tab.id) : [];
+  const orders = useTableStore((s) => s.orders);
+  const orderById = new Map(orders.filter((o) => o.tab_id === tab?.id).map((o) => [o.id, o]));
+  const { names, me } = useStaffNameMap([...orderById.values()].map((o) => o.created_by));
+  const authorOf = (item: OrderItem) => orderAuthorLabel(orderById.get(item.order_id), names, me);
   const isManager = ['MASTER', 'GERENTE'].includes(currentProfile.role);
   const active = items.filter((item) => item.status !== 'CANCELLED');
   const cancelled = items.filter((item) => item.status === 'CANCELLED');
@@ -219,6 +224,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
                     <span className="tabular-nums font-mono font-medium">{formatBRL(item.unit_price * item.quantity)}</span>
                   </p>
                   {item.notes && <p className="mt-0.5 text-base text-ink-secondary">Obs: {item.notes}</p>}
+                  {authorOf(item) && <p className="mt-0.5 text-sm text-ink-muted">Lançado por <span className="font-semibold text-ink-secondary">{authorOf(item)}</span> às {new Date(item.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {/* Botão de Repetição Rápida: +1 deste item */}
@@ -283,7 +289,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
         <details className="text-base text-ink-muted">
           <summary className="cursor-pointer py-1">{cancelled.length} {cancelled.length === 1 ? 'item cancelado' : 'itens cancelados'}</summary>
           <ul className="mt-1 space-y-0.5 pl-4">
-            {cancelled.map((item) => <li key={item.id} className="line-through">{item.quantity}x {item.product_name}</li>)}
+            {cancelled.map((item) => <li key={item.id}><span className="line-through">{item.quantity}x {item.product_name}</span>{authorOf(item) && <span> · lançado por {authorOf(item)}</span>}</li>)}
           </ul>
         </details>
       )}

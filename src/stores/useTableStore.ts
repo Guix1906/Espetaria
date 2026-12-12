@@ -114,6 +114,9 @@ interface TableState {
   updateOrderSectorItemsStatus: (orderId: string, sector: ProductionSector, status: OrderItemStatus) => void;
   markDelivered: (orderItemId: string) => void;
   requestBill: (tableId: string) => void;
+  /** Garçom recebeu do cliente: a mesa fica "Em fechamento" com o nome dele; só o caixa encerra. */
+  markTabPaymentReceived: (tabId: string, method: PaymentMethod, amount: number | null, userId: string, notes?: string) => Promise<boolean>;
+  undoTabPaymentReceived: (tabId: string, userId: string) => Promise<boolean>;
   updateTabBillAdjustments: (tabId: string, options: { includeServiceFee: boolean; discountAmount?: number }) => void;
   addPaymentAtomic: (shiftId: string, tabId: string, amount: number, method: PaymentMethod, receivedBy: string, notes?: string) => Payment;
   removePayment: (paymentId: string) => void;
@@ -871,6 +874,64 @@ export const useTableStore = create<TableState>((set, get) => ({
       context: 'TableStore',
       message: `Mesa ${table.number} solicitou a conta ao caixa.`,
     });
+  },
+
+  markTabPaymentReceived: async (tabId, method, amount, userId, notes) => {
+    const tab = get().tabs.find((t) => t.id === tabId);
+    if (!tab) throw new Error('Comanda não encontrada.');
+    if (tab.status !== 'OPEN') throw new Error('Esta comanda já foi encerrada pelo caixa.');
+    const value = fromCents(toCents(amount ?? tab.total));
+    if (value <= 0) throw new Error('O valor recebido deve ser maior que zero.');
+
+    const now = new Date().toISOString();
+    const cleanNotes = notes?.trim() || null;
+    // Versão não sobe aqui: o banco devolve a versão certa pelo canal e a tela fica igual
+    set({
+      tabs: get().tabs.map((t) => (t.id === tabId ? {
+        ...t,
+        payment_received_by: userId,
+        payment_received_at: now,
+        payment_received_method: method,
+        payment_received_amount: value,
+        payment_received_notes: cleanNotes,
+        updated_at: now,
+      } : t)),
+      tables: get().tables.map((t) => (t.id === tab.table_id ? { ...t, status: 'AGUARDANDO_CONTA' as const, updated_at: now } : t)),
+    });
+
+    const result = await callRpc('mark_tab_payment_received', {
+      p_tab_id: tabId,
+      p_method: method,
+      p_amount: value,
+      p_notes: cleanNotes,
+    }, 'TableStore');
+    logger.info({ context: 'TableStore', message: `Garçom marcou pagamento recebido na comanda ${tabId}: R$ ${value.toFixed(2)} (${method}).` });
+    // Demonstração (sem banco) não tem resposta: vale o que ficou na tela
+    return !isSupabaseConfigured || result !== null;
+  },
+
+  undoTabPaymentReceived: async (tabId, userId) => {
+    const tab = get().tabs.find((t) => t.id === tabId);
+    if (!tab || !tab.payment_received_by) return true;
+    if (tab.status !== 'OPEN') throw new Error('Esta comanda já foi encerrada pelo caixa.');
+    const role = useAuthStore.getState().currentProfile.role;
+    if (tab.payment_received_by !== userId && !['MASTER', 'GERENTE', 'CAIXA'].includes(role)) {
+      throw new Error('Só quem marcou o recebimento, o caixa ou a gerência pode desfazer.');
+    }
+    const now = new Date().toISOString();
+    set({
+      tabs: get().tabs.map((t) => (t.id === tabId ? {
+        ...t,
+        payment_received_by: null,
+        payment_received_at: null,
+        payment_received_method: null,
+        payment_received_amount: null,
+        payment_received_notes: null,
+        updated_at: now,
+      } : t)),
+    });
+    const result = await callRpc('undo_tab_payment_received', { p_tab_id: tabId }, 'TableStore');
+    return !isSupabaseConfigured || result !== null;
   },
 
   updateTabBillAdjustments: (tabId, options) => {

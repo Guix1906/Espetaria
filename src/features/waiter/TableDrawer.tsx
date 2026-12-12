@@ -14,6 +14,7 @@ import { askReturnToStock } from '../../lib/askReturnToStock';
 import { canCloseTabs } from '../../lib/tabPermissions';
 import type { OrderItem, RestaurantTable, Tab } from '../../types/domain';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
+import { firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 interface TableDrawerProps {
   table: RestaurantTable;
@@ -55,6 +56,10 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
   const currentShift = useShiftStore((s) => s.currentShift);
   const { notify, requestText, requestChoice } = useFeedback();
   const canCancel = ['MASTER', 'GERENTE'].includes(currentProfile.role);
+  const orders = useTableStore((s) => s.orders);
+  const orderById = useMemo(() => new Map(orders.filter((o) => o.tab_id === tab?.id).map((o) => [o.id, o])), [orders, tab?.id]);
+  const { names, me } = useStaffNameMap([...[...orderById.values()].map((o) => o.created_by), tab?.payment_received_by]);
+  const inClosing = isTabInClosing(tab);
 
   // Mesma regra da lista do garçom: motivo obrigatório, fica na auditoria e, se já estava na brasa, pergunta do estoque
   const cancelItem = async (item: OrderItem) => {
@@ -124,7 +129,7 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
             </div>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-ink-muted">
-            <span className={`status-badge ${STATUS_STYLES[kind]}`}>{status.label}</span>
+            <span className={`status-badge ${STATUS_STYLES[kind]}`}>{inClosing ? `Em fechamento — ${firstName(staffNameOf(tab?.payment_received_by, names, me)) || 'garçom'}` : status.label}</span>
             {readyCount > 0 && <span className={`status-badge ${STATUS_STYLES.ready}`}>{readyCount} pronto{readyCount > 1 ? 's' : ''}</span>}
             {opened && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" aria-hidden="true" />{opened}</span>}
             {!local && <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" aria-hidden="true" />{tab?.people_count || 1}</span>}
@@ -145,7 +150,8 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
               {visible.map((item) => {
                 const image = imageOf.get(item.product_id);
                 const stage = ITEM_STAGE[item.status];
-                const detail = [item.doneness ? formatDoneness(item.doneness) : null, item.notes].filter(Boolean).join(' · ');
+                const author = orderAuthorLabel(orderById.get(item.order_id), names, me);
+                const detail = [item.doneness ? formatDoneness(item.doneness) : null, item.notes, author ? `por ${author}` : null].filter(Boolean).join(' · ');
                 return (
                   <li key={item.id} className="flex gap-3 px-3 py-2.5">
                     {image ? (
@@ -181,6 +187,13 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
         </div>
 
         <footer className="border-t border-line bg-surface-soft px-4 pb-4 pt-3">
+          {inClosing && tab && (
+            <div role="status" className="mb-3 rounded-md bg-brand-50 px-3 py-2 text-sm text-brand-900">
+              <p className="font-semibold">Em fechamento</p>
+              <p>{receiptSummary(tab, names, me)}</p>
+              {tab.payment_received_notes && <p className="text-brand-800">Obs.: {tab.payment_received_notes}</p>}
+            </div>
+          )}
           <dl className="space-y-1 text-sm text-ink-secondary">
             <div className="flex justify-between"><dt>{quantity} {quantity === 1 ? 'item' : 'itens'}</dt><dd className="font-mono tabular-nums">{formatBRL(subtotal)}</dd></div>
             {!!tab?.service_fee && <div className="flex justify-between"><dt>Taxa de serviço</dt><dd className="font-mono tabular-nums">{formatBRL(tab.service_fee)}</dd></div>}

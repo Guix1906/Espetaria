@@ -5,7 +5,7 @@ import { FilterChip } from '../../components/ui/FilterChip';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
 import { Chart, CHART_COLORS, baseOptions } from '../../components/charts/Chart';
 import { formatBRL } from '../../lib/formatters';
-import { METHOD_LABELS, downloadCsv, drawerMovements, sumBy, type FinanceDataset } from '../../lib/financeData';
+import { METHOD_LABELS, downloadCsv, drawerMovements, sumBy, summarizeWaiterReceipts, type FinanceDataset } from '../../lib/financeData';
 import { useFinanceData } from '../finance/useFinanceData';
 import { Empty } from '../finance/FinanceView';
 
@@ -217,6 +217,7 @@ function Waiters({ data }: { data: FinanceDataset }) {
     });
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
   }, [data]);
+  const receipts = useMemo(() => summarizeWaiterReceipts(data.waiterReceipts ?? [], data.staff), [data]);
   return (
     <div className="space-y-8">
       <Block title="Vendas lançadas por garçom">
@@ -225,6 +226,13 @@ function Waiters({ data }: { data: FinanceDataset }) {
       <Block title="Detalhe" onExport={() => downloadCsv(`garcons_${data.from}_${data.to}.csv`, ['Garçom', 'Itens', 'Espetos', 'Vendido', 'Itens cancelados'], rows.map(([n, r]) => [n, r.items, r.espetos, r.total, r.cancelled]))}>
         <Table head={['Garçom', 'Itens', 'Espetos', 'Vendido', 'Cancelados']} align={['l', 'r', 'r', 'r', 'r']} rows={rows.map(([n, r]) => [n, r.items, r.espetos, formatBRL(r.total), r.cancelled])} />
         <p className="mt-2 text-[13px] text-ink-muted">Valor dos itens lançados por cada um (sem taxa de serviço). A taxa de cada mesa está em Vendas → Composição.</p>
+      </Block>
+      <Block title="Recebido pelos garçons" onExport={receipts.length ? () => downloadCsv(`recebido_garcons_${data.from}_${data.to}.csv`, ['Garçom', 'Mesas', 'Recebido', 'Dinheiro', 'PIX', 'Débito', 'Crédito', 'Ainda em fechamento'], receipts.map(([n, r]) => [n, r.tables, r.total, r.byMethod.DINHEIRO ?? 0, r.byMethod.PIX ?? 0, r.byMethod.DEBITO ?? 0, r.byMethod.CREDITO ?? 0, r.open])) : undefined}>
+        {receipts.length ? (
+          <Table head={['Garçom', 'Mesas', 'Recebido', 'Dinheiro', 'PIX', 'Cartão']} align={['l', 'r', 'r', 'r', 'r', 'r']}
+            rows={receipts.map(([n, r]) => [n, r.open ? `${r.tables} (${r.open} em fechamento)` : r.tables, formatBRL(r.total), formatBRL(r.byMethod.DINHEIRO ?? 0), formatBRL(r.byMethod.PIX ?? 0), formatBRL((r.byMethod.DEBITO ?? 0) + (r.byMethod.CREDITO ?? 0))])} />
+        ) : <Empty />}
+        <p className="mt-2 text-[13px] text-ink-muted">O que cada garçom marcou em "Recebi o pagamento" no celular. Quem encerra a mesa continua sendo o caixa.</p>
       </Block>
     </div>
   );

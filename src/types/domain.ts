@@ -150,6 +150,12 @@ export interface Tab {
   updated_at: string;
   updated_by: string | null;
   version: number;
+  /** Garçom que disse ter recebido o pagamento do cliente: mesa "Em fechamento" até o caixa encerrar (00077). */
+  payment_received_by?: string | null;
+  payment_received_at?: string | null;
+  payment_received_method?: PaymentMethod | null;
+  payment_received_amount?: number | null;
+  payment_received_notes?: string | null;
 }
 
 export interface Order {
@@ -161,7 +167,10 @@ export interface Order {
   status: OrderStatus;
   notes: string | null;
   idempotency_key: string | null;
+  /** Garçom que lançou o pedido (create_order_atomic grava quem está logado, não quem abriu a mesa). */
   created_by: string;
+  /** 'QR' = pedido feito pelo cliente no cardápio digital (QR da mesa ou consumo local). */
+  source?: string | null;
   created_at: string;
   updated_at: string;
   updated_by: string | null;

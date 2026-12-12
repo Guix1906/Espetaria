@@ -33,6 +33,7 @@ import { OrderItem, Payment, Product, RestaurantTable, Tab } from '../../types/d
 import { PaymentMethod } from '../../types/enums';
 import { PixPaymentModal } from '../pix/PixPaymentModal';
 import { ReceiptModal } from './ReceiptModal';
+import { firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 interface TableSettlementModalProps {
   table: RestaurantTable;
@@ -79,6 +80,11 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   const currentTab = tabs.find((t) => t.table_id === table.id && t.status === 'OPEN');
   const items = currentTab ? getTabOrderItems(currentTab.id) : [];
   const payments = currentTab ? getTabPayments(currentTab.id) : [];
+  const orders = useTableStore((s) => s.orders);
+  const orderById = new Map(orders.filter((o) => o.tab_id === currentTab?.id).map((o) => [o.id, o]));
+  const { names: staffNames, me } = useStaffNameMap([...[...orderById.values()].map((o) => o.created_by), currentTab?.payment_received_by]);
+  const inClosing = isTabInClosing(currentTab);
+  const receiverName = inClosing ? staffNameOf(currentTab?.payment_received_by, staffNames, me) ?? 'garçom' : null;
 
   // Permissão para editar comanda em fechamento (após pagamento parcial)
   const canEditInSettlement = ['MASTER', 'GERENTE', 'CAIXA'].includes(currentProfile.role);
@@ -116,6 +122,11 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       setDiscountAmount(currentTab.discount);
     }
   }, [currentTab?.id]);
+
+  // Mesa "Em fechamento": já começa na forma de pagamento que o garçom recebeu
+  useEffect(() => {
+    if (currentTab?.payment_received_method) setPaymentMethod(currentTab.payment_received_method);
+  }, [currentTab?.id, currentTab?.payment_received_method]);
 
   if (!isOpen) return null;
   if (receiptData) return (<ReceiptModal
@@ -241,6 +252,8 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       if (paymentMethod === 'DINHEIRO' && cashGivenNumber > amount) {
         notes = `Recebido: ${formatBRL(cashGivenNumber)} • Troco: ${formatBRL(cashChange)}`;
       }
+      // Quem recebeu do cliente fica junto do pagamento (o caixa só repassa)
+      if (receiverName) notes = [notes, `Recebido pelo garçom ${receiverName}`].filter(Boolean).join(' • ');
 
       addPaymentAtomic(
         currentShift.id,
@@ -373,6 +386,16 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   // Pagamento, de cima para baixo: saldo, forma, valor, lançar, encerrar
   const paymentBody = (
     <>
+      {inClosing && currentTab.payment_received_by && (
+        <div role="status" className="rounded-xl bg-brand-50 p-3 text-brand-900">
+          <p className="text-base font-semibold">Em fechamento — {receiverName}</p>
+          <p className="text-sm">{receiptSummary(currentTab, staffNames, me)}</p>
+          {currentTab.payment_received_notes && <p className="text-sm text-brand-800">Obs.: {currentTab.payment_received_notes}</p>}
+          {currentTab.payment_received_amount != null && Math.abs(Number(currentTab.payment_received_amount) - currentTab.total) > 0.009 && (
+            <p className="mt-1 text-sm font-semibold text-amber-800">Atenção: o valor recebido é diferente do total da conta ({formatBRL(currentTab.total)}).</p>
+          )}
+        </div>
+      )}
       <div className={`flex items-center justify-between gap-3 rounded-xl p-3 ${isFullyPaid ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
         <div>
           <p className="text-base font-semibold">{isFullyPaid ? 'Conta paga' : 'Falta pagar'}</p>
@@ -609,7 +632,8 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
               <div>
                 <h3 className="font-bold text-ink text-lg leading-none flex items-center gap-2 font-sans">
                   <span>Fechamento de conta — {tableShortLabel(table, currentTab?.customer_name)}</span>
-                  {table.status === 'AGUARDANDO_CONTA' && <StatusTag kind="bill" className="font-semibold">Conta pedida</StatusTag>}
+                  {inClosing ? <StatusTag kind="bill" className="font-semibold">Em fechamento — {firstName(receiverName)}</StatusTag>
+                    : table.status === 'AGUARDANDO_CONTA' && <StatusTag kind="bill" className="font-semibold">Conta pedida</StatusTag>}
                 </h3>
                 <p className="text-xs text-ink-muted mt-1 flex items-center gap-2">
                   <span>{currentTab.customer_name}</span>
@@ -681,6 +705,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
                 ) : (
                   items.map((item) => {
                     const isCancelled = item.status === 'CANCELLED';
+                    const author = orderAuthorLabel(orderById.get(item.order_id), staffNames, me);
                     return (
                       <div key={item.id} className={`flex items-center justify-between gap-3 py-2.5 ${isCancelled ? 'text-ink-muted line-through' : 'text-ink'}`}>
                         <div className="min-w-0 flex-1">
@@ -694,6 +719,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
                               {item.quantity > 1 && <span className="tabular-nums">{formatBRL(item.unit_price)} cada</span>}
                             </p>
                           )}
+                          {author && <p className="mt-0.5 text-sm text-ink-muted no-underline">Lançado por {author}</p>}
                         </div>
                         <span className="shrink-0 text-[17px] font-bold tabular-nums">{formatBRL(item.unit_price * item.quantity)}</span>
                         {!isCancelled && canEditInSettlement && (

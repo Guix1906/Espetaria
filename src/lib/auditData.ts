@@ -4,7 +4,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useStockStore } from '../stores/useStockStore';
 
 /** Tipos mostrados na Auditoria (filtro "Tipo"). */
-export type AuditKind = 'ANULACAO' | 'REABERTURA' | 'ITEM_CANCELADO' | 'ESTORNO' | 'CORRECAO_PAGAMENTO' | 'DELIVERY_CANCELADO' | 'AJUSTE_CONTAGEM' | 'OUTRO';
+export type AuditKind = 'ANULACAO' | 'REABERTURA' | 'ITEM_CANCELADO' | 'ESTORNO' | 'CORRECAO_PAGAMENTO' | 'RECEBIMENTO_GARCOM' | 'DELIVERY_CANCELADO' | 'AJUSTE_CONTAGEM' | 'OUTRO';
 
 export const AUDIT_KIND_LABEL: Record<AuditKind, string> = {
   ANULACAO: 'Comanda anulada',
@@ -12,6 +12,7 @@ export const AUDIT_KIND_LABEL: Record<AuditKind, string> = {
   ITEM_CANCELADO: 'Item cancelado',
   ESTORNO: 'Venda estornada',
   CORRECAO_PAGAMENTO: 'Pagamento corrigido',
+  RECEBIMENTO_GARCOM: 'Garçom recebeu',
   DELIVERY_CANCELADO: 'Delivery cancelado',
   AJUSTE_CONTAGEM: 'Ajuste de contagem',
   OUTRO: 'Outras ações',
@@ -20,8 +21,26 @@ export const AUDIT_KIND_LABEL: Record<AuditKind, string> = {
 /** Anulações, estornos e cancelamentos ganham etiqueta vermelha. */
 export const AUDIT_KIND_ALERT: Record<AuditKind, boolean> = {
   ANULACAO: true, REABERTURA: false, ITEM_CANCELADO: true, ESTORNO: true,
-  CORRECAO_PAGAMENTO: false, DELIVERY_CANCELADO: true, AJUSTE_CONTAGEM: false, OUTRO: false,
+  CORRECAO_PAGAMENTO: false, RECEBIMENTO_GARCOM: false, DELIVERY_CANCELADO: true, AJUSTE_CONTAGEM: false, OUTRO: false,
 };
+
+/** Recebimento pelo garçom (00077): título de cada momento. */
+const RECEIPT_TITLE: Record<string, string> = {
+  GARCOM_RECEBEU_PAGAMENTO: 'Garçom recebeu o pagamento',
+  GARCOM_RECEBIMENTO_DESFEITO: 'Recebimento do garçom desfeito',
+  MESA_ENCERRADA_RECEBIDA_GARCOM: 'Caixa encerrou mesa recebida pelo garçom',
+};
+
+const METHOD_TEXT: Record<string, string> = { DINHEIRO: 'Dinheiro', PIX: 'PIX', DEBITO: 'Débito', CREDITO: 'Crédito', OUTROS: 'Outros' };
+
+/** "Mesa 12 · R$ 120,00 em Dinheiro · recebido por Lucas" */
+function receiptDetail(data: Record<string, unknown>): string {
+  const brl = (v: unknown) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const table = typeof data.table_number === 'number' ? (data.table_number >= 900 ? 'Consumo local' : `Mesa ${data.table_number}`) : null;
+  const money = data.amount != null ? `${brl(data.amount)}${data.method ? ` em ${METHOD_TEXT[String(data.method)] ?? data.method}` : ''}` : null;
+  const who = typeof data.waiter_name === 'string' && data.waiter_name ? `recebido por ${data.waiter_name}` : null;
+  return [table, money, who].filter(Boolean).join(' · ');
+}
 
 const ACTION_KIND: Record<string, AuditKind> = {
   ANULAR_COMANDA: 'ANULACAO',
@@ -34,6 +53,9 @@ const ACTION_KIND: Record<string, AuditKind> = {
   CORRIGIR_VENDA: 'CORRECAO_PAGAMENTO',
   AJUSTE_CONTA: 'CORRECAO_PAGAMENTO',
   CANCELAR_DELIVERY: 'DELIVERY_CANCELADO',
+  GARCOM_RECEBEU_PAGAMENTO: 'RECEBIMENTO_GARCOM',
+  GARCOM_RECEBIMENTO_DESFEITO: 'RECEBIMENTO_GARCOM',
+  MESA_ENCERRADA_RECEBIDA_GARCOM: 'RECEBIMENTO_GARCOM',
 };
 
 /** Ações de rotina que não entram na auditoria (já aparecem em outras telas). */
@@ -64,18 +86,24 @@ const pick = (data: Json, ...keys: string[]) => {
   return null;
 };
 
-export function auditEventFromLog(row: { id: string; created_at: string; user_id: string | null; action: string; entity_type: string; old_data: Json; new_data: Json }, names: Map<string, string>): AuditEvent | null {
+/**
+ * @param launchedBy Item cancelado → nome de quem tinha lançado o pedido (para saber quem errou).
+ */
+export function auditEventFromLog(row: { id: string; created_at: string; user_id: string | null; action: string; entity_type: string; entity_id?: string; old_data: Json; new_data: Json }, names: Map<string, string>, launchedBy?: Map<string, string>): AuditEvent | null {
   if (ROUTINE.has(row.action)) return null;
   const kind = ACTION_KIND[row.action] ?? 'OUTRO';
   const data = { ...(row.old_data ?? {}), ...(row.new_data ?? {}) };
-  const detail = pick(data, 'product_name', 'customer_name', 'name') ?? (typeof data.order_number === 'number' ? `Pedido #${data.order_number}` : null);
+  let detail = pick(data, 'product_name', 'customer_name', 'name') ?? (typeof data.order_number === 'number' ? `Pedido #${data.order_number}` : null);
+  if (kind === 'RECEBIMENTO_GARCOM') detail = receiptDetail(data) || detail;
+  const launcher = row.action === 'CANCELAR_ITEM' && row.entity_id ? launchedBy?.get(row.entity_id) : undefined;
+  if (launcher) detail = [detail, `lançado por ${launcher}`].filter(Boolean).join(' · ');
   return {
     id: row.id,
     at: row.created_at,
     userId: row.user_id,
     userName: (row.user_id && names.get(row.user_id)) || 'Sistema',
     kind,
-    title: kind === 'OUTRO' ? ACTION_TEXT[row.action.toUpperCase()] ?? (row.action.charAt(0).toUpperCase() + row.action.slice(1).toLowerCase().replace(/_/g, ' ')) : AUDIT_KIND_LABEL[kind],
+    title: RECEIPT_TITLE[row.action] ?? (kind === 'OUTRO' ? ACTION_TEXT[row.action.toUpperCase()] ?? (row.action.charAt(0).toUpperCase() + row.action.slice(1).toLowerCase().replace(/_/g, ' ')) : AUDIT_KIND_LABEL[kind]),
     reason: pick(data, 'reason', 'p_reason', 'cancel_reason', 'motivo', 'notes'),
     detail,
   };
@@ -97,7 +125,7 @@ export async function loadAuditEvents(from: string, to: string): Promise<AuditEv
 
   const { start, end } = periodBounds(from, to);
   const [logs, adjustments, staff] = await Promise.all([
-    supabase.from('audit_logs').select('id, created_at, user_id, action, entity_type, old_data, new_data').gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }).limit(2000),
+    supabase.from('audit_logs').select('id, created_at, user_id, action, entity_type, entity_id, old_data, new_data').gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }).limit(2000),
     supabase.from('stock_movements').select('id, created_at, user_id, product_id, previous_balance, new_balance, reason').eq('movement_type', 'AJUSTE').gte('created_at', start).lte('created_at', end).limit(2000),
     supabase.from('profiles').select('id, name'),
   ]);
@@ -105,9 +133,20 @@ export async function loadAuditEvents(from: string, to: string): Promise<AuditEv
   if (adjustments.error) throw new Error(adjustments.error.message);
   (staff.data ?? []).forEach((p: { id: string; name: string }) => names.set(p.id, p.name));
 
+  // Itens cancelados: quem tinha lançado o pedido (orders.created_by). Falha aqui não derruba a auditoria.
+  const launchedBy = new Map<string, string>();
+  const cancelledIds = [...new Set((logs.data ?? []).filter((r) => r.action === 'CANCELAR_ITEM' && r.entity_id).map((r) => String(r.entity_id)))];
+  for (let i = 0; i < cancelledIds.length; i += 100) {
+    const { data } = await supabase.from('order_items').select('id, orders(created_by, source)').in('id', cancelledIds.slice(i, i + 100));
+    for (const item of (data ?? []) as unknown as { id: string; orders: { created_by: string | null; source?: string | null } | null }[]) {
+      const who = item.orders?.source === 'QR' ? 'Cliente (cardápio)' : item.orders?.created_by ? names.get(item.orders.created_by) : undefined;
+      if (who) launchedBy.set(item.id, who);
+    }
+  }
+
   const events: AuditEvent[] = [];
   for (const row of logs.data ?? []) {
-    const e = auditEventFromLog(row as Parameters<typeof auditEventFromLog>[0], names);
+    const e = auditEventFromLog(row as Parameters<typeof auditEventFromLog>[0], names, launchedBy);
     if (e) events.push(e);
   }
   for (const m of (adjustments.data ?? []) as { id: string; created_at: string; user_id: string | null; product_id: string; previous_balance: number; new_balance: number; reason: string | null }[]) {
