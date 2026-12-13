@@ -70,7 +70,7 @@ export default defineConfig(({ command, mode }) => ({
       },
       // Nova versão assume imediatamente e limpa versões antigas
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,json,otf}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
         // Fotos dos produtos (Supabase Storage ou outro link): ficam guardadas no aparelho e abrem na hora
         runtimeCaching: [{
           urlPattern: ({ request }) => request.destination === 'image',

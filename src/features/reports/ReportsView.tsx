@@ -252,7 +252,7 @@ function Products({ data }: { data: FinanceDataset }) {
               height={320}
               series={[{ data: treeTop.map(([n, r]) => ({ x: `${n} (${r.qty}x)`, y: +r.total.toFixed(2) })) }]}
               options={{
-                chart: { fontFamily: BRAND.id === 'pontox' ? 'Corbert, Jost, sans-serif' : 'Jost, sans-serif', toolbar: { show: false }, background: 'transparent' },
+                chart: { fontFamily: BRAND.id === 'pontox' ? 'Urbanist, sans-serif' : 'Jost, sans-serif', toolbar: { show: false }, background: 'transparent' },
                 colors: CHART_COLORS.palette,
                 plotOptions: { treemap: { distributed: true, enableShades: false } },
                 dataLabels: { enabled: true, style: { fontSize: '12px', fontWeight: 700 }, formatter: (text: string, op: { value: number }) => `${text}\n${brlFull(op.value)}` },

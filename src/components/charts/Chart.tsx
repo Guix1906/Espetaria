@@ -7,7 +7,7 @@ import { BRAND } from '../../lib/brand';
 const ReactApexChart = lazyWithReload(() => import('react-apexcharts'));
 
 const isPontoX = BRAND.id === 'pontox';
-const chartFont = isPontoX ? 'Corbert, Jost, sans-serif' : 'Jost, sans-serif';
+const chartFont = isPontoX ? 'Urbanist, sans-serif' : 'Jost, sans-serif';
 
 /** Cores do financeiro e relatórios, adaptadas à identidade da marca. */
 export const CHART_COLORS = {
