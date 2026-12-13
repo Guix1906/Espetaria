@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Eye, EyeOff, ShieldCheck, UserRound } from 'lucide-react';
 import { PontoLogo, PontoSymbol } from '../../components/layout/BrandMark';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { BRAND } from '../../lib/brand';
 
 /**
  * Moldura das telas de acesso (layout "2d" da marca Ponto):
@@ -18,7 +19,12 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <aside className="relative flex shrink-0 flex-col justify-end gap-3 overflow-hidden bg-brand-500 px-5 py-4 text-canvas lg:w-[44%] lg:gap-4 lg:p-12" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
           {/* Alvo da marca em grande escala, como textura do painel */}
           <PontoSymbol className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 opacity-[0.1] lg:-right-32 lg:-top-20 lg:h-[560px] lg:w-[560px] lg:opacity-[0.09]" color="#F5EFE6" />
-          <span className="relative hidden text-sm text-[#FBE9DF]/80 lg:absolute lg:left-12 lg:top-12 lg:block">{storeLabel}</span>
+          {BRAND.wideLogo ? (
+            // Logo do restaurante em destaque (arquivo original, letras claras sobre o vermelho)
+            <img src={BRAND.wideLogo} alt={BRAND.name} width={1680} height={600} className="relative w-[200px] self-start rounded-lg bg-[#1a0a0b]/70 px-3 py-2 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.6)] lg:absolute lg:left-10 lg:right-10 lg:top-12 lg:w-auto lg:max-w-[calc(100%-5rem)] lg:rounded-xl lg:px-6 lg:py-5" />
+          ) : (
+            <span className="relative hidden text-sm text-[#FBE9DF]/80 lg:absolute lg:left-12 lg:top-12 lg:block">{storeLabel}</span>
+          )}
           <div className="relative">
             <span className="lg:hidden"><PontoLogo size={30} inverted /></span>
             <span className="hidden lg:inline"><PontoLogo size={64} inverted /></span>

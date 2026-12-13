@@ -14,6 +14,8 @@ interface Brand {
   logo: string;
   /** Frase abaixo do nome no cardápio digital. */
   tagline: string;
+  /** Logo horizontal com letras claras (tela de entrada). */
+  wideLogo?: string;
 }
 
 const BRANDS: Record<BrandId, Brand> = {
@@ -28,8 +30,9 @@ const BRANDS: Record<BrandId, Brand> = {
     id: 'pontox',
     name: 'Restaurante Ponto X',
     shortName: 'Ponto X',
-    logo: '/brand/logo-ponto-x.png',
+    logo: '/brand/logo-ponto-x.svg',
     tagline: 'Restaurante desde 2004',
+    wideLogo: '/brand/logo-ponto-x-horizontal.webp',
   },
 };
 

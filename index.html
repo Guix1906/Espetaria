@@ -21,7 +21,7 @@
       if (/^\/cardapio\/?$/.test(location.pathname)) {
         document.documentElement.style.background = '#17120f';
         var px = '%VITE_BRAND%' === 'pontox';
-        document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:#17120f;display:flex;justify-content:center;padding-top:60px"><img src="' + (px ? '/brand/logo-ponto-x.png' : '/brand/logo-sabor-da-carne-288.webp') + '" alt="" width="128" height="128" style="height:128px;border-radius:50%;border:2px solid #e8b64a"></div>';
+        document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:#17120f;display:flex;justify-content:center;padding-top:60px"><img src="' + (px ? '/brand/logo-ponto-x.svg' : '/brand/logo-sabor-da-carne-288.webp') + '" alt="" width="128" height="128" style="height:128px;border-radius:50%;border:2px solid #e8b64a"></div>';
         // Já pede os produtos ao banco, sem esperar o JavaScript (veja takeMenuPreload)
         (function () {
           var url = '%VITE_SUPABASE_URL%', key = '%VITE_SUPABASE_ANON_KEY%';
