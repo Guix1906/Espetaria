@@ -53,8 +53,8 @@ export default {
       },
       fontFamily: {
         sans: ['var(--font-app, Jost)', 'Jost', 'Segoe UI', 'system-ui', 'sans-serif'],
-        // "mono" acompanha a fonte numérica da marca com colunas alinhadas
-        mono: ['var(--font-num, Jost)', 'Jost', 'Segoe UI', 'system-ui', 'sans-serif'],
+        // "mono" é o estilo dos números: acompanha a fonte da marca com algarismos tabulares alinhados
+        mono: ['var(--font-app, Jost)', 'Jost', 'Segoe UI', 'system-ui', 'sans-serif'],
         ticket: ['"JetBrains Mono"', 'Cascadia Code', 'Consolas', 'ui-monospace', 'monospace'],
       },
       fontSize: {
