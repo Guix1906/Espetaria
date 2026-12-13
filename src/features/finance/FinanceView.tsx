@@ -6,7 +6,7 @@ import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
-import { Chart, CHART_COLORS, baseOptions } from '../../components/charts/Chart';
+import { Chart, CHART_COLORS, baseOptions, donutOptions, hbarOptions } from '../../components/charts/Chart';
 import { formatBRL } from '../../lib/formatters';
 import { METHOD_LABELS, OWNER_WITHDRAWAL, SALE_METHODS, buildCashFlow, paidWithin, downloadCsv, financeEntriesApi, salesApi, sumBy, todayISO, type CashFlowGrouping, type FinanceDataset, type FinanceKind, type SaleRecord } from '../../lib/financeData';
 import { useFinanceData } from './useFinanceData';
@@ -88,7 +88,7 @@ export function CashFlowChart({ data, height = 320, grouping = 'auto', showForec
           ? [CHART_COLORS.inflow, CHART_COLORS.inflowForecast, CHART_COLORS.outflow, CHART_COLORS.outflowForecast, CHART_COLORS.balance, CHART_COLORS.brand]
           : [CHART_COLORS.inflow, CHART_COLORS.outflow, CHART_COLORS.balance],
         chart: { type: 'line', stacked: true },
-        plotOptions: { bar: { columnWidth: flow.length > 20 ? '80%' : '55%', borderRadius: 2 } },
+        plotOptions: { bar: { columnWidth: flow.length > 20 ? '78%' : '52%', borderRadius: 4 } },
         stroke: showForecast ? { width: [0, 0, 0, 0, 2.5, 2], curve: 'smooth', dashArray: [0, 0, 0, 0, 0, 5] } : { width: [0, 0, 2.5], curve: 'smooth' },
         markers: { size: flow.length > 24 ? 0 : showForecast ? [0, 0, 0, 0, 4, 3] : [0, 0, 4], strokeWidth: 0, hover: { size: 5 } },
         xaxis: { categories: flow.map((b) => b.label), tickAmount: Math.min(flow.length, 12) },
@@ -150,7 +150,6 @@ export function Overview({ data }: { data: FinanceDataset }) {
   const toPayTotal = toPay.reduce((s, e) => s + e.amount, 0);
   const result = inflow - outflow;
   const methods = [...byMethod].sort((a, b) => b.total - a.total);
-  const methodsTotal = methods.reduce((s, m) => s + m.total, 0);
   const topExpenses = [...expenses].sort((a, b) => b.total - a.total).slice(0, 5);
   const expensesTotal = expenses.reduce((s, e) => s + e.total, 0);
 
@@ -184,39 +183,32 @@ export function Overview({ data }: { data: FinanceDataset }) {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Forma de pagamento: barra dividida, sem rosca */}
+        {/* Forma de pagamento: rosca ApexCharts interativa */}
         <section className="surface-card p-4 sm:p-5">
           <h2 className="mb-3 flex items-center gap-2 text-base font-semibold"><HandCoins className="h-5 w-5 text-brand-700" aria-hidden="true" />Recebido por forma de pagamento</h2>
           {methods.length ? (
-            <>
-              <div className="flex h-3 w-full overflow-hidden rounded-sm bg-surface-muted" aria-hidden="true">
-                {methods.map((m, i) => <span key={m.name} style={{ width: `${(m.total / methodsTotal) * 100}%`, background: CHART_COLORS.palette[i % CHART_COLORS.palette.length] }} />)}
-              </div>
-              <ul className="mt-3 divide-y divide-line">
-                {methods.map((m, i) => (
-                  <li key={m.name} className="flex items-center justify-between gap-3 py-2 text-sm">
-                    <span className="flex items-center gap-2 text-ink"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: CHART_COLORS.palette[i % CHART_COLORS.palette.length] }} aria-hidden="true" />{m.name}</span>
-                    <span className="font-mono font-semibold text-ink">{formatBRL(m.total)} <span className="font-normal text-ink-muted">{((m.total / methodsTotal) * 100).toFixed(0)}%</span></span>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <Chart
+              type="donut"
+              height={280}
+              series={methods.map((m) => +m.total.toFixed(2))}
+              options={donutOptions(methods.map((m) => m.name), 'Recebido')}
+            />
           ) : <Empty />}
         </section>
 
-        {/* Despesas: as 5 maiores */}
+        {/* Despesas: barras horizontais ApexCharts com valores em R$ */}
         <section className="surface-card p-4 sm:p-5">
           <h2 className="mb-3 flex items-center gap-2 text-base font-semibold"><ShoppingBag className="h-5 w-5 text-rose-700" aria-hidden="true" />Maiores despesas</h2>
           {topExpenses.length ? (
-            <ul className="divide-y divide-line">
-              {topExpenses.map((e) => (
-                <li key={e.name} className="py-2 text-sm">
-                  <div className="flex items-center justify-between gap-3"><span className="text-ink">{e.name}</span><span className="font-mono font-semibold text-ink">{formatBRL(e.total)}</span></div>
-                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-surface-muted"><div className="h-full bg-rose-600/70" style={{ width: `${(e.total / (topExpenses[0]?.total || 1)) * 100}%` }} /></div>
-                </li>
-              ))}
-              {expenses.length > 5 && <li className="py-2 text-[13px] text-ink-muted">Mais {expenses.length - 5} categorias · total {formatBRL(expensesTotal)}</li>}
-            </ul>
+            <>
+              <Chart
+                type="bar"
+                height={Math.max(220, topExpenses.length * 42)}
+                series={[{ name: 'Despesas', data: topExpenses.map((e) => +e.total.toFixed(2)) }]}
+                options={hbarOptions(topExpenses.map((e) => e.name), [CHART_COLORS.outflow])}
+              />
+              {expenses.length > 5 && <p className="mt-1 text-[13px] text-ink-muted">Mais {expenses.length - 5} categorias · total {formatBRL(expensesTotal)}</p>}
+            </>
           ) : <Empty text="Nenhuma conta a pagar lançada no período." />}
         </section>
       </div>

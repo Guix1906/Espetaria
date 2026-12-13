@@ -3,7 +3,8 @@ import { ChevronDown, Download } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
-import { Chart, CHART_COLORS, baseOptions } from '../../components/charts/Chart';
+import { BRAND } from '../../lib/brand';
+import { Chart, CHART_COLORS, baseOptions, brlFull, donutOptions, hbarOptions } from '../../components/charts/Chart';
 import { formatBRL } from '../../lib/formatters';
 import { METHOD_LABELS, downloadCsv, drawerMovements, sumBy, summarizeWaiterReceipts, type FinanceDataset } from '../../lib/financeData';
 import { useFinanceData } from '../finance/useFinanceData';
@@ -90,25 +91,19 @@ function More({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Divisão em uma barra só + lista com valor e %, no lugar do gráfico de rosca. */
-function SplitBar({ parts, unit = 'money' }: { parts: { name: string; total: number }[]; unit?: 'money' | 'count' }) {
+/** Rosca ApexCharts interativa para divisões (formas de pagamento, canais, setores). */
+function SplitBar({ parts, unit = 'money', totalLabel = 'Total' }: { parts: { name: string; total: number }[]; unit?: 'money' | 'count'; totalLabel?: string }) {
   const list = [...parts].filter((p) => p.total > 0).sort((a, b) => b.total - a.total);
-  const total = list.reduce((s, p) => s + p.total, 0);
-  if (!total) return <Empty />;
-  const color = (i: number) => CHART_COLORS.palette[i % CHART_COLORS.palette.length];
+  if (!list.length) return <Empty />;
+  const isMoney = unit === 'money';
   return (
-    <div>
-      <div className="flex h-3 w-full overflow-hidden rounded-sm bg-surface-muted" aria-hidden="true">
-        {list.map((p, i) => <span key={p.name} style={{ width: `${(p.total / total) * 100}%`, background: color(i) }} />)}
-      </div>
-      <ul className="mt-3 divide-y divide-line">
-        {list.map((p, i) => (
-          <li key={p.name} className="flex items-center justify-between gap-3 py-2 text-sm">
-            <span className="flex items-center gap-2 text-ink"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: color(i) }} aria-hidden="true" />{p.name}</span>
-            <span className="font-mono font-semibold text-ink">{unit === 'money' ? formatBRL(p.total) : p.total} <span className="font-normal text-ink-muted">{((p.total / total) * 100).toFixed(0)}%</span></span>
-          </li>
-        ))}
-      </ul>
+    <div className="surface-card p-4">
+      <Chart
+        type="donut"
+        height={280}
+        series={list.map((p) => +p.total.toFixed(isMoney ? 2 : 0))}
+        options={donutOptions(list.map((p) => p.name), totalLabel, isMoney)}
+      />
     </div>
   );
 }
@@ -125,8 +120,13 @@ function Table({ head, rows, align }: { head: string[]; rows: (string | number |
   );
 }
 
-const hBar = (names: string[], values: number[], color: string, name: string) => (
-  <Chart type="bar" height={Math.max(200, names.length * 32)} series={[{ name, data: values.map((v) => +v.toFixed(2)) }]} options={baseOptions({ colors: [color], plotOptions: { bar: { horizontal: true, borderRadius: 2, barHeight: '60%' } }, xaxis: { categories: names } })} />
+const hBar = (names: string[], values: number[], color: string, name: string, money = true) => (
+  <Chart
+    type="bar"
+    height={Math.max(220, names.length * 36)}
+    series={[{ name, data: values.map((v) => +v.toFixed(2)) }]}
+    options={hbarOptions(names, [color], money)}
+  />
 );
 
 /* ---------- seções ---------- */
@@ -162,17 +162,38 @@ function Sales({ data }: { data: FinanceDataset }) {
         ]}
         footer={<>Por mesa <strong className="font-mono text-ink">{formatBRL(data.tabs.length ? tabsTotal / data.tabs.length : 0)}</strong><span className="mx-2 text-ink-muted" aria-hidden="true">·</span>Por pessoa <strong className="font-mono text-ink">{formatBRL(people ? tabsTotal / people : 0)}</strong><span className="mx-2 text-ink-muted" aria-hidden="true">·</span>Delivery <strong className="font-mono text-ink">{formatBRL(deliveredOrders.length ? deliveryTotal / deliveredOrders.length : 0)}</strong></>}
       />
-      <Block title="Faturamento por dia" onExport={() => downloadCsv(`vendas-por-dia_${data.from}_${data.to}.csv`, ['Dia', 'Salão', 'Delivery', 'Total'], byDay.map(([d, v]) => [new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR'), v.salon, v.delivery, v.salon + v.delivery]))}>
-        <Chart type="bar" height={300} series={[{ name: 'Salão', data: byDay.map(([, v]) => +v.salon.toFixed(2)) }, { name: 'Delivery', data: byDay.map(([, v]) => +v.delivery.toFixed(2)) }]} options={baseOptions({ colors: [CHART_COLORS.balance, CHART_COLORS.brand], chart: { type: 'bar', stacked: true }, plotOptions: { bar: { columnWidth: byDay.length > 20 ? '80%' : '50%', borderRadius: 2 } }, xaxis: { categories: byDay.map(([d]) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })), tickAmount: Math.min(byDay.length, 12) } })} />
+      <Block title="Faturamento por dia (Salão × Delivery)" onExport={() => downloadCsv(`vendas-por-dia_${data.from}_${data.to}.csv`, ['Dia', 'Salão', 'Delivery', 'Total'], byDay.map(([d, v]) => [new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR'), v.salon, v.delivery, v.salon + v.delivery]))}>
+        <div className="surface-card p-4">
+          <Chart
+            type="bar"
+            height={310}
+            series={[
+              { name: 'Salão', data: byDay.map(([, v]) => +v.salon.toFixed(2)) },
+              { name: 'Delivery', data: byDay.map(([, v]) => +v.delivery.toFixed(2)) },
+            ]}
+            options={baseOptions({
+              colors: [CHART_COLORS.balance, CHART_COLORS.brand],
+              chart: { type: 'bar', stacked: true },
+              plotOptions: { bar: { columnWidth: byDay.length > 20 ? '78%' : '52%', borderRadius: 5, borderRadiusApplication: 'end' } },
+              xaxis: { categories: byDay.map(([d]) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })), tickAmount: Math.min(byDay.length, 12) },
+              tooltip: { shared: true, intersect: false },
+            })}
+          />
+        </div>
       </Block>
-      <div className="grid gap-8 lg:grid-cols-2">
-        <Block title="Por forma de pagamento"><SplitBar parts={byMethod} /></Block>
-        <Block title="Composição das mesas fechadas">
-          <dl className="divide-y divide-line text-sm">
-            {([['Total das mesas', tabsTotal], ['Taxa de serviço', serviceFee], ['Descontos concedidos', discounts], ['Delivery: taxas de entrega', deliveredOrders.reduce((s, d) => s + d.fee, 0)]] as const).map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-3 py-2"><dt className="text-ink-secondary">{k}</dt><dd className="font-mono font-semibold text-ink">{formatBRL(v)}</dd></div>
-            ))}
-          </dl>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Block title="Por forma de pagamento"><SplitBar parts={byMethod} totalLabel="Recebido" /></Block>
+        <Block title="Salão × Delivery">
+          <SplitBar parts={[{ name: 'Salão', total: salon }, { name: 'Delivery', total: delivery }]} totalLabel="Faturamento" />
+        </Block>
+        <Block title="Composição das mesas">
+          <div className="surface-card p-4">
+            <dl className="divide-y divide-line text-sm">
+              {([['Total das mesas', tabsTotal], ['Taxa de serviço', serviceFee], ['Descontos concedidos', discounts], ['Delivery: taxas de entrega', deliveredOrders.reduce((s, d) => s + d.fee, 0)]] as const).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-3 py-2.5"><dt className="text-ink-secondary">{k}</dt><dd className="font-mono font-semibold text-ink">{formatBRL(v)}</dd></div>
+              ))}
+            </dl>
+          </div>
         </Block>
       </div>
     </div>
@@ -183,48 +204,92 @@ function Products({ data }: { data: FinanceDataset }) {
   const [sector, setSector] = useState('ALL');
   const valid = data.items.filter((i) => !i.cancelled && (sector === 'ALL' || i.sector === sector));
   const rows = useMemo(() => {
-    const map = new Map<string, { qty: number; total: number; salon: number; delivery: number; sector: string }>();
-    valid.forEach((i) => { const r = map.get(i.product_name) ?? { qty: 0, total: 0, salon: 0, delivery: 0, sector: i.sector }; r.qty += i.quantity; r.total += i.total; r[i.channel === 'SALAO' ? 'salon' : 'delivery'] += i.quantity; map.set(i.product_name, r); });
+    const map = new Map<string, { qty: number; total: number; salon: number; delivery: number; salonMoney: number; deliveryMoney: number; sector: string }>();
+    valid.forEach((i) => {
+      const r = map.get(i.product_name) ?? { qty: 0, total: 0, salon: 0, delivery: 0, salonMoney: 0, deliveryMoney: 0, sector: i.sector };
+      r.qty += i.quantity;
+      r.total += i.total;
+      if (i.channel === 'SALAO') { r.salon += i.quantity; r.salonMoney += i.total; }
+      else { r.delivery += i.quantity; r.deliveryMoney += i.total; }
+      map.set(i.product_name, r);
+    });
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
   }, [valid]);
   const grand = rows.reduce((s, [, r]) => s + r.total, 0);
   const bySector = sumBy(data.items.filter((i) => !i.cancelled), (i) => SECTOR[i.sector] ?? i.sector, (i) => i.total);
   const top = rows.slice(0, 10);
+  const treeTop = rows.slice(0, 15);
   return (
     <div className="space-y-8">
       <div className="filter-bar">{['ALL', 'GRILL', 'KITCHEN', 'BAR'].map((s) => <FilterChip key={s} active={sector === s} onClick={() => setSector(s)}>{s === 'ALL' ? 'Todos' : SECTOR[s]}</FilterChip>)}</div>
-      <Block title="Mais vendidos (faturamento)">
-        {top.length ? hBar(top.map(([n]) => n), top.map(([, r]) => r.total), CHART_COLORS.brand, 'Faturamento') : <Empty />}
-      </Block>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <Block title="Top 10 mais vendidos (Salão × Delivery)">
+            {top.length ? (
+              <div className="surface-card p-4">
+                <Chart
+                  type="bar"
+                  height={Math.max(260, top.length * 36)}
+                  series={[
+                    { name: 'Salão', data: top.map(([, r]) => +r.salonMoney.toFixed(2)) },
+                    { name: 'Delivery', data: top.map(([, r]) => +r.deliveryMoney.toFixed(2)) },
+                  ]}
+                  options={hbarOptions(top.map(([n]) => n), [CHART_COLORS.balance, CHART_COLORS.brand], true, true)}
+                />
+              </div>
+            ) : <Empty />}
+          </Block>
+        </div>
+        <Block title="Faturamento por setor">
+          <SplitBar parts={bySector} totalLabel="Setores" />
+        </Block>
+      </div>
+      {treeTop.length > 0 && (
+        <Block title="Mapa de participação do cardápio (Top 15)">
+          <div className="surface-card p-4">
+            <Chart
+              type="treemap"
+              height={320}
+              series={[{ data: treeTop.map(([n, r]) => ({ x: `${n} (${r.qty}x)`, y: +r.total.toFixed(2) })) }]}
+              options={{
+                chart: { fontFamily: 'Jost, sans-serif', toolbar: { show: false }, background: 'transparent' },
+                colors: CHART_COLORS.palette,
+                plotOptions: { treemap: { distributed: true, enableShades: false } },
+                dataLabels: { enabled: true, style: { fontSize: '12px', fontWeight: 700 }, formatter: (text: string, op: { value: number }) => `${text}\n${brlFull(op.value)}` },
+                tooltip: { y: { formatter: (v: number) => brlFull(v) } },
+              }}
+            />
+          </div>
+        </Block>
+      )}
       <Block title="Todos os produtos" onExport={() => downloadCsv(`produtos_${data.from}_${data.to}.csv`, ['Produto', 'Setor', 'Qtd. total', 'Qtd. salão', 'Qtd. delivery', 'Faturamento', '% do total'], rows.map(([n, r]) => [n, SECTOR[r.sector] ?? r.sector, r.qty, r.salon, r.delivery, r.total, grand ? +((r.total / grand) * 100).toFixed(1) : 0]))}>
         <Table head={['Produto', 'Qtd.', 'Salão', 'Delivery', 'Faturamento', '%']} align={['l', 'r', 'r', 'r', 'r', 'r']} rows={rows.map(([n, r]) => [n, r.qty, r.salon, r.delivery, formatBRL(r.total), grand ? `${((r.total / grand) * 100).toFixed(1)}%` : '—'])} />
       </Block>
-      <More title="Ver faturamento por setor">
-        <SplitBar parts={bySector} />
-      </More>
     </div>
   );
 }
 
 function Waiters({ data }: { data: FinanceDataset }) {
+  const isPontoX = BRAND.id === 'pontox';
   const rows = useMemo(() => {
     const map = new Map<string, { items: number; total: number; espetos: number; cancelled: number }>();
     data.items.filter((i) => i.channel === 'SALAO').forEach((i) => {
       const name = (i.waiter_id && data.staff[i.waiter_id]) || 'Não identificado';
       const r = map.get(name) ?? { items: 0, total: 0, espetos: 0, cancelled: 0 };
-      if (i.cancelled) r.cancelled += i.quantity; else { r.items += i.quantity; r.total += i.total; if (i.sector === 'GRILL') r.espetos += i.quantity; }
+      if (i.cancelled) r.cancelled += i.quantity; else { r.items += i.quantity; r.total += i.total; if (isPontoX ? (i.sector === 'KITCHEN' || i.sector === 'GRILL') : i.sector === 'GRILL') r.espetos += i.quantity; }
       map.set(name, r);
     });
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
-  }, [data]);
+  }, [data, isPontoX]);
   const receipts = useMemo(() => summarizeWaiterReceipts(data.waiterReceipts ?? [], data.staff), [data]);
+  const metricLabel = isPontoX ? 'Pratos (Cozinha)' : 'Espetos';
   return (
     <div className="space-y-8">
       <Block title="Vendas lançadas por garçom">
-        {rows.length ? hBar(rows.map(([n]) => n), rows.map(([, r]) => r.total), CHART_COLORS.balance, 'Vendido') : <Empty />}
+        {rows.length ? <div className="surface-card p-4">{hBar(rows.map(([n]) => n), rows.map(([, r]) => r.total), CHART_COLORS.brand, 'Vendido')}</div> : <Empty />}
       </Block>
-      <Block title="Detalhe" onExport={() => downloadCsv(`garcons_${data.from}_${data.to}.csv`, ['Garçom', 'Itens', 'Espetos', 'Vendido', 'Itens cancelados'], rows.map(([n, r]) => [n, r.items, r.espetos, r.total, r.cancelled]))}>
-        <Table head={['Garçom', 'Itens', 'Espetos', 'Vendido', 'Cancelados']} align={['l', 'r', 'r', 'r', 'r']} rows={rows.map(([n, r]) => [n, r.items, r.espetos, formatBRL(r.total), r.cancelled])} />
+      <Block title="Detalhe" onExport={() => downloadCsv(`garcons_${data.from}_${data.to}.csv`, ['Garçom', 'Itens', metricLabel, 'Vendido', 'Itens cancelados'], rows.map(([n, r]) => [n, r.items, r.espetos, r.total, r.cancelled]))}>
+        <Table head={['Garçom', 'Itens', metricLabel, 'Vendido', 'Cancelados']} align={['l', 'r', 'r', 'r', 'r']} rows={rows.map(([n, r]) => [n, r.items, r.espetos, formatBRL(r.total), r.cancelled])} />
         <p className="mt-2 text-[13px] text-ink-muted">Valor dos itens lançados por cada um (sem taxa de serviço). A taxa de cada mesa está em Vendas → Composição.</p>
       </Block>
       <Block title="Recebido pelos garçons" onExport={receipts.length ? () => downloadCsv(`recebido_garcons_${data.from}_${data.to}.csv`, ['Garçom', 'Mesas', 'Recebido', 'Dinheiro', 'PIX', 'Débito', 'Crédito', 'Ainda em fechamento'], receipts.map(([n, r]) => [n, r.tables, r.total, r.byMethod.DINHEIRO ?? 0, r.byMethod.PIX ?? 0, r.byMethod.DEBITO ?? 0, r.byMethod.CREDITO ?? 0, r.open])) : undefined}>
@@ -259,27 +324,47 @@ function Delivery({ data }: { data: FinanceDataset }) {
         ]}
         footer={<>A receber <strong className="font-mono text-ink">{formatBRL(unpaid.reduce((s, d) => s + d.total, 0))}</strong> ({unpaid.length} sem baixa)<span className="mx-2 text-ink-muted" aria-hidden="true">·</span>{hoods.length} {hoods.length === 1 ? 'bairro atendido' : 'bairros atendidos'}</>}
       />
-      <Block title="Faturamento por bairro">
-        {top.length ? hBar(top.map(([n]) => n), top.map(([, r]) => r.total), CHART_COLORS.brand, 'Faturamento') : <Empty />}
-      </Block>
-      <More title="Ver todos os bairros e a situação dos pedidos">
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <Block title="Faturamento por bairro">
+            {top.length ? <div className="surface-card p-4">{hBar(top.map(([n]) => n), top.map(([, r]) => r.total), CHART_COLORS.brand, 'Faturamento')}</div> : <Empty />}
+          </Block>
+        </div>
+        <Block title="Situação dos pedidos"><SplitBar parts={status} unit="count" totalLabel="Pedidos" /></Block>
+      </div>
+      <More title="Ver tabela completa de bairros">
         <Block title="Bairros" onExport={() => downloadCsv(`delivery-bairros_${data.from}_${data.to}.csv`, ['Bairro', 'Pedidos', 'Faturamento', 'Taxas de entrega', 'Ticket médio'], hoods.map(([n, r]) => [n, r.orders, r.total, r.fees, +(r.total / r.orders).toFixed(2)]))}>
           <Table head={['Bairro', 'Pedidos', 'Faturamento', 'Taxas', 'Ticket médio']} align={['l', 'r', 'r', 'r', 'r']} rows={hoods.map(([n, r]) => [n, r.orders, formatBRL(r.total), formatBRL(r.fees), formatBRL(r.total / r.orders)])} />
         </Block>
-        <Block title="Situação dos pedidos"><SplitBar parts={status} unit="count" /></Block>
       </More>
     </div>
   );
 }
 
 function Hours({ data }: { data: FinanceDataset }) {
-  const hours = useMemo(() => {
+  const { hours, heatmapSeries } = useMemo(() => {
     const items = Array.from({ length: 24 }, () => 0);
     const money = Array.from({ length: 24 }, () => 0);
-    data.items.filter((i) => !i.cancelled).forEach((i) => { const h = new Date(i.at).getHours(); items[h] = (items[h] ?? 0) + i.quantity; money[h] = (money[h] ?? 0) + i.total; });
+    const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+    data.items.filter((i) => !i.cancelled).forEach((i) => {
+      const dt = new Date(i.at);
+      const h = dt.getHours();
+      const d = dt.getDay();
+      items[h] = (items[h] ?? 0) + i.quantity;
+      money[h] = (money[h] ?? 0) + i.total;
+      grid[d]![h] = (grid[d]![h] ?? 0) + i.total;
+    });
     const first = items.findIndex((v) => v > 0); const last = 23 - [...items].reverse().findIndex((v) => v > 0);
     const range = first === -1 ? [] : Array.from({ length: last - first + 1 }, (_, k) => first + k);
-    return range.map((h) => ({ h, items: items[h]!, money: money[h]! }));
+    const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const hm = [1, 2, 3, 4, 5, 6, 0].map((d) => ({
+      name: dayNames[d]!,
+      data: range.map((h) => ({ x: `${h}h`, y: +((grid[d]![h] ?? 0).toFixed(2)) })),
+    }));
+    return {
+      hours: range.map((h) => ({ h, items: items[h]!, money: money[h]! })),
+      heatmapSeries: range.length ? hm : [],
+    };
   }, [data]);
   const weekdays = useMemo(() => {
     const names = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -289,14 +374,73 @@ function Hours({ data }: { data: FinanceDataset }) {
   }, [data]);
   const peak = [...hours].sort((a, b) => b.money - a.money)[0];
   const bestDay = [...weekdays].sort((a, b) => b.v - a.v)[0];
+  const maxHeat = Math.max(1, ...heatmapSeries.flatMap((s) => s.data.map((p) => p.y)));
   return (
     <div className="space-y-8">
-      <Block title={peak ? `Movimento por horário · pico às ${peak.h}h` : 'Movimento por horário'} onExport={() => downloadCsv(`horarios_${data.from}_${data.to}.csv`, ['Hora', 'Itens', 'Valor'], hours.map((r) => [`${r.h}h`, r.items, r.money]))}>
-        {hours.length ? <Chart type="bar" height={300} series={[{ name: 'Valor vendido', data: hours.map((r) => +r.money.toFixed(2)) }]} options={baseOptions({ colors: [CHART_COLORS.brand], plotOptions: { bar: { columnWidth: '60%', borderRadius: 2 } }, xaxis: { categories: hours.map((r) => `${r.h}h`) } })} /> : <Empty />}
-      </Block>
-      <More title={bestDay && bestDay.v > 0 ? `Ver por dia da semana · melhor dia: ${bestDay.n}` : 'Ver por dia da semana'}>
-        <Chart type="bar" height={260} series={[{ name: 'Faturamento', data: weekdays.map((w) => +w.v.toFixed(2)) }]} options={baseOptions({ colors: [CHART_COLORS.balance], plotOptions: { bar: { columnWidth: '50%', borderRadius: 2 } }, xaxis: { categories: weekdays.map((w) => w.n) } })} />
-      </More>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Block title={peak ? `Curva por horário · pico às ${peak.h}h` : 'Movimento por horário'} onExport={() => downloadCsv(`horarios_${data.from}_${data.to}.csv`, ['Hora', 'Itens', 'Valor'], hours.map((r) => [`${r.h}h`, r.items, r.money]))}>
+          {hours.length ? (
+            <div className="surface-card p-4">
+              <Chart
+                type="area"
+                height={300}
+                series={[{ name: 'Valor vendido', data: hours.map((r) => +r.money.toFixed(2)) }]}
+                options={baseOptions({
+                  colors: [CHART_COLORS.brand],
+                  stroke: { curve: 'smooth', width: 3 },
+                  fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.42, opacityTo: 0.04, stops: [0, 95, 100] } },
+                  markers: { size: 4, strokeWidth: 0, hover: { size: 6 } },
+                  xaxis: { categories: hours.map((r) => `${r.h}h`) },
+                })}
+              />
+            </div>
+          ) : <Empty />}
+        </Block>
+        <Block title={bestDay && bestDay.v > 0 ? `Por dia da semana · melhor: ${bestDay.n}` : 'Por dia da semana'}>
+          <div className="surface-card p-4">
+            <Chart
+              type="bar"
+              height={300}
+              series={[{ name: 'Faturamento', data: weekdays.map((w) => +w.v.toFixed(2)) }]}
+              options={baseOptions({
+                colors: [CHART_COLORS.balance],
+                plotOptions: { bar: { columnWidth: '55%', borderRadius: 5, borderRadiusApplication: 'end', dataLabels: { position: 'top' } } },
+                dataLabels: { enabled: true, offsetY: -18, style: { fontSize: '11px', fontWeight: 700, colors: ['#141012'] }, formatter: (v: number) => (v > 0 ? v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }) : '') },
+                xaxis: { categories: weekdays.map((w) => w.n) },
+              })}
+            />
+          </div>
+        </Block>
+      </div>
+      {heatmapSeries.length > 0 && (
+        <Block title="Mapa de calor: Dia da semana × Horário">
+          <div className="surface-card p-4">
+            <Chart
+              type="heatmap"
+              height={290}
+              series={heatmapSeries}
+              options={baseOptions({
+                plotOptions: {
+                  heatmap: {
+                    shadeIntensity: 0.65,
+                    radius: 4,
+                    colorScale: {
+                      ranges: [
+                        { from: 0, to: 0.01, name: 'Sem venda', color: '#F3F4F6' },
+                        { from: 0.02, to: maxHeat * 0.33, name: 'Baixo', color: '#FDE68A' },
+                        { from: maxHeat * 0.33 + 0.01, to: maxHeat * 0.66, name: 'Médio', color: '#F59E0B' },
+                        { from: maxHeat * 0.66 + 0.01, to: maxHeat * 1.1, name: 'Pico', color: CHART_COLORS.brand },
+                      ],
+                    },
+                  },
+                },
+                dataLabels: { enabled: false },
+                yaxis: { labels: { style: { colors: '#141012', fontSize: '12px', fontWeight: 600 } } },
+              })}
+            />
+          </div>
+        </Block>
+      )}
     </div>
   );
 }
@@ -320,7 +464,7 @@ function Losses({ data }: { data: FinanceDataset }) {
         {lossQty > 0 && <p className="notice border-amber-200 bg-amber-50 text-amber-900"><strong className="font-mono">{lossQty}</strong> em perdas e descartes ({losses.length} {losses.length === 1 ? 'registro' : 'registros'}).</p>}
         {returned > 0 && <p className="text-sm text-ink-secondary"><strong className="font-mono">{returned}</strong> {returned === 1 ? 'item voltou' : 'itens voltaram'} ao estoque (cancelados antes do preparo).</p>}
       </div>
-      {byProduct.length > 0 && <Block title="Cancelamentos por produto (valor)">{hBar(byProduct.map((b) => b.name), byProduct.map((b) => b.total), CHART_COLORS.outflow, 'Cancelado')}</Block>}
+      {byProduct.length > 0 && <Block title="Cancelamentos por produto (valor)"><div className="surface-card p-4">{hBar(byProduct.map((b) => b.name), byProduct.map((b) => b.total), CHART_COLORS.outflow, 'Cancelado')}</div></Block>}
       {losses.length > 0 && (
         <Block title="Perdas e descartes" onExport={() => downloadCsv(`perdas_${data.from}_${data.to}.csv`, ['Data', 'Produto', 'Tipo', 'Quantidade', 'Motivo'], losses.map((l) => [fmt(l.at), l.product_name, label[l.type] ?? l.type, l.quantity, l.reason ?? '']))}>
           <Table head={['Data', 'Produto', 'Tipo', 'Qtd.', 'Motivo']} align={['l', 'l', 'l', 'r', 'l']} rows={losses.map((l) => [fmt(l.at), l.product_name, label[l.type] ?? l.type, l.quantity, l.reason ?? '—'])} />

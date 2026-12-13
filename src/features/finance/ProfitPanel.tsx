@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { AlertCircle, Download, HandCoins, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { KpiCard } from '../../components/ui/KpiCard';
-import { Chart, CHART_COLORS, baseOptions } from '../../components/charts/Chart';
+import { Chart, CHART_COLORS, baseOptions, donutOptions, radialGaugeOptions } from '../../components/charts/Chart';
 import { formatBRL } from '../../lib/formatters';
 import { MERCHANDISE_CATEGORIES, buildProfit, downloadCsv, type FinanceDataset } from '../../lib/financeData';
 import { GroupingPicker, useGrouping, Empty } from './FinanceView';
@@ -63,6 +63,41 @@ export function ProfitPanel({ data }: { data: FinanceDataset }) {
         </p>
       )}
 
+      {total.gross > 0 && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="surface-card p-4 sm:p-5">
+            <h2 className="mb-1 text-base font-semibold">Margem de lucro sobre o bruto</h2>
+            <p className="mb-2 text-[13px] text-ink-muted">Quanto sobrou de lucro líquido a cada R$ 100 vendidos.</p>
+            <Chart
+              type="radialBar"
+              height={250}
+              series={[Math.max(0, Math.min(100, Math.round((total.profit / total.gross) * 100)))]}
+              options={radialGaugeOptions('Margem líquida', total.profit >= 0 ? CHART_COLORS.inflow : CHART_COLORS.outflow)}
+            />
+          </section>
+          <section className="surface-card p-4 sm:p-5">
+            <h2 className="mb-1 text-base font-semibold">Para onde foi o faturamento bruto</h2>
+            <p className="mb-2 text-[13px] text-ink-muted">Distribuição entre lucro, custo dos produtos, despesas e entregadores.</p>
+            <Chart
+              type="donut"
+              height={250}
+              series={[
+                Math.max(0, +total.profit.toFixed(2)),
+                Math.max(0, +total.productCost.toFixed(2)),
+                Math.max(0, +total.expenses.toFixed(2)),
+                Math.max(0, +total.drivers.toFixed(2)),
+              ]}
+              options={donutOptions(['Lucro', 'Custo produtos', 'Despesas', 'Entregadores'], 'Bruto', true, [
+                CHART_COLORS.inflow,
+                CHART_COLORS.accent,
+                CHART_COLORS.outflow,
+                CHART_COLORS.balance,
+              ])}
+            />
+          </section>
+        </div>
+      )}
+
       <section className="surface-card p-4 sm:p-5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">Bruto, líquido e lucro</h2>
@@ -81,8 +116,9 @@ export function ProfitPanel({ data }: { data: FinanceDataset }) {
           ]}
           options={baseOptions({
             colors: [CHART_COLORS.palette[0], CHART_COLORS.balance, CHART_COLORS.inflow],
-            plotOptions: { bar: { columnWidth: buckets.length > 20 ? '85%' : '60%', borderRadius: 2 } },
+            plotOptions: { bar: { columnWidth: buckets.length > 20 ? '82%' : '60%', borderRadius: 4, borderRadiusApplication: 'end' } },
             xaxis: { categories: buckets.map((b) => b.label), tickAmount: Math.min(buckets.length, 12) },
+            tooltip: { shared: true, intersect: false },
           })}
         />
       </section>
