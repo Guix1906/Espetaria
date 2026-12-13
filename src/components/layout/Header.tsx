@@ -1,4 +1,5 @@
-import { CalendarDays, Check, ChevronDown, Clock3, LogOut, Menu, Smartphone, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, CalendarDays, Check, ChevronDown, Clock3, Headphones, LogOut, Menu, Settings, Smartphone, UserRound, Volume2, VolumeX } from 'lucide-react';
+import { BRAND } from '../../lib/brand';
 import { useEffect, useId, useRef, useState } from 'react';
 import { audioService } from '../../lib/audio';
 import { formatRole } from '../../lib/formatters';
@@ -13,9 +14,12 @@ interface HeaderProps {
   onOpenShiftClick: () => void;
   onMenuClick: () => void;
   isMenuOpen: boolean;
+  /** Telas que o perfil pode abrir e como trocar (atalhos do topo no Ponto X). */
+  allowedTabs?: ActiveTab[];
+  onNavigate?: (tab: ActiveTab) => void;
 }
 
-export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen }: HeaderProps) {
+export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, allowedTabs = [], onNavigate }: HeaderProps) {
   const { currentProfile, availableProfiles, switchProfile, canSwitchProfile, signOut } = useAuthStore();
   const { currentShift } = useShiftStore();
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
@@ -109,7 +113,20 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen }:
           <PrinterStatusWidget />
         </div>
         <div ref={profileRef} className={`relative shrink-0 ${overview ? 'lg:flex lg:items-center lg:gap-3.5' : ''}`}>
-          {overview && <span className="hidden h-[30px] w-px bg-line lg:block" aria-hidden="true" />}
+          {/* Ponto X: atalhos no topo da Visão geral (pedido do dono, 13/12) */}
+          {overview && BRAND.id === 'pontox' && (
+            <div className="hidden items-center gap-1 lg:flex">
+              {allowedTabs.includes('settings') && onNavigate && (
+                <button type="button" onClick={() => onNavigate('settings')} aria-label="Configurações" title="Configurações" className="icon-button h-10 w-10"><Settings className="h-[18px] w-[18px]" /></button>
+              )}
+              <button type="button" onClick={toggleAudio} aria-pressed={isAudioEnabled} aria-label={isAudioEnabled ? 'Desligar som dos alertas' : 'Ligar som dos alertas'} title={isAudioEnabled ? 'Som dos alertas ligado' : 'Som dos alertas desligado'} className="icon-button h-10 w-10">
+                {isAudioEnabled ? <Bell className="h-[18px] w-[18px]" /> : <BellOff className="h-[18px] w-[18px]" />}
+              </button>
+              {allowedTabs.includes('whatsapp') && onNavigate && (
+                <button type="button" onClick={() => onNavigate('whatsapp')} aria-label="Atendimento (WhatsApp)" title="Atendimento (WhatsApp)" className="icon-button h-10 w-10"><Headphones className="h-[18px] w-[18px]" /></button>
+              )}
+            </div>
+          )}          {overview && <span className="hidden h-[30px] w-px bg-line lg:block" aria-hidden="true" />}
           {overview ? (
             <button ref={profileButtonRef} type="button" aria-label={`Perfil: ${currentProfile.name}. Abrir menu da conta`} aria-expanded={roleDropdownOpen} aria-controls={profileId} onClick={() => setRoleDropdownOpen(!roleDropdownOpen)} title={`${currentProfile.name} · ${formatRole(currentProfile.role)}`}
               className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-brand-50 font-semibold text-ink hover:bg-brand-100">
