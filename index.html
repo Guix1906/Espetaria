@@ -17,11 +17,20 @@
   <body class="antialiased min-h-screen">
     <div id="root"><div data-splash style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:#F8F5EE;color:#B5502E;font-family:sans-serif;font-size:28px;font-weight:600">Ponto</div></div>
     <script>
+      if ('%VITE_BRAND%' === 'pontox') {
+        var fontLink = document.createElement('link');
+        fontLink.rel = 'preload';
+        fontLink.as = 'font';
+        fontLink.type = 'font/otf';
+        fontLink.href = '/fonts/corbert.otf';
+        fontLink.crossOrigin = 'anonymous';
+        document.head.appendChild(fontLink);
+      }
       // Cardápio: mostra a logo antes de qualquer script carregar
       if (/^\/cardapio\/?$/.test(location.pathname)) {
         document.documentElement.style.background = '#17120f';
         var px = '%VITE_BRAND%' === 'pontox';
-        document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:#17120f;display:flex;justify-content:center;padding-top:60px"><img src="' + (px ? '/brand/logo-ponto-x.svg' : '/brand/logo-sabor-da-carne-288.webp') + '" alt="" width="128" height="128" style="height:128px;border-radius:50%;border:2px solid #e8b64a"></div>';
+        document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:#17120f;display:flex;justify-content:center;padding-top:60px"><img src="' + (px ? '/brand/logo-ponto-x-horizontal.webp' : '/brand/logo-sabor-da-carne-288.webp') + '" alt="" style="' + (px ? 'width:220px;max-width:80vw;height:auto' : 'height:128px;width:128px;border-radius:50%;border:2px solid #e8b64a') + '"></div>';
         // Já pede os produtos ao banco, sem esperar o JavaScript (veja takeMenuPreload)
         (function () {
           var url = '%VITE_SUPABASE_URL%', key = '%VITE_SUPABASE_ANON_KEY%';

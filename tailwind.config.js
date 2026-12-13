@@ -52,9 +52,9 @@ export default {
         sky: tinta, blue: tinta, cyan: tinta, indigo: tinta, violet: tinta, purple: tinta, fuchsia: tinta,
       },
       fontFamily: {
-        sans: ['Jost', 'Segoe UI', 'system-ui', 'sans-serif'],
-        // "mono" é o estilo dos números: Jost com colunas alinhadas (o zero do JetBrains parecia 8)
-        mono: ['Jost', 'Segoe UI', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-app, Jost)', 'Jost', 'Segoe UI', 'system-ui', 'sans-serif'],
+        // "mono" é o estilo dos números: acompanha a fonte da marca com colunas alinhadas
+        mono: ['var(--font-app, Jost)', 'Jost', 'Segoe UI', 'system-ui', 'sans-serif'],
         ticket: ['"JetBrains Mono"', 'Cascadia Code', 'Consolas', 'ui-monospace', 'monospace'],
       },
       fontSize: {

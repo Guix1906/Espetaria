@@ -7,6 +7,7 @@ import { BRAND } from '../../lib/brand';
 const ReactApexChart = lazyWithReload(() => import('react-apexcharts'));
 
 const isPontoX = BRAND.id === 'pontox';
+const chartFont = isPontoX ? 'Corbert, Jost, sans-serif' : 'Jost, sans-serif';
 
 /** Cores do financeiro e relatórios, adaptadas à identidade da marca. */
 export const CHART_COLORS = {
@@ -29,7 +30,7 @@ export const brlFull = (v: number) => v.toLocaleString('pt-BR', { style: 'curren
 /** Base visual comum (fonte Jost, grade discreta, moeda em reais). */
 export function baseOptions(extra: ApexOptions = {}, money = true): ApexOptions {
   return {
-    chart: { fontFamily: 'Jost, sans-serif', toolbar: { show: false }, zoom: { enabled: false }, animations: { speed: 350 }, background: 'transparent', ...extra.chart },
+    chart: { fontFamily: chartFont, toolbar: { show: false }, zoom: { enabled: false }, animations: { speed: 350 }, background: 'transparent', ...extra.chart },
     grid: { borderColor: isPontoX ? '#E5E7EB' : '#E4DACB', strokeDashArray: 3, padding: { left: 6, right: 12 }, ...extra.grid },
     dataLabels: { enabled: false, ...extra.dataLabels },
     legend: { position: 'top', horizontalAlign: 'left', fontSize: '13px', markers: { size: 6 }, itemMargin: { horizontal: 10 }, ...extra.legend },
@@ -47,7 +48,7 @@ export function baseOptions(extra: ApexOptions = {}, money = true): ApexOptions 
 /** Gráfico de rosca interativo com total centralizado. */
 export function donutOptions(labels: string[], totalLabel = 'Total', money = true, colors = CHART_COLORS.palette): ApexOptions {
   return {
-    chart: { fontFamily: 'Jost, sans-serif', toolbar: { show: false }, animations: { speed: 350 }, background: 'transparent' },
+    chart: { fontFamily: chartFont, toolbar: { show: false }, animations: { speed: 350 }, background: 'transparent' },
     labels,
     colors,
     stroke: { width: 2, colors: ['#ffffff'] },
@@ -117,7 +118,7 @@ export function hbarOptions(categories: string[], colors: string[], money = true
 /** Medidor radial (ex.: margem de lucro %). */
 export function radialGaugeOptions(label: string, color: string): ApexOptions {
   return {
-    chart: { fontFamily: 'Jost, sans-serif', toolbar: { show: false }, background: 'transparent' },
+    chart: { fontFamily: chartFont, toolbar: { show: false }, background: 'transparent' },
     colors: [color],
     plotOptions: {
       radialBar: {
