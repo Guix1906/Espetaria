@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { OptionGroup } from '../../components/ui/OptionGroup';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { Stepper } from '../../components/ui/Stepper';
@@ -70,10 +71,16 @@ export function comboNotes(rice: string | null, removed: string[], notes: string
   return [rice, ...removed.map((side) => `Sem ${side.toLocaleLowerCase('pt-BR')}`), notes.trim()].filter(Boolean).join(', ');
 }
 export const CATEGORY_ORDER = [ESPETOS, 'Entradas', 'Acompanhamentos', 'Sem álcool', 'Cervejas', 'Drinks e doses', 'Sobremesas', 'Outros'];
+/** Ordem das abas: Ponto X usa os grupos cadastrados (na ordem do cadastro); a espetaria, a ordem fixa. */
+export function groupOrder(categoryNames: string[]) {
+  return BRAND.id === 'pontox' ? [...new Set(categoryNames.map((n) => n.trim()))] : CATEGORY_ORDER;
+}
 const SAVED_KEY = 'ponto.cardapio.cliente';
 
 /** Aba do cardápio. Produtos da categoria "Entradas" do cadastro ganham aba própria. */
 export function categoryOf(p: Product, categoryName?: string) {
+  // Ponto X: abas com o nome do grupo cadastrado (Carnes, Bebidas...)
+  if (BRAND.id === 'pontox' && categoryName) return categoryName.trim();
   if (categoryName && /^entradas?$/i.test(categoryName.trim())) return 'Entradas';
   if (p.type === 'ESPETO') return ESPETOS;
   if (p.type === 'PORCAO') return 'Acompanhamentos';
@@ -422,7 +429,7 @@ export function PublicMenuApp() {
     const baseOfCombo = new Map([...comboOf].map(([baseId, combo]) => [combo.id, baseId]));
     // Busca achou só o combo: mostra o card do espeto, que tem as duas opções
     const shown = visible.filter((p) => !merged.has(p.id) || !visible.some((v) => v.id === baseOfCombo.get(p.id)));
-    return CATEGORY_ORDER.map((c) => ({ name: c, items: shown.filter((p) => categoryOf(p, catName.get(p.category_id)) === c) })).filter((g) => g.items.length);
+    return groupOrder([...catName.values()]).map((c) => ({ name: c, items: shown.filter((p) => categoryOf(p, catName.get(p.category_id)) === c) })).filter((g) => g.items.length);
   }, [visible, catName, comboOf]);
   const qtyInCart = (id: string) => cart.filter((c) => c.productId === id).reduce((s, c) => s + c.quantity, 0);
   const count = cart.reduce((s, c) => s + c.quantity, 0);
@@ -597,7 +604,7 @@ export function PublicMenuApp() {
       {isOpen ? `Aberto agora · ${isPickup ? pickupEta : deliveryEta}${deliveryPaused ? ' · entrega pausada, só retirada e consumo local' : ''}` : `Fechado no momento · ${storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at)}`}
     </p>
   );
-  const logo = <img src="/brand/logo-sabor-da-carne-288.webp" alt="" width={56} height={56} className="h-14 w-14 shrink-0 rounded-full border border-[#e8b64a] object-cover" />;
+  const logo = <img src={BRAND.logo} alt="" width={56} height={56} className="h-14 w-14 shrink-0 rounded-full border border-[#e8b64a] object-cover" />;
   const searchBox = (
     <label className="relative block">
       <span className="sr-only">Buscar no cardápio</span>
@@ -1039,9 +1046,9 @@ export function PublicMenuApp() {
           {/* Capa menor: o primeiro espeto aparece já na primeira tela do celular */}
           <div aria-hidden="true" className="h-[110px]" style={{ background: 'radial-gradient(circle at 50% 100%,rgba(255,170,70,.55) 0%,rgba(232,96,40,.45) 18%,rgba(196,38,31,.28) 38%,rgba(120,30,20,.12) 58%,rgba(23,18,15,0) 78%)', WebkitMaskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)', maskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)' }} />
           <div className="relative -mt-[84px] flex flex-col items-center px-5">
-            <div className="rounded-full bg-surface p-1 shadow-[0_0_0_1px_rgba(232,182,74,.4),0_0_32px_rgba(232,120,40,.35)]"><img src="/brand/logo-sabor-da-carne-288.webp" alt="" width={96} height={96} className="h-24 w-24 rounded-full border-2 border-[#e8b64a] object-cover" /></div>
+            <div className="rounded-full bg-surface p-1 shadow-[0_0_0_1px_rgba(232,182,74,.4),0_0_32px_rgba(232,120,40,.35)]"><img src={BRAND.logo} alt="" width={96} height={96} className="h-24 w-24 rounded-full border-2 border-[#e8b64a] object-cover" /></div>
             <h1 className={`${display} mt-3 text-center text-[20px] font-semibold uppercase leading-tight tracking-[1px]`}>{settings.name}</h1>
-            <p className="mt-1.5 flex items-center gap-2.5 text-[12px] uppercase tracking-[3px] text-[#e8b64a]"><span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" />Espetos na brasa<span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" /></p>
+            <p className="mt-1.5 flex items-center gap-2.5 text-[12px] uppercase tracking-[3px] text-[#e8b64a]"><span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" />{BRAND.tagline}<span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" /></p>
           </div>
           <div className="mt-4 space-y-3 px-5">
             <p className={`flex items-center gap-2.5 rounded-[10px] border px-3.5 py-2.5 text-[14px] ${isOpen ? 'border-line bg-surface-soft' : 'border-[#4a2620] bg-[#2a1a16]'}`}><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${isOpen ? 'bg-emerald-500' : 'bg-[#d8382f]'}`} />{isOpen ? <span><b className="font-semibold">Aberto agora</b> · {isPickup ? pickupEta : deliveryEta}{deliveryPaused && ' · entrega pausada, só retirada e consumo local'}</span> : <span><b className="font-semibold">Fechado</b> · {storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at)}</span>}</p>

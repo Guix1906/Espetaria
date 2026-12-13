@@ -28,10 +28,17 @@ const fetchWithTimeout: typeof fetch = (input, init) => {
   return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
 };
 
+/**
+ * Cada restaurante tem a sua "área" no mesmo banco: Sabor da Carne = public, Ponto X = pontox.
+ * Definido no build pela VITE_DB_SCHEMA (padrão public, para não mudar nada da Sabor da Carne).
+ */
+export const DB_SCHEMA: string = (import.meta.env.VITE_DB_SCHEMA as string | undefined)?.trim() || 'public';
+
 export const supabase = createClient(
   supabaseUrl || 'https://mock-supabase.local',
   supabaseAnonKey || 'mock-anon-key-placeholder',
   {
+    db: { schema: DB_SCHEMA },
     global: { fetch: fetchWithTimeout },
     auth: {
       persistSession: true,

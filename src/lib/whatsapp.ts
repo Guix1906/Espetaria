@@ -1,3 +1,4 @@
+import { BRAND } from './brand';
 import { isLocalTableNumber } from './localTables';
 /**
  * Utilitário de Notificações via WhatsApp ("API Zap")
@@ -141,7 +142,7 @@ export function buildSkewerExhaustionWhatsAppMessage({
   exhaustedSkewerName,
   suggestedAlternative,
 }: SkewerExhaustionWhatsAppParams): string {
-  let message = `🍢 *Espetaria Sabor da Carne — Aviso Rápido* 🍢\n\n`;
+  let message = `🍢 *${BRAND.name} — Aviso Rápido* 🍢\n\n`;
   message += `Olá, *${customerName}*! Tudo bem?\n`;
   message += `O espeto *${exhaustedSkewerName}* teve uma saída enorme hoje e acabou de esgotar na nossa grelha!\n\n`;
   message += `Podemos substituir para você por um delicioso *${suggestedAlternative}* ou prefere escolher outro item do nosso cardápio?\n\n`;

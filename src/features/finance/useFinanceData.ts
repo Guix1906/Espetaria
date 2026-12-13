@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadFinanceData, type FinanceDataset } from '../../lib/financeData';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { supabase, isSupabaseConfigured , DB_SCHEMA } from '../../lib/supabase';
 import type { Period } from '../../components/ui/PeriodPicker';
 
 /** Último resultado de cada período: ao voltar para Financeiro/Relatórios a tela aparece na hora e atualiza por trás. */
@@ -36,9 +36,9 @@ export function useFinanceData(period: Period) {
     const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void reload(), 1500); };
     const channel = supabase
       .channel(`finance-${period.from}-${period.to}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, schedule)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_orders' }, schedule)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'finance_entries' }, schedule)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'payments' }, schedule)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'delivery_orders' }, schedule)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'finance_entries' }, schedule)
       .subscribe();
     return () => { window.clearTimeout(timer); void supabase.removeChannel(channel); };
   }, [period.from, period.to, reload]);

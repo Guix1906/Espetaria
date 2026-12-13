@@ -1,0 +1,9 @@
+{
+  // Ponto X (demonstração): mesmo sistema, dados na área "pontox" do banco. Publicar: npm run deploy:pontox
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ponto-x",
+  "compatibility_date": "2026-10-19",
+  "routes": [{ "pattern": "pontox.pontopdv.tech", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+}

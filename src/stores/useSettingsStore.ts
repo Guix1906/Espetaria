@@ -1,3 +1,4 @@
+import { BRAND } from '../lib/brand';
 import { create } from 'zustand';
 import { RestaurantSettings } from '../types/domain';
 import { PixKeyType } from '../types/enums';
@@ -11,7 +12,7 @@ const STORAGE_KEY = 'espetaria_restaurant_settings_v1';
 
 export const DEFAULT_SETTINGS: RestaurantSettings = {
   id: '00000000-0000-0000-0000-000000000001',
-  name: 'Espetaria Sabor da Carne',
+  name: BRAND.name,
   // Dados reais vêm do banco (Configurações → Dados da loja); nunca usar valores de exemplo
   cnpj: '',
   phone: '',

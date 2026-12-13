@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { Download, MessageSquare, TrendingUp } from 'lucide-react';
 import { formatBRL } from '../../lib/formatters';
 import { isSupabaseConfigured } from '../../lib/supabase';
@@ -20,7 +21,7 @@ export function ShiftSummaryCard() {
   const d = computeDashboard({ shiftId: currentShift.id, tables, tabs, orders, orderItems, payments, deliveryOrders, stockMovements, jobs, printerMonitored: isSupabaseConfigured, now: Date.now() });
 
   const shareWhatsApp = () => {
-    const text = `*Espetaria Sabor da Carne - Resumo do turno*\n` +
+    const text = `*${BRAND.name} - Resumo do turno*\n` +
       `Turno: ${currentShift.name}\n\n` +
       `*Faturado:* ${formatBRL(d.revenue.realized)}\n` +
       `*Em andamento:* ${formatBRL(d.revenue.inProgress)}\n` +

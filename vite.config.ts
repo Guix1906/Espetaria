@@ -82,7 +82,7 @@ export default defineConfig(({ command, mode }) => ({
         cleanupOutdatedCaches: true,
       },
     }),
-    ...(command === 'build' && mode !== 'demo' && !process.env.VITEST ? [cloudflare()] : [])
+    ...(command === 'build' && mode !== 'demo' && !process.env.VITEST ? [cloudflare(mode === 'pontox' ? { configPath: './wrangler.pontox.jsonc' } : undefined)] : [])
   ],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   server: { 

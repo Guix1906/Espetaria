@@ -7,7 +7,7 @@ import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useStockStore } from '../../stores/useStockStore';
 import type { MeatDoneness } from '../../types/enums';
 import type { Product } from '../../types/domain';
-import { CATEGORY_ORDER, DONENESS, categoryOf } from './PublicMenuApp';
+import { DONENESS, categoryOf, groupOrder } from './PublicMenuApp';
 
 interface TableInfo { table_number: number; waiting_bill: boolean; is_open: boolean }
 interface Line { key: string; product: Product; quantity: number; doneness: MeatDoneness | null }
@@ -51,7 +51,7 @@ export function TableOrderPage({ token }: { token: string }) {
       const name = categoryOf(p, byName.get(p.category_id));
       map.set(name, [...(map.get(name) ?? []), p]);
     });
-    return CATEGORY_ORDER.filter((c) => map.has(c)).map((c) => ({ name: c, items: map.get(c)! }));
+    return groupOrder(categories.map((c) => c.name)).filter((c) => map.has(c)).map((c) => ({ name: c, items: map.get(c)! }));
   }, [products, categories]);
 
   const remaining = (product: Product, except = 0) => {

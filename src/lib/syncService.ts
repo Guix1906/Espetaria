@@ -1,5 +1,5 @@
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase, isSupabaseConfigured , DB_SCHEMA } from './supabase';
 import { logger } from './logger';
 import { audioService } from './audio';
 import { useTableStore, isTabOpening } from '../stores/useTableStore';
@@ -254,7 +254,7 @@ class SyncService {
         // 1. Mudanças em restaurant_tables
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'restaurant_tables' },
+          { event: '*', schema: DB_SCHEMA, table: 'restaurant_tables' },
           (payload) => {
             this.recordActivity();
             const tableStore = useTableStore.getState();
@@ -274,7 +274,7 @@ class SyncService {
         // 2. Mudanças em tabs (comandas)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'tabs' },
+          { event: '*', schema: DB_SCHEMA, table: 'tabs' },
           (payload) => {
             this.recordActivity();
             const tableStore = useTableStore.getState();
@@ -288,7 +288,7 @@ class SyncService {
         // 3. Mudanças em orders (pedidos)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'orders' },
+          { event: '*', schema: DB_SCHEMA, table: 'orders' },
           (payload) => {
             this.recordActivity();
             const tableStore = useTableStore.getState();
@@ -302,7 +302,7 @@ class SyncService {
         // 3a. Fila de impressão (status confirmado pelo printer-bridge)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'print_queue' },
+          { event: '*', schema: DB_SCHEMA, table: 'print_queue' },
           (payload) => {
             this.recordActivity();
             if (payload.eventType === 'DELETE') {
@@ -314,7 +314,7 @@ class SyncService {
         // 3a-2. Status em tempo real das impressoras e do PC da loja
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'printer_status' },
+          { event: '*', schema: DB_SCHEMA, table: 'printer_status' },
           (payload) => {
             this.recordActivity();
             if (payload.new) {
@@ -325,7 +325,7 @@ class SyncService {
         // 3c. Pedidos do cardápio digital
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'delivery_orders' },
+          { event: '*', schema: DB_SCHEMA, table: 'delivery_orders' },
           (payload) => {
             if (payload.eventType !== 'DELETE') void useDeliveryStore.getState().applyRemoteDeliveryOrder(payload.new as Record<string, unknown>);
           }
@@ -333,7 +333,7 @@ class SyncService {
         // 3d. Mensagens automáticas de WhatsApp (enviado / falhou)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'whatsapp_outbox' },
+          { event: '*', schema: DB_SCHEMA, table: 'whatsapp_outbox' },
           (payload) => {
             if (payload.eventType !== 'DELETE') useDeliveryStore.getState().applyRemoteWhatsAppMessage(payload.new as WhatsAppMessage);
           }
@@ -341,7 +341,7 @@ class SyncService {
         // 3b. Pagamentos (caixas simultâneos)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'payments' },
+          { event: '*', schema: DB_SCHEMA, table: 'payments' },
           (payload) => {
             const tableStore = useTableStore.getState();
             if (payload.eventType === 'DELETE') {
@@ -354,7 +354,7 @@ class SyncService {
         // 4. Mudanças em order_items (itens de pedido)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'order_items' },
+          { event: '*', schema: DB_SCHEMA, table: 'order_items' },
           (payload) => {
             this.recordActivity();
             const tableStore = useTableStore.getState();
@@ -396,7 +396,7 @@ class SyncService {
         // 5. Mudanças no estoque diário (daily_prep_stock)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'daily_prep_stock' },
+          { event: '*', schema: DB_SCHEMA, table: 'daily_prep_stock' },
           (payload) => {
             this.recordActivity();
             if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
@@ -407,7 +407,7 @@ class SyncService {
         // 5b. Cardápio: produto cadastrado, editado, pausado ou removido em outro aparelho
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'products' },
+          { event: '*', schema: DB_SCHEMA, table: 'products' },
           (payload) => {
             const products = useStockStore.getState().products;
             if (payload.eventType === 'DELETE') {
@@ -427,13 +427,13 @@ class SyncService {
         // 5c. Configurações da loja (modelos de cupom, PIX, taxa de serviço)
         .on(
           'postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: 'restaurant_settings' },
+          { event: 'UPDATE', schema: DB_SCHEMA, table: 'restaurant_settings' },
           () => { void useSettingsStore.getState().loadRemoteSettings(); }
         )
         // 6. Mudanças de Turno (shifts)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'shifts' },
+          { event: '*', schema: DB_SCHEMA, table: 'shifts' },
           (payload) => {
             if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
               const shift = payload.new as Shift;

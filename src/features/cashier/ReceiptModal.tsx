@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { isLocalTable } from '../../lib/localTables';
 import { CheckCircle2, Printer, X } from 'lucide-react';
 import React from 'react';
@@ -162,8 +163,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           {/* Rodapé do Cupom */}
           <div className="text-center pt-2 text-xs text-stone-600 space-y-1">
             <p className="font-bold text-stone-800">OBRIGADO PELA PREFERÊNCIA!</p>
-            <p>Volte sempre à Espetaria Sabor da Carne!</p>
-            <p className="text-xs print:text-[9px] text-stone-600 font-ticket">Sabor da Carne</p>
+            <p>Volte sempre à {BRAND.name}!</p>
+            <p className="text-xs print:text-[9px] text-stone-600 font-ticket">{BRAND.shortName}</p>
           </div>
 
         </div>
