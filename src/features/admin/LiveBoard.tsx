@@ -1,6 +1,7 @@
+import { BRAND } from '../../lib/brand';
 import { isLocalTable, tableShortLabel } from '../../lib/localTables';
 import { focusOrderKind, hasGrillItems, isDineInOrder } from '../../lib/deliveryStatus';
-import { Bike, Clock, Flame, Search } from 'lucide-react';
+import { Beer, Bike, Clock, Flame, Search, UtensilsCrossed } from 'lucide-react';
 import { useState } from 'react';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { formatElapsedMinutes } from '../../lib/formatters';
@@ -21,6 +22,7 @@ const DELIVERY_STAGE: Record<DeliveryStage, string> = {
 export type BoardColumn = 'preparing' | 'grill' | 'delivery';
 export type BoardChannel = 'Salão' | 'Delivery' | 'Consumir no local' | 'Retirada';
 const FILTERS = ['Todos', 'Salão', 'Delivery', 'Consumir no local', 'Retirada'] as const;
+const isPontoX = BRAND.id === 'pontox';
 const COLUMNS: {
   id: BoardColumn;
   title: string;
@@ -35,10 +37,10 @@ const COLUMNS: {
 }[] = [
   {
     id: 'preparing',
-    title: 'Em preparo',
-    empty: 'Nada em preparo',
-    emptySub: 'Pedidos aguardando início de produção',
-    icon: Clock,
+    title: isPontoX ? 'Cozinha e salão' : 'Em preparo',
+    empty: isPontoX ? 'Nada na cozinha' : 'Nada em preparo',
+    emptySub: isPontoX ? 'Mesas abertas e pratos em preparo na cozinha' : 'Pedidos aguardando início de produção',
+    icon: isPontoX ? UtensilsCrossed : Clock,
     borderColor: 'border-t-4 border-t-amber-500',
     headerBg: 'bg-amber-50/80',
     headerText: 'text-amber-950',
@@ -47,10 +49,10 @@ const COLUMNS: {
   },
   {
     id: 'grill',
-    title: 'Na brasa',
-    empty: 'Nada na brasa',
-    emptySub: 'Grelha livre e pronta para novos espetos',
-    icon: Flame,
+    title: isPontoX ? 'Bar e prontos' : 'Na brasa',
+    empty: isPontoX ? 'Nada no bar ou pronto' : 'Nada na brasa',
+    emptySub: isPontoX ? 'Drinks pendentes e itens prontos para servir' : 'Grelha livre e pronta para novos espetos',
+    icon: isPontoX ? Beer : Flame,
     borderColor: 'border-t-4 border-t-brand-600',
     headerBg: 'bg-brand-50/80',
     headerText: 'text-brand-950',
@@ -71,14 +73,21 @@ const COLUMNS: {
   },
 ];
 
-/** Espeto pendente vai para Na brasa; a mesa sem espeto fica em Em preparo, para nenhuma mesa aberta sumir do quadro. */
+/** Espeto pendente vai para Na brasa; a mesa sem espeto fica em Em preparo. No Ponto X, Bar/Prontos vão na 2ª coluna. */
 export function tabColumn(items: Pick<OrderItem, 'sector' | 'status'>[]): BoardColumn {
+  if (BRAND.id === 'pontox') {
+    const hasKitchen = items.some((i) => (i.sector === 'KITCHEN' || i.sector === 'GRILL') && isPendingProduction(i));
+    if (hasKitchen) return 'preparing';
+    const hasBarOrReady = items.some((i) => (i.sector === 'BAR' && isPendingProduction(i)) || i.status === 'READY');
+    return hasBarOrReady ? 'grill' : 'preparing';
+  }
   return items.some((i) => i.sector === 'GRILL' && isPendingProduction(i)) ? 'grill' : 'preparing';
 }
 
 /** Consumir no local segue as colunas do salão; entrega e retirada ficam em Delivery. */
 export function deliveryColumn(o: Pick<DeliveryOrder, 'order_type' | 'notes' | 'status' | 'items'>): BoardColumn {
   if (o.order_type !== 'PICKUP' || !isDineInOrder(o)) return 'delivery';
+  if (BRAND.id === 'pontox') return o.status === 'READY' ? 'grill' : 'preparing';
   return o.status !== 'READY' && hasGrillItems(o) ? 'grill' : 'preparing';
 }
 
@@ -126,7 +135,7 @@ export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, g
       time: formatElapsedMinutes(tab.opened_at, now),
       since: tab.opened_at,
       items: (items.some(isPendingProduction) ? items.filter(isPendingProduction) : items).map((i) => `${i.quantity}× ${i.product_name}`).join(', ') || 'Sem pedido',
-      status: bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} pronto${info.ready > 1 ? 's' : ''} para levar` : info.preparing > 0 ? `${info.preparing} ${tabColumn(items) === 'grill' ? 'na brasa' : 'em preparo'}` : info.itemCount ? 'Consumindo' : 'Sem pedido',
+      status: bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} pronto${info.ready > 1 ? 's' : ''} para levar` : info.preparing > 0 ? `${info.preparing} ${isPontoX ? 'em preparo' : tabColumn(items) === 'grill' ? 'na brasa' : 'em preparo'}` : info.itemCount ? 'Consumindo' : 'Sem pedido',
       onClick: table && goTable ? () => goTable(table.id, bill ? 'cashier' : 'waiter') : undefined,
     };
   };

@@ -271,13 +271,17 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
           <div className="my-2">
             <div className="flex items-baseline gap-1.5">
               <span className="font-mono text-3xl font-bold tracking-tight text-ink">
-                {d.production.GRILL.salon + d.production.GRILL.delivery}
+                {BRAND.id === 'pontox'
+                  ? d.productionTotal
+                  : d.production.GRILL.salon + d.production.GRILL.delivery}
               </span>
-              <span className="text-sm text-ink-muted">na brasa</span>
+              <span className="text-sm text-ink-muted">{BRAND.id === 'pontox' ? 'em preparo' : 'na brasa'}</span>
             </div>
           </div>
           <p className="truncate text-xs font-medium text-ink-muted">
-            Churrasqueira: {d.production.GRILL.salon + d.production.GRILL.delivery} · Cozinha: {d.production.KITCHEN.salon + d.production.KITCHEN.delivery}
+            {BRAND.id === 'pontox'
+              ? `Cozinha: ${d.production.KITCHEN.salon + d.production.KITCHEN.delivery + d.production.GRILL.salon + d.production.GRILL.delivery} · Bar: ${d.production.BAR.salon + d.production.BAR.delivery}`
+              : `Churrasqueira: ${d.production.GRILL.salon + d.production.GRILL.delivery} · Cozinha: ${d.production.KITCHEN.salon + d.production.KITCHEN.delivery}`}
           </p>
         </button>
 

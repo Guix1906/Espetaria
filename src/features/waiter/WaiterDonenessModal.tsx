@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { Button } from '../../components/ui/Button';
 import { OptionGroup } from '../../components/ui/OptionGroup';
 import { Stepper } from '../../components/ui/Stepper';
@@ -41,7 +42,10 @@ export const DONENESS_OPTIONS: { value: MeatDoneness; label: string; description
   { value: 'AO_PONTO', label: 'Ao ponto', description: 'Centro rosado. Padrão da casa.', swatch: '#D0673F' },
   { value: 'BEM_PASSADA', label: 'Bem passada', description: 'Totalmente cozida e bem tostada.', swatch: '#5A4A42' },
 ];
-const COMMON_NOTES = ['Sem sal grosso', 'Pouco sal', 'Mais torradinho', 'Cortar em aperitivo', 'Farofa à parte'];
+const COMMON_NOTES = BRAND.id === 'pontox'
+  ? ['Entrada primeiro', 'Prato principal', 'Molho à parte', 'Sem cebola', 'Para compartilhar', 'Pouco sal']
+  : ['Sem sal grosso', 'Pouco sal', 'Mais torradinho', 'Cortar em aperitivo', 'Farofa à parte'];
+const KITCHEN_COURSE_NOTES = ['Entrada primeiro', 'Prato principal', 'Servir junto', 'Molho à parte', 'Sem cebola', 'Para compartilhar'];
 // O arroz sai daqui: é escolhido só entre os sabores do dia (Configurações)
 const ACOMPANHAMENTO_NOTES = ['Sem cebola', 'Farofa à parte'];
 export const NO_RICE = 'Sem arroz';
@@ -90,7 +94,15 @@ function DonenessForm({ product, onClose, onConfirm, maxQuantity, initial }: { p
   const [showNotes, setShowNotes] = useState(!!notes);
   const [addedCount, setAddedCount] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const suggestedNotes = isJuice ? [] : isCombo ? ACOMPANHAMENTO_NOTES : product.allows_doneness ? COMMON_NOTES : [];
+  const suggestedNotes = isJuice
+    ? []
+    : isCombo
+      ? ACOMPANHAMENTO_NOTES
+      : product.allows_doneness
+        ? COMMON_NOTES
+        : BRAND.id === 'pontox' && product.sector === 'KITCHEN'
+          ? KITCHEN_COURSE_NOTES
+          : [];
   const noteTags = notes.split(',').map((note) => note.trim()).filter(Boolean);
 
   const totalDonenessQuantity = Object.values(donenessCounts).reduce((sum, n) => sum + (n || 0), 0);

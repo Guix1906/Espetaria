@@ -660,11 +660,14 @@ export function PublicMenuApp() {
         </div>
       </article>
     );
+    const showThumb = BRAND.id !== 'pontox' || Boolean(p.image_url);
     return (
       <article className="group flex gap-3 rounded-2xl border border-line bg-surface-soft p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md">
-        <div className="h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[10px]">
-          <Photo product={p} variant="s" className={`h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105 ${soldOut ? 'opacity-50 grayscale' : ''}`} />
-        </div>
+        {showThumb && (
+          <div className="h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[10px]">
+            <Photo product={p} variant="s" className={`h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105 ${soldOut ? 'opacity-50 grayscale' : ''}`} />
+          </div>
+        )}
         <div className="min-w-0 flex-1">
           <h3 className="text-[16px] font-semibold leading-snug">{p.name}</h3>
           {description && <p className="mt-0.5 line-clamp-2 text-[13px] leading-[1.35] text-ink-muted">{description}</p>}

@@ -9,6 +9,7 @@ import {
   PackagePlus,
   Layers
 } from 'lucide-react';
+import { BRAND } from '../../lib/brand';
 import { useStockStore } from '../../stores/useStockStore';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -36,8 +37,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [name, setName] = useState('');
   const [price, setPrice] = useState<string>('');
   const [cost, setCost] = useState<string>('');
-  const [sector, setSector] = useState<ProductionSector>('GRILL');
-  const [type, setType] = useState<ProductType>('ESPETO');
+  const isPontoX = BRAND.id === 'pontox';
+  const [sector, setSector] = useState<ProductionSector>(isPontoX ? 'KITCHEN' : 'GRILL');
+  const [type, setType] = useState<ProductType>(isPontoX ? 'PORCAO' : 'ESPETO');
   const categories = useStockStore((state) => state.categories);
   const [categoryId, setCategoryId] = useState(() => useStockStore.getState().categoryIdByOrder(1));
   const [description, setDescription] = useState('');
@@ -75,15 +77,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     } else {
       setName('');
       setPrice('');
-      setSector('GRILL');
-      setType('ESPETO');
+      setSector(isPontoX ? 'KITCHEN' : 'GRILL');
+      setType(isPontoX ? 'PORCAO' : 'ESPETO');
       setCategoryId(useStockStore.getState().categoryIdByOrder(1));
       setDescription('');
       setImageUrl('');
-      setAllowsDoneness(true);
+      setAllowsDoneness(!isPontoX);
       setIsCubas(false);
       setPortionsPerCuba(15);
-      setTracksStock(true);
+      setTracksStock(!isPontoX);
       setActive(true);
       setInitialShiftQuantity('40');
     }
@@ -109,16 +111,16 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setTracksStock(true);
     } else if (newSector === 'KITCHEN') {
       setType('PORCAO');
-      setCategoryId(useStockStore.getState().categoryIdByOrder(3));
+      setCategoryId(useStockStore.getState().categoryIdByOrder(isPontoX ? 1 : 3));
       setAllowsDoneness(false);
-      setIsCubas(true);
-      setTracksStock(true);
+      setIsCubas(!isPontoX);
+      setTracksStock(!isPontoX);
     } else if (newSector === 'BAR') {
       setType('BEBIDA');
-      setCategoryId(useStockStore.getState().categoryIdByOrder(4));
+      setCategoryId(useStockStore.getState().categoryIdByOrder(isPontoX ? 3 : 4));
       setAllowsDoneness(false);
       setIsCubas(false);
-      setTracksStock(true);
+      setTracksStock(!isPontoX);
     }
   };
 
@@ -293,7 +295,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               >
                 <UtensilsCrossed className="w-5 h-5 text-amber-600" />
                 <span className="text-xs">Cozinha</span>
-                <span className="text-[13px] text-stone-400">Porções & Cubas</span>
+                <span className="text-[13px] text-stone-400">{isPontoX ? 'Pratos, chapa e grelha' : 'Porções & Cubas'}</span>
               </button>
 
               <button

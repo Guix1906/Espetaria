@@ -136,6 +136,13 @@ interface TableState {
   voidTabAtomic: (tabId: string, reason: string, userId: string, returnStock?: boolean) => void;
   /** Garçom/Gerente transfere a comanda para outra mesa livre */
   transferTableAtomic: (tabId: string, targetTableId: string, userId: string) => void;
+  /** Transfere apenas itens selecionados de uma comanda para outra mesa (livre ou ocupada). */
+  transferItemsAtomic: (
+    sourceTabId: string,
+    targetTableId: string,
+    items: { orderItemId: string; quantity: number }[],
+    userId: string
+  ) => Promise<void>;
   /** Garçom libera mesa aberta por engano: só comanda sem itens e sem pagamento (fica na auditoria). */
   releaseEmptyTab: (tabId: string, userId: string) => void;
   getTabByTableId: (tableId: string) => Tab | undefined;
@@ -1368,6 +1375,106 @@ export const useTableStore = create<TableState>((set, get) => ({
       context: 'TableStore',
       message: `Comanda ${tabId} transferida da Mesa ${sourceTable?.number ?? '?'} para a Mesa ${targetTable.number}`,
     });
+  },
+
+  transferItemsAtomic: async (sourceTabId, targetTableId, items, userId) => {
+    const valid = items.filter((i) => i.quantity > 0);
+    if (!valid.length) throw new Error('Selecione pelo menos um item para transferir.');
+    const sourceTab = get().tabs.find((t) => t.id === sourceTabId && t.status === 'OPEN');
+    if (!sourceTab) throw new Error('Comanda de origem não encontrada ou já encerrada.');
+    if (sourceTab.table_id === targetTableId) throw new Error('Escolha uma mesa diferente da atual.');
+
+    if (isSupabaseConfigured) {
+      const { error } = await supabase.rpc('transfer_items_atomic', {
+        p_source_tab_id: sourceTabId,
+        p_target_table_id: targetTableId,
+        p_items: valid.map((i) => ({ order_item_id: i.orderItemId, quantity: i.quantity })),
+      });
+      if (error) {
+        if (/function.*transfer_items_atomic.*does not exist/i.test(error.message)) {
+          throw new Error('Para transferir itens separados, execute primeiro o script SQL de atualização do Ponto X no Supabase.');
+        }
+        throw new Error(error.message);
+      }
+      const { syncService } = await import('../lib/syncService');
+      await syncService.hydrateAll();
+      return;
+    }
+
+    // Modo demonstração local: move ou divide as linhas selecionadas
+    const now = new Date().toISOString();
+    const targetTable = get().tables.find((t) => t.id === targetTableId);
+    if (!targetTable) throw new Error('Mesa de destino não encontrada.');
+    let targetTab = get().tabs.find((t) => t.table_id === targetTableId && t.status === 'OPEN');
+    let nextTabs = [...get().tabs];
+    let nextTables = [...get().tables];
+    if (!targetTab) {
+      targetTab = {
+        id: generateId(),
+        shift_id: sourceTab.shift_id,
+        table_id: targetTableId,
+        customer_name: `Mesa ${targetTable.number}`,
+        people_count: 1,
+        status: 'OPEN',
+        opened_by: userId,
+        closed_by: null,
+        subtotal: 0,
+        service_fee: 0,
+        service_fee_enabled: sourceTab.service_fee_enabled ?? true,
+        discount: 0,
+        total: 0,
+        notes: null,
+        opened_at: now,
+        closed_at: null,
+        updated_at: now,
+        updated_by: userId,
+        version: 1,
+      };
+      nextTabs.push(targetTab);
+      nextTables = nextTables.map((t) => (t.id === targetTableId ? { ...t, status: 'OCUPADA' as const, current_tab: targetTab, updated_at: now } : t));
+    }
+
+    const destOrder: Order = {
+      id: generateId(),
+      shift_id: sourceTab.shift_id,
+      tab_id: targetTab.id,
+      table_id: targetTableId,
+      order_number: (get().orders.reduce((m, o) => Math.max(m, o.order_number || 0), 0) || 0) + 1,
+      status: 'CONFIRMED',
+      notes: 'Itens transferidos de outra mesa',
+      idempotency_key: null,
+      created_by: userId,
+      created_at: now,
+      updated_at: now,
+      updated_by: userId,
+      version: 1,
+    };
+    const nextOrders = [...get().orders, destOrder];
+    const moveMap = new Map(valid.map((v) => [v.orderItemId, v.quantity]));
+    const nextItems: OrderItem[] = [];
+    for (const item of get().orderItems) {
+      const moveQty = moveMap.get(item.id);
+      if (!moveQty) {
+        nextItems.push(item);
+        continue;
+      }
+      const clamped = Math.min(item.quantity, moveQty);
+      if (clamped >= item.quantity) {
+        nextItems.push({ ...item, order_id: destOrder.id, updated_at: now, updated_by: userId });
+      } else {
+        nextItems.push({ ...item, quantity: item.quantity - clamped, updated_at: now, updated_by: userId });
+        nextItems.push({ ...item, id: generateId(), order_id: destOrder.id, quantity: clamped, updated_at: now, updated_by: userId });
+      }
+    }
+
+    const recalcTab = (tab: Tab): Tab => {
+      const orderIds = new Set(nextOrders.filter((o) => o.tab_id === tab.id).map((o) => o.id));
+      const sub = sumMoney(nextItems.filter((i) => orderIds.has(i.order_id) && i.status !== 'CANCELLED').map((i) => fromCents(toCents(i.unit_price) * i.quantity)));
+      const totals = computeTabTotals(sub, tab.service_fee_enabled ?? tab.service_fee > 0, tab.discount);
+      return { ...tab, ...totals, updated_at: now, version: (tab.version || 1) + 1 };
+    };
+    nextTabs = nextTabs.map((t) => (t.id === sourceTab.id || t.id === targetTab!.id ? recalcTab(t) : t));
+    set({ tabs: nextTabs, orders: nextOrders, orderItems: nextItems, tables: nextTables });
   },
 
   getTabByTableId: (tableId) => {

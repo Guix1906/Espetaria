@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { groupItemsByTab } from './tableItems';
 import type { StatusKind } from '../../lib/statusStyles';
@@ -41,7 +42,7 @@ interface WaiterModuleProps {
 }
 
 type Section = 'tables' | 'local' | 'ready' | 'settings';
-type TableFilter = 'occupied' | 'free' | 'all';
+type TableFilter = 'occupied' | 'mine' | 'free' | 'all';
 type SalonFilter = 'ACTIVE' | 'ALL' | 'READY' | TableStatus;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -111,6 +112,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   useEffect(() => { useNavFocusStore.getState().clear(); }, []);
   const [filter, setFilter] = useState<SalonFilter>(() => (useNavFocusStore.getState().readySection ? 'READY' : 'ACTIVE'));
   const [chosenFilter, setTableFilter] = useState<TableFilter | null>(null);
+  const [selectedArea, setSelectedArea] = useState<string>('ALL');
   const [section, setSection] = useState<Section>(() => (useNavFocusStore.getState().readySection ? 'ready' : 'tables'));
   const [searchTerm, setSearchTerm] = useState('');
   // Salão no computador: aba Mesas ou aba Consumo local
@@ -135,6 +137,8 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   const allTables = useMemo(() => tables.filter((table) => table.active).sort((a, b) => a.number - b.number), [tables]);
   // Salão = mesas de verdade; as "mesas" internas do consumo local (nº 900+) ficam só na aba própria
   const activeTables = useMemo(() => allTables.filter((table) => !isLocalTable(table)), [allTables]);
+  const areas = useMemo(() => [...new Set(activeTables.map((t) => t.area?.trim()).filter((a): a is string => Boolean(a)))], [activeTables]);
+  const areaTables = useMemo(() => (selectedArea === 'ALL' ? activeTables : activeTables.filter((t) => (t.area?.trim() || '') === selectedArea)), [activeTables, selectedArea]);
   // Mesas ainda não chegaram do servidor (PC sem internet, 11/12): diz isso em vez de mostrar o salão vazio
   const tablesLoaded = useConnectionStore((s) => s.tablesLoaded);
   const connection = useConnectionProblem().problem;
@@ -216,7 +220,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
 
   const handleOpenTab = ({ people, name, notes }: { people: number; name: string; notes: string }) => {
     if (!tableToOpen || !currentShift || !isShiftOpen) { setErrorMessage('Solicite a abertura do turno antes de iniciar o atendimento.'); return; }
-    if (!Number.isInteger(people) || people < 1 || people > 30) { setErrorMessage('Informe de 1 a 30 pessoas.'); return; }
+    if (!Number.isInteger(people) || people < 1 || people > 99) { setErrorMessage('Informe de 1 a 99 pessoas.'); return; }
     try {
       openTab(tableToOpen.id, name, people, notes, currentProfile.id, currentShift.id);
       setSelectedTableId(tableToOpen.id);
@@ -232,11 +236,11 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
 
   // ---------------- Painel administrativo (tela larga) ----------------
   if (!dedicated) {
-    const occupiedTables = activeTables.filter(isTableOccupied);
-    const freeTables = activeTables.filter((t) => t.status === 'LIVRE');
+    const occupiedTables = areaTables.filter(isTableOccupied);
+    const freeTables = areaTables.filter((t) => t.status === 'LIVRE');
     const effectiveFilter: SalonFilter = filter;
 
-    const filteredTables = activeTables.filter((table) => {
+    const filteredTables = areaTables.filter((table) => {
       if (!matches(table)) return false;
       if (query) return true;
       if (effectiveFilter === 'ACTIVE') return isTableOccupied(table);
@@ -247,7 +251,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
 
     const filterOptions: { key: SalonFilter; label: string; count: number }[] = [
       { key: 'ACTIVE', label: 'Em atendimento', count: occupiedTables.length },
-      { key: 'ALL', label: 'Todas as mesas', count: activeTables.length },
+      { key: 'ALL', label: 'Todas as mesas', count: areaTables.length },
     ];
 
     const handlePrintTable = async (table: RestaurantTable) => {
@@ -349,6 +353,14 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
             />
           </div>
         </div>
+        {areas.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Filtrar por ambiente">
+            <FilterChip active={selectedArea === 'ALL'} onClick={() => setSelectedArea('ALL')} count={activeTables.length}>Todos ambientes</FilterChip>
+            {areas.map((area) => (
+              <FilterChip key={area} active={selectedArea === area} onClick={() => setSelectedArea(area)} count={activeTables.filter((t) => t.area?.trim() === area).length}>{area}</FilterChip>
+            ))}
+          </div>
+        )}
 
         {filteredTables.length ? (
           <div className="space-y-5">
@@ -508,13 +520,19 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   }
 
   // ---------------- Área do garçom (celular) ----------------
-  const occupied = activeTables.filter(isTableOccupied);
-  const free = activeTables.filter((table) => !isTableOccupied(table));
+  const occupied = areaTables.filter(isTableOccupied);
+  const myOccupied = occupied.filter((table) => {
+    const tab = getTableTab(table.id);
+    if (!tab) return false;
+    if (tab.opened_by === currentProfile.id) return true;
+    return orders.some((o) => o.tab_id === tab.id && o.created_by === currentProfile.id);
+  });
+  const free = areaTables.filter((table) => !isTableOccupied(table));
   // Sempre abre em Todas (pedido do dono, 03/11)
   const tableFilter: TableFilter = chosenFilter ?? 'all';
   const readyCount = readyTables.reduce((sum, table) => sum + readyItemsOf(table.id).length, 0);
-  const showOccupied = tableFilter !== 'free' ? occupied.filter(matches) : [];
-  const showFree = tableFilter !== 'occupied' ? free.filter(matches) : [];
+  const showOccupied = tableFilter === 'mine' ? myOccupied.filter(matches) : tableFilter !== 'free' ? occupied.filter(matches) : [];
+  const showFree = tableFilter !== 'occupied' && tableFilter !== 'mine' ? free.filter(matches) : [];
 
   const statusChip = (table: RestaurantTable) => {
     const items = itemsOfTable(table.id).filter((item) => item.status !== 'CANCELLED');
@@ -536,7 +554,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
         : { label: 'Conta pedida', kind: 'bill' as StatusKind };
     }
     const onGrill = items.filter(isPendingProduction);
-    if (onGrill.length) return { label: 'Na brasa', kind: 'preparing' as StatusKind, since: onGrill.reduce((m, i) => (i.created_at < m ? i.created_at : m), onGrill[0]!.created_at) };
+    if (onGrill.length) return { label: BRAND.id === 'pontox' ? 'Em preparo' : 'Na brasa', kind: 'preparing' as StatusKind, since: onGrill.reduce((m, i) => (i.created_at < m ? i.created_at : m), onGrill[0]!.created_at) };
     if (!items.length) return { label: 'Sem pedido', kind: 'occupied' as StatusKind };
     return { label: 'Servido', kind: 'occupied' as StatusKind };
   };
@@ -598,14 +616,33 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   const tablesSection = tablesWaitNotice || (
     <div className="space-y-3.5">
       {readyBanner}
-      <div className="grid grid-cols-3 gap-1 rounded-md bg-surface-muted p-1" role="tablist" aria-label="Filtrar mesas">
-        {([['occupied', 'Ocupadas', occupied.length], ['free', 'Livres', free.length], ['all', 'Todas', activeTables.length]] as const).map(([key, label, count]) => (
+      <div className={`grid gap-1 rounded-md bg-surface-muted p-1 ${myOccupied.length > 0 ? 'grid-cols-4' : 'grid-cols-3'}`} role="tablist" aria-label="Filtrar mesas">
+        {([
+          ['occupied', 'Ocupadas', occupied.length],
+          ...(myOccupied.length > 0 ? [['mine', 'Minhas', myOccupied.length] as const] : []),
+          ['free', 'Livres', free.length],
+          ['all', 'Todas', areaTables.length],
+        ] as const).map(([key, label, count]) => (
           <button key={key} type="button" role="tab" aria-selected={tableFilter === key} aria-controls="tables-panel" onClick={() => setTableFilter(key)}
-            className={`flex h-11 items-center justify-center gap-1.5 rounded-md text-[17px] font-semibold ${tableFilter === key ? 'bg-surface text-brand-800 shadow-sm ring-1 ring-brand-600' : 'text-ink-secondary'}`}>
-            {label}<span className={`font-mono text-base ${tableFilter === key ? 'text-brand-700' : 'text-ink-muted'}`}>{count}</span>
+            className={`flex h-11 items-center justify-center gap-1 rounded-md text-[15px] font-semibold ${tableFilter === key ? 'bg-surface text-brand-800 shadow-sm ring-1 ring-brand-600' : 'text-ink-secondary'}`}>
+            {label}<span className={`font-mono text-sm ${tableFilter === key ? 'text-brand-700' : 'text-ink-muted'}`}>{count}</span>
           </button>
         ))}
       </div>
+      {areas.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Filtrar por ambiente">
+          <button type="button" onClick={() => setSelectedArea('ALL')}
+            className={`h-9 shrink-0 rounded-lg border px-3 text-sm font-semibold ${selectedArea === 'ALL' ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-line bg-surface text-ink-secondary'}`}>
+            Todos ({activeTables.length})
+          </button>
+          {areas.map((area) => (
+            <button key={area} type="button" onClick={() => setSelectedArea(area)}
+              className={`h-9 shrink-0 rounded-lg border px-3 text-sm font-semibold ${selectedArea === area ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-line bg-surface text-ink-secondary'}`}>
+              {area}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="relative block">
         <span className="sr-only">Buscar mesa ou cliente</span>
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />

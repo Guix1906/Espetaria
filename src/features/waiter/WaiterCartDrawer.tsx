@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { tableLabel } from '../../lib/localTables';
 import { Button } from '../../components/ui/Button';
 import { AlertCircle, Minus, Pencil, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
@@ -32,20 +33,26 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
   const editing = items.find((item) => item.id === editingId) ?? null;
   // Para onde vai cada cupom (mesma regra do printer-bridge: "com acompanhamento" e sucos saem na cozinha para preparo)
   const isJuice = (name: string) => /suco|refresco|jarra/i.test(name);
-  const sectorSummary = ([['GRILL', 'churrasqueira'], ['KITCHEN', 'cozinha']] as const)
-    .map(([sector, label]) => {
-      const units = items.filter((i) => {
-        if (isJuice(i.product.name)) {
-          return sector === 'KITCHEN';
-        }
-        if (sector === 'KITCHEN') {
-          return i.product.sector === 'KITCHEN' || (i.product.sector === 'GRILL' && /acompanhamento/i.test(i.product.name));
-        }
-        return i.product.sector === 'GRILL' || i.product.sector === 'BAR';
-      }).reduce((sum, i) => sum + i.quantity, 0);
-      return units ? `${label} (${units})` : null;
-    })
-    .filter(Boolean).join(' · ');
+  const sectorSummary = (BRAND.id === 'pontox'
+    ? ([['KITCHEN', 'cozinha'], ['BAR', 'bar']] as const).map(([sector, label]) => {
+        const units = items
+          .filter((i) => (sector === 'KITCHEN' ? i.product.sector === 'KITCHEN' || i.product.sector === 'GRILL' : i.product.sector === 'BAR'))
+          .reduce((sum, i) => sum + i.quantity, 0);
+        return units ? `${label} (${units})` : null;
+      })
+    : ([['GRILL', 'churrasqueira'], ['KITCHEN', 'cozinha']] as const).map(([sector, label]) => {
+        const units = items.filter((i) => {
+          if (isJuice(i.product.name)) {
+            return sector === 'KITCHEN';
+          }
+          if (sector === 'KITCHEN') {
+            return i.product.sector === 'KITCHEN' || (i.product.sector === 'GRILL' && /acompanhamento/i.test(i.product.name));
+          }
+          return i.product.sector === 'GRILL' || i.product.sector === 'BAR';
+        }).reduce((sum, i) => sum + i.quantity, 0);
+        return units ? `${label} (${units})` : null;
+      })
+  ).filter(Boolean).join(' · ');
 
   // Limite de estoque ao aumentar: mostra o motivo em vez de falhar calado
   const run = (action: () => void) => {

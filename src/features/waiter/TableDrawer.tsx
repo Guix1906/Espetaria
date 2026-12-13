@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Clock, Plus, Printer, Receipt, Trash2, Users, X } from 'lucide-react';
 import { Dialog } from '../../components/ui/Dialog';
@@ -30,7 +31,7 @@ interface TableDrawerProps {
 
 const ITEM_STAGE: Record<string, { label: string; kind: StatusKind } | undefined> = {
   RECEIVED: { label: 'Recebido', kind: 'occupied' },
-  IN_PREPARATION: { label: 'Na brasa', kind: 'preparing' },
+  IN_PREPARATION: { label: BRAND.id === 'pontox' ? 'Em preparo' : 'Na brasa', kind: 'preparing' },
   READY: { label: 'Pronto', kind: 'ready' },
 };
 

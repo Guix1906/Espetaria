@@ -162,4 +162,96 @@ describe('Troca de Mesa pelo Garçom (transferTableAtomic)', () => {
       transferTableAtomic('tab-inexistente', 'tbl-2', 'waiter-1');
     }).toThrow(/não encontrada/i);
   });
+
+  it('transfere parcialmente itens da Mesa 1 para Mesa 2 livre e recalcula totais', async () => {
+    useTableStore.setState({
+      orderItems: [
+        {
+          id: 'oi-1',
+          order_id: 'ord-1',
+          shift_id: 'shift-1',
+          product_id: 'prod-1',
+          product_name: 'Picanha argentina',
+          unit_price: 150,
+          quantity: 2,
+          doneness: 'AO_PONTO',
+          notes: null,
+          sector: 'KITCHEN',
+          status: 'RECEIVED',
+          prepared_at: null,
+          delivered_at: null,
+          created_at: now,
+          updated_at: now,
+          updated_by: 'waiter-1',
+          version: 1,
+        },
+      ],
+    });
+
+    await useTableStore.getState().transferItemsAtomic('tab-1', 'tbl-2', [{ orderItemId: 'oi-1', quantity: 1 }], 'waiter-1');
+
+    const state = useTableStore.getState();
+    const srcTab = state.tabs.find((t) => t.id === 'tab-1')!;
+    const dstTab = state.tabs.find((t) => t.table_id === 'tbl-2' && t.status === 'OPEN')!;
+    expect(srcTab.subtotal).toBe(150);
+    expect(dstTab.subtotal).toBe(150);
+    expect(state.tables.find((t) => t.id === 'tbl-2')!.status).toBe('OCUPADA');
+    expect(state.orderItems.filter((i) => i.order_id === 'ord-1')[0]!.quantity).toBe(1);
+    expect(state.orderItems).toHaveLength(2);
+  });
+
+  it('transfere item inteiro para mesa já ocupada (juntar grupo)', async () => {
+    useTableStore.setState({
+      orders: [
+        order1,
+        { ...order1, id: 'ord-3', tab_id: 'tab-3', table_id: 'tbl-3', order_number: 2 },
+      ],
+      orderItems: [
+        {
+          id: 'oi-1',
+          order_id: 'ord-1',
+          shift_id: 'shift-1',
+          product_id: 'prod-1',
+          product_name: 'Alamos Malbec',
+          unit_price: 130,
+          quantity: 1,
+          doneness: null,
+          notes: null,
+          sector: 'BAR',
+          status: 'RECEIVED',
+          prepared_at: null,
+          delivered_at: null,
+          created_at: now,
+          updated_at: now,
+          updated_by: 'waiter-1',
+          version: 1,
+        },
+        {
+          id: 'oi-3',
+          order_id: 'ord-3',
+          shift_id: 'shift-1',
+          product_id: 'prod-3',
+          product_name: 'Filé a cavalo',
+          unit_price: 100,
+          quantity: 1,
+          doneness: null,
+          notes: null,
+          sector: 'KITCHEN',
+          status: 'RECEIVED',
+          prepared_at: null,
+          delivered_at: null,
+          created_at: now,
+          updated_at: now,
+          updated_by: 'waiter-1',
+          version: 1,
+        },
+      ],
+    });
+
+    await useTableStore.getState().transferItemsAtomic('tab-1', 'tbl-3', [{ orderItemId: 'oi-1', quantity: 1 }], 'waiter-1');
+
+    const state = useTableStore.getState();
+    expect(state.tabs.find((t) => t.id === 'tab-1')!.subtotal).toBe(0);
+    expect(state.tabs.find((t) => t.id === 'tab-3')!.subtotal).toBe(230);
+  });
 });

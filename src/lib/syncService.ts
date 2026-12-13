@@ -138,7 +138,9 @@ class SyncService {
       const activeTabs = [...dbTabList, ...keptLocalTabs];
 
       // 4. Busca pagamentos, pedidos e itens das comandas (em partes, para não estourar a URL em noite cheia)
-      const tabIds = activeTabs.map((t) => t.id);
+      // Garçom no celular só precisa dos detalhes das comandas abertas (mantém o aparelho leve em noites de 200+ comandas)
+      const isWaiterRole = useAuthStore.getState().currentProfile?.role === 'GARCOM';
+      const tabIds = (isWaiterRole ? activeTabs.filter((t) => t.status === 'OPEN') : activeTabs).map((t) => t.id);
       const [dbPayments, dbOrders] = await Promise.all([
         selectInChunks<Payment>('payments', 'tab_id', tabIds),
         selectInChunks<Order>('orders', 'tab_id', tabIds),

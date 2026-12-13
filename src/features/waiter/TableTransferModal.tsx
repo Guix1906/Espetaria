@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeftRight, Check, Search, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Minus, Plus, Search, X } from 'lucide-react';
 import { Dialog } from '../../components/ui/Dialog';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { triggerHaptic } from '../../lib/haptics';
@@ -26,48 +26,86 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { tables, transferTableAtomic } = useTableStore();
+  const { tables, getTabOrderItems, transferTableAtomic, transferItemsAtomic } = useTableStore();
   const { currentProfile } = useAuthStore();
   const { notify } = useFeedback();
 
+  const [mode, setMode] = useState<'TAB' | 'ITEMS'>('TAB');
+  const [itemQty, setItemQty] = useState<Record<string, number>>({});
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
   const sourceLabel = tableShortLabel(sourceTable, currentTab.customer_name);
+  const activeItems = getTabOrderItems(currentTab.id).filter((i) => i.status !== 'CANCELLED');
+  const selectedMoves = activeItems
+    .map((item) => ({ item, quantity: Math.min(item.quantity, itemQty[item.id] || 0) }))
+    .filter((entry) => entry.quantity > 0);
+  const movedUnits = selectedMoves.reduce((s, e) => s + e.quantity, 0);
 
-  const freeTables = tables
-    .filter((t) => (t.status === 'LIVRE' || !t.status) && t.id !== sourceTable.id && t.active !== false && !isLocalTable(t))
+  const candidateTables = tables
+    .filter((t) => {
+      if (t.id === sourceTable.id || t.active === false || isLocalTable(t)) return false;
+      if (mode === 'TAB') return t.status === 'LIVRE' || !t.status;
+      return true;
+    })
     .sort((a, b) => a.number - b.number);
 
   const filtered = search.trim()
-    ? freeTables.filter((t) => String(t.number).includes(search.trim()))
-    : freeTables;
+    ? candidateTables.filter((t) => String(t.number).includes(search.trim()))
+    : candidateTables;
 
   const targetTable = tables.find((t) => t.id === selectedTargetId);
 
-  const handleConfirm = () => {
+  const stepItem = (id: string, max: number, delta: number) => {
+    const next = Math.max(0, Math.min(max, (itemQty[id] || 0) + delta));
+    setItemQty((prev) => {
+      const copy = { ...prev, [id]: next };
+      if (next === 0) delete copy[id];
+      return copy;
+    });
+  };
+
+  const handleConfirm = async () => {
     if (!targetTable) {
-      notify('Selecione uma mesa livre para transferir.', 'error');
+      notify('Selecione uma mesa de destino para transferir.', 'error');
+      return;
+    }
+    if (mode === 'ITEMS' && selectedMoves.length === 0) {
+      notify('Escolha pelo menos 1 item para transferir.', 'error');
       return;
     }
     setIsSubmitting(true);
     triggerHaptic(40);
 
     try {
-      transferTableAtomic(currentTab.id, targetTable.id, currentProfile.id);
-      triggerHaptic(70);
-      notify(
-        `Atendimento transferido de ${sourceLabel} para a Mesa ${pad2(targetTable.number)}!`,
-        'success'
-      );
+      if (mode === 'ITEMS') {
+        await transferItemsAtomic(
+          currentTab.id,
+          targetTable.id,
+          selectedMoves.map((m) => ({ orderItemId: m.item.id, quantity: m.quantity })),
+          currentProfile.id
+        );
+        triggerHaptic(70);
+        notify(
+          `${movedUnits} ${movedUnits === 1 ? 'item transferido' : 'itens transferidos'} para a Mesa ${pad2(targetTable.number)}!`,
+          'success'
+        );
+      } else {
+        transferTableAtomic(currentTab.id, targetTable.id, currentProfile.id);
+        triggerHaptic(70);
+        notify(
+          `Atendimento transferido de ${sourceLabel} para a Mesa ${pad2(targetTable.number)}!`,
+          'success'
+        );
+      }
       onSuccess(targetTable);
       onClose();
     } catch (err: unknown) {
       triggerHaptic(80);
       notify(
-        err instanceof Error ? err.message : 'Não foi possível transferir a mesa.',
+        err instanceof Error ? err.message : 'Não foi possível transferir.',
         'error'
       );
     } finally {
@@ -85,9 +123,9 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
               <ArrowLeftRight className="h-6 w-6" />
             </span>
             <div>
-              <h3 className="text-xl font-bold text-ink">Trocar de mesa</h3>
+              <h3 className="text-xl font-bold text-ink">Transferir atendimento</h3>
               <p className="text-sm text-ink-muted">
-                Transferir comanda de <strong className="text-ink">{sourceLabel}</strong>
+                Origem: <strong className="text-ink">{sourceLabel}</strong>
               </p>
             </div>
           </div>
@@ -101,7 +139,7 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
           </button>
         </div>
 
-        {/* Resumo da comanda atual */}
+        {/* Resumo + modo */}
         <div className="rounded-xl border border-line bg-surface-soft p-3 text-base flex items-center justify-between">
           <div>
             <span className="font-semibold text-ink block">{currentTab.customer_name || 'Comanda aberta'}</span>
@@ -112,6 +150,48 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
             <span className="font-mono text-base font-bold text-brand-700">{formatBRL(currentTab.total)}</span>
           </div>
         </div>
+
+        {activeItems.length > 0 && (
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-muted p-1" role="group" aria-label="Tipo de transferência">
+            {([['TAB', 'Comanda inteira'], ['ITEMS', 'Só alguns itens']] as const).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => { setMode(m); setSelectedTargetId(null); }}
+                className={`h-10 rounded-md text-sm font-bold transition ${mode === m ? 'bg-surface text-brand-800 shadow-sm ring-1 ring-brand-600' : 'text-ink-secondary hover:text-ink'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {mode === 'ITEMS' && (
+          <div className="space-y-1.5 max-h-40 overflow-y-auto rounded-xl border border-line bg-surface-soft p-2">
+            <p className="px-1 text-xs font-semibold text-ink-secondary">Quais itens vão para a outra mesa?</p>
+            {activeItems.map((item) => {
+              const qty = itemQty[item.id] || 0;
+              return (
+                <div key={item.id} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-ink">{item.quantity}x {item.product_name}</p>
+                    <p className="text-xs font-mono text-ink-muted">{formatBRL(item.unit_price)}</p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button type="button" disabled={qty <= 0} onClick={() => stepItem(item.id, item.quantity, -1)} className="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface disabled:opacity-35" aria-label={`Tirar ${item.product_name}`}>
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="w-6 text-center font-mono text-sm font-bold">{qty}</span>
+                    <button type="button" disabled={qty >= item.quantity} onClick={() => stepItem(item.id, item.quantity, 1)} className="flex h-8 w-8 items-center justify-center rounded-md border border-brand-500 bg-brand-50 text-brand-700 disabled:opacity-35" aria-label={`Mover ${item.product_name}`}>
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Campo de busca rápida */}
         <div className="relative">
@@ -126,19 +206,20 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
           />
         </div>
 
-        {/* Grade de mesas livres */}
+        {/* Grade de mesas de destino */}
         <div className="flex-1 overflow-y-auto space-y-2">
           <p className="text-sm font-semibold text-ink-secondary">
-            Mesas livres ({freeTables.length}):
+            {mode === 'TAB' ? `Mesas livres (${candidateTables.length}):` : `Mesa de destino (${candidateTables.length}):`}
           </p>
           {filtered.length === 0 ? (
             <div className="py-8 text-center text-base text-ink-muted">
-              {search.trim() ? `Nenhuma mesa livre encontrada com o número "${search}".` : 'Não há outras mesas livres no momento.'}
+              {search.trim() ? `Nenhuma mesa encontrada com o número "${search}".` : 'Não há outras mesas disponíveis no momento.'}
             </div>
           ) : (
-            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-60 overflow-y-auto p-1">
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-48 overflow-y-auto p-1">
               {filtered.map((t) => {
                 const isSelected = selectedTargetId === t.id;
+                const isOccupied = t.status === 'OCUPADA' || t.status === 'AGUARDANDO_CONTA';
                 return (
                   <button
                     key={t.id}
@@ -150,12 +231,14 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
                     className={`flex h-14 flex-col items-center justify-center rounded-xl border-2 font-mono transition active:scale-95 ${
                       isSelected
                         ? 'border-brand-600 bg-brand-50 text-brand-900 shadow-sm'
-                        : 'border-emerald-600/40 bg-white text-ink hover:border-emerald-600'
+                        : isOccupied
+                          ? 'border-amber-500/50 bg-amber-50/40 text-ink hover:border-amber-600'
+                          : 'border-emerald-600/40 bg-white text-ink hover:border-emerald-600'
                     }`}
                   >
                     <span className="text-lg font-bold">{pad2(t.number)}</span>
-                    <span className="text-sm font-sans text-ink-muted">
-                      {isSelected ? '✓ Selecionada' : 'Livre'}
+                    <span className="text-xs font-sans text-ink-muted">
+                      {isSelected ? '✓ Escolhida' : isOccupied ? 'Ocupada' : 'Livre'}
                     </span>
                   </button>
                 );
@@ -168,7 +251,7 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
         <div className="border-t border-line pt-3 space-y-2">
           {targetTable && (
             <div className="flex items-center justify-center gap-2 text-base font-semibold text-ink py-1">
-              <span>{sourceLabel}</span>
+              <span>{mode === 'ITEMS' ? `${movedUnits} ${movedUnits === 1 ? 'item' : 'itens'} de ${sourceLabel}` : sourceLabel}</span>
               <ArrowLeftRight className="h-4 w-4 text-brand-600" />
               <span className="text-brand-700 font-bold">Mesa {pad2(targetTable.number)}</span>
             </div>
@@ -184,12 +267,12 @@ export const TableTransferModal: React.FC<TableTransferModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={handleConfirm}
-              disabled={!targetTable || isSubmitting}
+              onClick={() => void handleConfirm()}
+              disabled={!targetTable || isSubmitting || (mode === 'ITEMS' && selectedMoves.length === 0)}
               className="btn-primary h-12 text-[15px] flex items-center justify-center gap-2"
             >
               <Check className="h-4 w-4" />
-              <span>{isSubmitting ? 'Transferindo...' : 'Confirmar troca'}</span>
+              <span>{isSubmitting ? 'Transferindo...' : mode === 'ITEMS' ? 'Transferir itens' : 'Confirmar troca'}</span>
             </button>
           </div>
         </div>

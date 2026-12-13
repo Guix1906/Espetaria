@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { ArrowLeft, ArrowRight, Beer, CheckCircle2, Flame, Minus, Plus, Search, Star, UtensilsCrossed, X, ArrowLeftRight } from 'lucide-react';
@@ -47,7 +48,21 @@ export function shortCategoryName(name: string) {
   if (/^espetos?\s+com\s+acompanhamento/i.test(n)) return 'Espetos + acomp.';
   if (/^espetos?\s+sem\s+acompanhamento/i.test(n)) return 'Espetos';
   if (/^acompanhamentos?/i.test(n)) return 'Acompanh.';
+  if (/^aperitivos?\s+e\s+tira[- ]gosto/i.test(n)) return 'Aperitivos';
+  if (/^carta\s+de\s+vinhos/i.test(n)) return 'Vinhos';
+  if (/^coquet[eé]is\s+com\s+[aá]lcool/i.test(n)) return 'Coquetéis';
   return n.length > 22 ? `${n.slice(0, 21).trimEnd()}.` : n;
+}
+
+type BeverageSubFilter = 'ALL' | 'BEER' | 'SOFT' | 'DRINKS';
+function matchesBeverageSubFilter(product: Product, sub: BeverageSubFilter): boolean {
+  if (sub === 'ALL') return true;
+  const text = `${product.name} ${product.description ?? ''}`.toLocaleLowerCase('pt-BR');
+  const isBeer = /cerveja|chopp|long neck|heineken|corona|stella|amstel|skol|original|estrella|praya|brahma/.test(text);
+  const isDrinksOrWine = /vinho|espumante|frisante|chandon|clericot|dose|whisky|gin|gim|vodka|cacha[cç]a|licor|rum|negroni|coquetel|aperol|malbec|pinot|chardonnay/.test(text);
+  if (sub === 'BEER') return isBeer;
+  if (sub === 'DRINKS') return isDrinksOrWine;
+  return !isBeer && !isDrinksOrWine;
 }
 
 interface WaiterOrderPadProps {
@@ -66,6 +81,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   const { tabs, orderItems, addOrderAtomic } = useTableStore();
   const { currentShift } = useShiftStore();
   const [selectedCategory, setSelectedCategory] = useState(TOP);
+  const [beverageSubFilter, setBeverageSubFilter] = useState<BeverageSubFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [modalProduct, setModalProduct] = useState<Product | null>(null);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -187,6 +203,8 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
     .map(({ product, combo }) => ({ ...rowFor(product), combo: combo ? rowFor(combo) : null }))
     .sort((a, b) => Number(a.level === 'out' && a.combo?.level !== 'ok' && a.combo?.level !== 'low') - Number(b.level === 'out' && b.combo?.level !== 'ok' && b.combo?.level !== 'low'));
 
+  const selectedCatObj = categories.find((c) => c.id === selectedCategory);
+  const showBeverageSubFilters = BRAND.id === 'pontox' && !query && !!selectedCatObj && /^bebidas$/i.test(selectedCatObj.name.trim());
   const sections: { id: string; title: string; rows: ReturnType<typeof sortRows> }[] = query
     ? [{ id: 'search', title: 'Resultados', rows: sortRows(activeProducts.filter((p) => p.name.toLocaleLowerCase('pt-BR').includes(query)).sort(byOrder)) }]
     : selectedCategory === TOP
@@ -199,7 +217,15 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
             ? [{ id: 'GROUP_PORCOES', title: 'Porções e entradas', rows: sortRows(activeProducts.filter((p) => isPorcaoProduct(p, categoryNameOf(p))).sort(byOrder)) }]
             : selectedCategory === 'ALL'
               ? categories.map((c) => ({ id: c.id, title: c.name, rows: sortRows(activeProducts.filter((p) => p.category_id === c.id).sort(byOrder)) }))
-              : categories.filter((c) => c.id === selectedCategory).map((c) => ({ id: c.id, title: c.name, rows: sortRows(activeProducts.filter((p) => p.category_id === c.id).sort(byOrder)) }));
+              : categories.filter((c) => c.id === selectedCategory).map((c) => ({
+                  id: c.id,
+                  title: c.name,
+                  rows: sortRows(
+                    activeProducts
+                      .filter((p) => p.category_id === c.id && (!showBeverageSubFilters || matchesBeverageSubFilter(p, beverageSubFilter)))
+                      .sort(byOrder)
+                  ),
+                }));
 
   const { notify, requestChoice } = useFeedback();
   /** Rola até a busca do cardápio, descontando o cabeçalho fixo (sem scrollIntoView). */
@@ -328,26 +354,50 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
             </button>
           </div>
         </div>
-        {/* 4 Botões Principais Fixos (Acesso Imediato com o Polegar) */}
-        <div className={`mx-auto mt-2 grid grid-cols-4 gap-1.5 ${maxW}`} aria-label="Grupos principais">
-          {[
-            { id: TOP, label: 'Top', icon: Star },
-            { id: 'GROUP_ESPETOS', label: 'Espetos', icon: Flame },
-            { id: 'GROUP_BEBIDAS', label: 'Bebidas', icon: Beer },
-            { id: 'GROUP_PORCOES', label: 'Porções', icon: UtensilsCrossed },
-          ].map((grp) => {
-            const isGroupActive = selectedCategory === grp.id && !query;
-            return (
-              <button
-                key={grp.id}
-                type="button"
-                onClick={() => { triggerHaptic(20); setSelectedCategory(grp.id); setSearchQuery(''); scrollToCatalog(); }}
-                className={`flex h-11 items-center justify-center gap-1 rounded-xl text-center text-[14px] font-bold border transition min-[375px]:text-[15px] ${isGroupActive ? 'bg-brand-50 text-brand-800 border-brand-600 ring-1 ring-inset ring-brand-600' : 'bg-surface text-ink border-line hover:border-line-strong active:bg-surface-muted'}`}>
-                <grp.icon className="hidden h-4 w-4 shrink-0 min-[375px]:block" aria-hidden="true" />{grp.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Atalhos principais do cardápio: Ponto X usa as categorias reais do restaurante */}
+        {BRAND.id === 'pontox' ? (
+          <div className={`mx-auto mt-2 flex gap-1.5 overflow-x-auto pb-0.5 ${maxW}`} aria-label="Categorias do cardápio">
+            {[
+              { id: TOP, label: 'Mais pedidos', icon: Star },
+              ...categories.map((c) => ({ id: c.id, label: shortCategoryName(c.name), icon: null })),
+              { id: 'ALL', label: 'Tudo', icon: null },
+            ].map((grp) => {
+              const isGroupActive = selectedCategory === grp.id && !query;
+              const Icon = grp.icon;
+              return (
+                <button
+                  key={grp.id}
+                  type="button"
+                  onClick={() => { triggerHaptic(20); setSelectedCategory(grp.id); setBeverageSubFilter('ALL'); setSearchQuery(''); scrollToCatalog(); }}
+                  className={`flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-[14px] font-bold border transition whitespace-nowrap ${isGroupActive ? 'bg-brand-50 text-brand-800 border-brand-600 ring-1 ring-inset ring-brand-600' : 'bg-surface text-ink border-line hover:border-line-strong active:bg-surface-muted'}`}
+                >
+                  {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                  {grp.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={`mx-auto mt-2 grid grid-cols-4 gap-1.5 ${maxW}`} aria-label="Grupos principais">
+            {[
+              { id: TOP, label: 'Top', icon: Star },
+              { id: 'GROUP_ESPETOS', label: 'Espetos', icon: Flame },
+              { id: 'GROUP_BEBIDAS', label: 'Bebidas', icon: Beer },
+              { id: 'GROUP_PORCOES', label: 'Porções', icon: UtensilsCrossed },
+            ].map((grp) => {
+              const isGroupActive = selectedCategory === grp.id && !query;
+              return (
+                <button
+                  key={grp.id}
+                  type="button"
+                  onClick={() => { triggerHaptic(20); setSelectedCategory(grp.id); setSearchQuery(''); scrollToCatalog(); }}
+                  className={`flex h-11 items-center justify-center gap-1 rounded-xl text-center text-[14px] font-bold border transition min-[375px]:text-[15px] ${isGroupActive ? 'bg-brand-50 text-brand-800 border-brand-600 ring-1 ring-inset ring-brand-600' : 'bg-surface text-ink border-line hover:border-line-strong active:bg-surface-muted'}`}>
+                  <grp.icon className="hidden h-4 w-4 shrink-0 min-[375px]:block" aria-hidden="true" />{grp.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <div className={`mx-auto ${maxW} px-3 pt-3 sm:px-6 ${wide ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-6' : ''}`}>
       <div className="min-w-0 space-y-3">
@@ -397,6 +447,26 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           </button>}
           {canManageProducts && <button type="button" onClick={() => setIsProductModalOpen(true)} className="btn-secondary h-11 shrink-0 px-3 text-base" title="Cadastrar novo produto no cardápio"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Novo produto</span></button>}
         </div>
+        {showBeverageSubFilters && (
+          <div className="flex flex-wrap gap-1.5" aria-label="Filtrar bebidas">
+            {([
+              ['ALL', 'Todas'],
+              ['BEER', 'Cervejas e chopp'],
+              ['SOFT', 'Sem álcool'],
+              ['DRINKS', 'Vinhos e doses'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={beverageSubFilter === id}
+                onClick={() => setBeverageSubFilter(id)}
+                className={`h-9 rounded-lg border px-3 text-sm font-semibold transition ${beverageSubFilter === id ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-line bg-surface text-ink-secondary hover:border-line-strong'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {sections.every((s) => !s.rows.length) ? <EmptyState title="Nenhum produto encontrado" description="Tente outro nome ou escolha uma categoria diferente." action={<button type="button" className="btn-secondary" onClick={() => { setSelectedCategory(TOP); setSearchQuery(''); }}>Limpar busca</button>} /> : sections.filter((s) => s.rows.length).map((section) => (
           <section key={section.id} aria-label={section.title} className="space-y-2">
             <h2 className={`pt-2 font-bold text-ink ${wide ? 'text-lg' : 'text-[20px]'}`}>{section.title}</h2>

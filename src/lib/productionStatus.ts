@@ -1,14 +1,19 @@
+import { BRAND } from './brand';
 import type { OrderItem } from '../types/domain';
 
 /** Depois desse tempo o aviso de "pronto para levar" some sozinho (o garçom não precisa tocar em "Servir"). */
 export const READY_ALERT_MINUTES = 10;
 
 /**
- * Só a churrasqueira acompanha o pedido na tela ("Espeto pronto").
- * Cozinha e bar trabalham pelo cupom impresso: seus itens não contam como pendentes.
+ * Na espetaria, só a churrasqueira acompanha o pedido na tela ("Espeto pronto").
+ * No Ponto X, cozinha e bar trabalham na fila de produção para avisar os garçons.
  */
 export function isPendingProduction(item: Pick<OrderItem, 'sector' | 'status'>) {
-  return item.sector === 'GRILL' && (item.status === 'RECEIVED' || item.status === 'IN_PREPARATION');
+  const pending = item.status === 'RECEIVED' || item.status === 'IN_PREPARATION';
+  if (BRAND.id === 'pontox') {
+    return (item.sector === 'KITCHEN' || item.sector === 'GRILL' || item.sector === 'BAR') && pending;
+  }
+  return item.sector === 'GRILL' && pending;
 }
 
 /** Item pronto que ainda deve aparecer como "levar à mesa". */

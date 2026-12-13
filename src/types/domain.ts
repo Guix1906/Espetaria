@@ -120,6 +120,7 @@ export interface RestaurantTable {
   id: string;
   number: number;
   capacity: number;
+  area?: string | null;
   status: TableStatus;
   active: boolean;
   created_at: string;

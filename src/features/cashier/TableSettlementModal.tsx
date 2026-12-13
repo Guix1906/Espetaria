@@ -6,6 +6,7 @@ import {
   CheckCheck,
   Coins,
   CreditCard,
+  Minus,
   Percent,
   Plus,
   Printer,
@@ -101,6 +102,8 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   // Estados de novo pagamento
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('PIX');
   const [payMode, setPayMode] = useState<'TOTAL' | 'PARTIAL'>('TOTAL');
+  const [splitByItems, setSplitByItems] = useState<boolean>(false);
+  const [selectedItemQty, setSelectedItemQty] = useState<Record<string, number>>({});
   const [paymentAmount, setPaymentAmount] = useState<string>('');
   const [cashTendered, setCashTendered] = useState<string>('');
   /** Troco do último pagamento em dinheiro: continua na tela depois de lançar. */
@@ -151,6 +154,28 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   const isFullyPaid = totalPaid >= currentTab.total - 0.01;
   const isOverpaid = totalPaid > currentTab.total + 0.01;
   const refundAmount = isOverpaid ? Math.round((totalPaid - currentTab.total) * 100) / 100 : 0;
+
+  const activeBillItems = items.filter((i) => i.status !== 'CANCELLED');
+  const selectedItemsEntries = activeBillItems
+    .map((item) => ({ item, qty: Math.min(item.quantity, selectedItemQty[item.id] || 0) }))
+    .filter((entry) => entry.qty > 0);
+  const selectedItemsSubtotal = selectedItemsEntries.reduce((s, { item, qty }) => s + item.unit_price * qty, 0);
+  const effectiveServiceRate = currentTab && currentTab.subtotal > 0 ? currentTab.service_fee / currentTab.subtotal : 0;
+  const selectedItemsTotal = Math.min(
+    remainingDue,
+    Math.round(selectedItemsSubtotal * (1 + effectiveServiceRate) * 100) / 100
+  );
+
+  const updateSelectedItemQty = (item: OrderItem, delta: number) => {
+    const cur = selectedItemQty[item.id] || 0;
+    const next = Math.max(0, Math.min(item.quantity, cur + delta));
+    const updated = { ...selectedItemQty, [item.id]: next };
+    if (next === 0) delete updated[item.id];
+    setSelectedItemQty(updated);
+    const sub = activeBillItems.reduce((s, it) => s + it.unit_price * Math.min(it.quantity, updated[it.id] || 0), 0);
+    const totalWithFee = Math.min(remainingDue, Math.round(sub * (1 + effectiveServiceRate) * 100) / 100);
+    setPaymentAmount(totalWithFee > 0 ? totalWithFee.toFixed(2) : '');
+  };
 
   // Cálculo de troco quando dinheiro
   const cashGivenNumber = parseFloat(cashTendered.replace(',', '.')) || 0;
@@ -257,6 +282,10 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       }
       // Quem recebeu do cliente fica junto do pagamento (o caixa só repassa)
       if (receiverName) notes = [notes, `Recebido pelo garçom ${receiverName}`].filter(Boolean).join(' • ');
+      if (payMode === 'PARTIAL' && splitByItems && selectedItemsEntries.length > 0) {
+        const list = selectedItemsEntries.map(({ item, qty }) => `${qty}x ${item.product_name}`).join(', ');
+        notes = [notes, `Itens: ${list}`].filter(Boolean).join(' • ');
+      }
 
       addPaymentAtomic(
         currentShift.id,
@@ -272,6 +301,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       setPaymentAmount('');
       setCashTendered('');
       setPaymentNotes('');
+      setSelectedItemQty({});
     } catch (err) {
       setErrorMessage((err as Error).message);
     }
@@ -419,7 +449,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
         <form onSubmit={handleAddPayment} className="space-y-3">
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-muted p-1" role="group" aria-label="Quanto vai pagar agora">
             {([['TOTAL', 'Conta inteira'], ['PARTIAL', 'Pagar parte']] as const).map(([mode, label]) => (
-              <button key={mode} type="button" aria-pressed={payMode === mode} onClick={() => { setPayMode(mode); setPaymentAmount(''); setErrorMessage(null); }}
+              <button key={mode} type="button" aria-pressed={payMode === mode} onClick={() => { setPayMode(mode); setPaymentAmount(''); setSelectedItemQty({}); setErrorMessage(null); }}
                 className={`min-h-[48px] rounded-md text-base font-bold transition ${payMode === mode ? 'bg-surface text-brand-800 shadow-sm ring-1 ring-brand-600' : 'text-ink-secondary hover:text-ink'}`}>
                 {label}
               </button>
@@ -462,6 +492,55 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
 
           {payMode === 'PARTIAL' && (
             <>
+              {activeBillItems.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !splitByItems;
+                      setSplitByItems(next);
+                      if (!next) { setSelectedItemQty({}); setPaymentAmount(''); }
+                    }}
+                    className={`min-h-[40px] rounded-md border px-3 text-sm font-semibold transition ${splitByItems ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-line bg-surface text-ink-secondary hover:border-line-strong'}`}
+                  >
+                    {splitByItems ? '✓ Dividindo por itens' : 'Escolher itens para pagar'}
+                  </button>
+                  {splitByItems && selectedItemsEntries.length > 0 && (
+                    <button type="button" onClick={() => { setSelectedItemQty({}); setPaymentAmount(''); }} className="text-xs font-semibold text-rose-700 hover:underline">
+                      Limpar seleção
+                    </button>
+                  )}
+                </div>
+              )}
+              {splitByItems && activeBillItems.length > 0 && (
+                <div className="rounded-xl border border-line bg-surface-soft p-2.5 space-y-1.5 max-h-48 overflow-y-auto">
+                  {activeBillItems.map((item) => {
+                    const picked = selectedItemQty[item.id] || 0;
+                    return (
+                      <div key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-surface px-2.5 py-1.5 border border-line">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-ink">{item.quantity}x {item.product_name}</p>
+                          <p className="text-xs font-mono text-ink-muted">{formatBRL(item.unit_price)} un</p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button type="button" disabled={picked <= 0} onClick={() => updateSelectedItemQty(item, -1)} className="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface disabled:opacity-35" aria-label={`Tirar ${item.product_name}`}>
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-6 text-center font-mono text-sm font-bold">{picked}</span>
+                          <button type="button" disabled={picked >= item.quantity} onClick={() => updateSelectedItemQty(item, 1)} className="flex h-8 w-8 items-center justify-center rounded-md border border-brand-500 bg-brand-50 text-brand-700 disabled:opacity-35" aria-label={`Adicionar ${item.product_name}`}>
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {selectedItemsSubtotal > 0 && (
+                    <p className="pt-1 text-right text-xs font-semibold text-ink-secondary tabular-nums">
+                      Itens selecionados: {formatBRL(selectedItemsSubtotal)}{effectiveServiceRate > 0 ? ` + serviço = ${formatBRL(selectedItemsTotal)}` : ''}
+                    </p>
+                  )}
+                </div>
+              )}
               <div>
                 <label htmlFor="settlement-amount" className="mb-1 block text-sm font-semibold text-ink-secondary">Quanto vai pagar agora?</label>
                 <div className="relative">

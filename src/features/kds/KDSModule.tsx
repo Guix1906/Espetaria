@@ -1,4 +1,5 @@
-import { Flame, UtensilsCrossed } from 'lucide-react';
+import { BRAND } from '../../lib/brand';
+import { Beer, Flame, UtensilsCrossed } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SectionTabs } from '../../components/ui/SectionTabs';
 import { isPendingProduction } from '../../lib/productionStatus';
@@ -8,22 +9,32 @@ import { useTableStore } from '../../stores/useTableStore';
 import { GrillKDSView } from './GrillKDSView';
 import { KitchenKDSView } from './KitchenKDSView';
 
-/** Cozinha e bar trabalham pelo cupom impresso: só a churrasqueira tem fila na tela. */
-export type KDSSubSector = 'grill' | 'kitchen';
+/** Cozinha e bar trabalham pelo cupom impresso na espetaria; no Ponto X, Cozinha e Bar têm fila na tela. */
+export type KDSSubSector = 'grill' | 'kitchen' | 'bar';
 
 export function KDSModule() {
+  const isPontoX = BRAND.id === 'pontox';
   const { currentProfile } = useAuthStore();
   const { orderItems } = useTableStore();
   const deliveryOrders = useDeliveryStore((s) => s.deliveryOrders);
-  // Delivery/retirada na brasa também contam (o pedido não tem status por item)
-  const grillCount = orderItems.filter(isPendingProduction).length + deliveryOrders
+  // Delivery/retirada também contam
+  const grillCount = orderItems.filter((i) => (isPontoX ? (i.sector === 'KITCHEN' || i.sector === 'GRILL') : true) && isPendingProduction(i)).length + deliveryOrders
     .filter((o) => o.status === 'PREPARING' || o.status === 'CONFIRMED')
-    .reduce((sum, o) => sum + o.items.filter((i) => i.sector === 'GRILL').length, 0);
+    .reduce((sum, o) => sum + o.items.filter((i) => (isPontoX ? (i.sector === 'KITCHEN' || i.sector === 'GRILL') : i.sector === 'GRILL')).length, 0);
+  const barCount = orderItems.filter((i) => i.sector === 'BAR' && isPendingProduction(i)).length + deliveryOrders
+    .filter((o) => o.status === 'PREPARING' || o.status === 'CONFIRMED')
+    .reduce((sum, o) => sum + o.items.filter((i) => i.sector === 'BAR').length, 0);
+
   const [activeSector, setActiveSectorState] = useState<KDSSubSector>(() => {
     try {
       const saved = localStorage.getItem('ponto_active_kds_sector') as KDSSubSector;
+      if (isPontoX) {
+        if (saved === 'kitchen' || saved === 'bar') return saved;
+        return currentProfile.role === 'BAR' ? 'bar' : 'kitchen';
+      }
       if (saved === 'grill' || saved === 'kitchen') return saved;
     } catch {}
+    if (isPontoX) return currentProfile.role === 'BAR' ? 'bar' : 'kitchen';
     return currentProfile.role === 'COZINHA' ? 'kitchen' : 'grill';
   });
 
@@ -35,9 +46,15 @@ export function KDSModule() {
   };
 
   useEffect(() => {
+    if (isPontoX) {
+      if (currentProfile.role === 'BAR') setActiveSector('bar');
+      else if (currentProfile.role === 'COZINHA' || currentProfile.role === 'CHURRASQUEIRA') setActiveSector('kitchen');
+      else if (activeSector === 'grill') setActiveSector('kitchen');
+      return;
+    }
     if (currentProfile.role === 'COZINHA') setActiveSector('kitchen');
     else if (currentProfile.role === 'CHURRASQUEIRA') setActiveSector('grill');
-  }, [currentProfile.role]);
+  }, [currentProfile.role, isPontoX]);
 
   return (
     <div className="min-w-0">
@@ -47,14 +64,19 @@ export function KDSModule() {
             label="Setor de produção"
             value={activeSector}
             onChange={setActiveSector}
-            items={[
+            items={isPontoX ? [
+              { id: 'kitchen', label: 'Cozinha', icon: UtensilsCrossed, count: grillCount },
+              { id: 'bar', label: 'Bar', icon: Beer, count: barCount },
+            ] : [
               { id: 'grill', label: 'Churrasqueira', icon: Flame, count: grillCount },
               { id: 'kitchen', label: 'Cozinha e cubas', icon: UtensilsCrossed },
             ]}
           />
         </div>
       </div>
-      {activeSector === 'grill' ? <GrillKDSView /> : <KitchenKDSView />}
+      {isPontoX
+        ? <GrillKDSView sectorFilter={activeSector === 'bar' ? 'BAR' : 'KITCHEN'} />
+        : activeSector === 'grill' ? <GrillKDSView /> : <KitchenKDSView />}
     </div>
   );
 }

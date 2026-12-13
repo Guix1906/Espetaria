@@ -1,5 +1,6 @@
+import { BRAND } from '../../lib/brand';
 import { isLocalTable, tableShortLabel } from '../../lib/localTables';
-import { AlertCircle, CheckCheck, ChevronDown, Flame, Sparkles, Undo2, Users, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, Beer, CheckCheck, ChevronDown, Flame, Sparkles, Undo2, Users, UtensilsCrossed, Volume2, VolumeX } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
@@ -48,7 +49,12 @@ const KIND_LABEL: Record<TicketKind, { label: string; classes: string }> = {
  * O pedido já chega "Na brasa" (e impresso); "Espeto pronto" avisa quem precisa:
  * mesa → cozinha manda a bandeja; retirada → cliente no WhatsApp; delivery → equipe.
  */
-export const GrillKDSView: React.FC = () => {
+export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR' }> = ({ sectorFilter = 'GRILL' }) => {
+  const isPontoX = BRAND.id === 'pontox';
+  const activeSector: 'GRILL' | 'KITCHEN' | 'BAR' = isPontoX && sectorFilter === 'GRILL' ? 'KITCHEN' : sectorFilter;
+  const matchesSector = (sector: string) => (
+    activeSector === 'KITCHEN' ? (sector === 'KITCHEN' || sector === 'GRILL') : sector === activeSector
+  );
   const { orders, orderItems, tables, tabs, updateOrderSectorItemsStatus } = useTableStore();
   const { deliveryOrders, updateDeliveryStatus } = useDeliveryStore();
   const { currentShift } = useShiftStore();
@@ -101,12 +107,11 @@ export const GrillKDSView: React.FC = () => {
   );
 
   const onGrillItems = orderItems.filter(
-    (i) => activeOrderIds.has(i.order_id) && i.sector === 'GRILL' && (i.status === 'IN_PREPARATION' || i.status === 'RECEIVED')
+    (i) => activeOrderIds.has(i.order_id) && matchesSector(i.sector) && (i.status === 'IN_PREPARATION' || i.status === 'RECEIVED')
   );
 
-  // Pedidos de mesa na brasa: sem necessidade de clicar botão na tela (o churrasqueiro trabalha na brasa),
-  // expiram do monitor de preparo após 30 min ou assim que a conta da mesa é fechada.
-  const MAX_GRILL_LOCAL_MINUTES = 30;
+  // Na espetaria expira em 30 min; no restaurante à la carte mantém até 120 min abertos na cozinha/bar
+  const MAX_GRILL_LOCAL_MINUTES = isPontoX ? 120 : 30;
   const localTickets: GrillTicket[] = orders
     .filter((order) => {
       if (!activeOrderIds.has(order.id)) return false;
@@ -120,6 +125,7 @@ export const GrillKDSView: React.FC = () => {
       const tableLabel = tableShortLabel(table, tab?.customer_name);
       const customer = tab?.customer_name;
       const showCustomer = customer && !/^mesa\s*\d+$/i.test(customer.trim()) && !isLocalTable(table);
+      const sectorItems = onGrillItems.filter((i) => i.order_id === order.id);
       return {
         key: `local-${order.id}`,
         kind: 'LOCAL' as const,
@@ -128,17 +134,22 @@ export const GrillKDSView: React.FC = () => {
         createdAt: order.created_at,
         people: tab?.people_count,
         notes: order.notes,
-        items: onGrillItems
-          .filter((i) => i.order_id === order.id)
-          .map((i) => ({ id: i.id, quantity: i.quantity, name: i.product_name, doneness: i.doneness, notes: i.notes })),
-        ready: () => updateOrderSectorItemsStatus(order.id, 'GRILL', 'READY'),
-        doneMessage: `${tableLabel}: espetos prontos.`,
+        items: sectorItems.map((i) => ({ id: i.id, quantity: i.quantity, name: i.product_name, doneness: i.doneness, notes: i.notes })),
+        ready: () => {
+          if (activeSector === 'KITCHEN') {
+            updateOrderSectorItemsStatus(order.id, 'KITCHEN', 'READY');
+            updateOrderSectorItemsStatus(order.id, 'GRILL', 'READY');
+          } else {
+            updateOrderSectorItemsStatus(order.id, activeSector, 'READY');
+          }
+        },
+        doneMessage: `${tableLabel}: ${activeSector === 'BAR' ? 'bebidas prontas' : isPontoX ? 'pratos prontos' : 'espetos prontos'}.`,
       };
     });
 
-  // Delivery e retirada com espetos (o pedido inteiro fica pronto)
+  // Delivery e retirada do setor ativo
   const remoteTickets: GrillTicket[] = deliveryOrders
-    .filter((o) => (o.status === 'PREPARING' || o.status === 'CONFIRMED') && o.items.some((i) => i.sector === 'GRILL'))
+    .filter((o) => (o.status === 'PREPARING' || o.status === 'CONFIRMED') && o.items.some((i) => matchesSector(i.sector)))
     .map((order) => {
       const isPickup = order.order_type === 'PICKUP';
       const firstName = order.customer_name.trim().split(' ')[0] || order.customer_name;
@@ -149,7 +160,7 @@ export const GrillKDSView: React.FC = () => {
         subtitle: `#${order.order_number}`,
         createdAt: order.created_at,
         notes: order.notes,
-        items: order.items.filter((i) => i.sector === 'GRILL').map((i) => ({ id: i.id, quantity: i.quantity, name: i.product_name, doneness: i.doneness, notes: i.notes })),
+        items: order.items.filter((i) => matchesSector(i.sector)).map((i) => ({ id: i.id, quantity: i.quantity, name: i.product_name, doneness: i.doneness, notes: i.notes })),
         ready: () => updateDeliveryStatus(order.id, 'READY'),
         doneMessage: isDineInOrder(order) ? `${firstName}: pedido para consumir no local está pronto.` : isPickup ? `Retirada de ${firstName}: cliente avisado que pode buscar.` : `Delivery #${order.order_number} pronto: equipe avisada.`,
       };
@@ -158,7 +169,7 @@ export const GrillKDSView: React.FC = () => {
   // Mais antigo primeiro (ordem de chegada)
   const tickets = [...localTickets, ...remoteTickets].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const skewerCount = tickets.reduce((sum, t) => sum + t.items.reduce((s, i) => s + i.quantity, 0), 0);
-  const grillProducts = products.filter((p) => p.sector === 'GRILL');
+  const grillProducts = products.filter((p) => p.active && matchesSector(p.sector));
   const countExhausted = dailyPrepStock.filter((s) => s.is_exhausted || s.current_quantity <= 0).length;
 
   const markReady = useCallback((ticket: GrillTicket) => {
@@ -187,20 +198,24 @@ export const GrillKDSView: React.FC = () => {
   return (
     <div className="page-layout">
       <PageHeader
-        title="Churrasqueira"
-        description={tickets.length === 0 ? 'Os pedidos chegam aqui já na brasa.' : `${tickets.length} ${tickets.length === 1 ? 'pedido' : 'pedidos'} na brasa · ${skewerCount} ${skewerCount === 1 ? 'espeto' : 'espetos'}`}
+        title={activeSector === 'BAR' ? 'Bar' : isPontoX ? 'Cozinha' : 'Churrasqueira'}
+        description={
+          tickets.length === 0
+            ? (activeSector === 'BAR' ? 'Os pedidos de bebidas, vinhos e drinks chegam aqui.' : isPontoX ? 'Os pedidos da chapa, churrasqueira e tira-gosto chegam aqui.' : 'Os pedidos chegam aqui já na brasa.')
+            : `${tickets.length} ${tickets.length === 1 ? 'pedido' : 'pedidos'} em preparo · ${skewerCount} ${activeSector === 'BAR' ? (skewerCount === 1 ? 'bebida' : 'bebidas') : isPontoX ? (skewerCount === 1 ? 'item' : 'itens') : (skewerCount === 1 ? 'espeto' : 'espetos')}`
+        }
         actions={<>
           <button type="button" onClick={handleToggleAudio} className="icon-button" aria-pressed={audioEnabled} aria-label={audioEnabled ? 'Desativar alertas sonoros' : 'Ativar alertas sonoros'} title={audioEnabled ? 'Som ativado' : 'Som desativado'}>{audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
-          <button type="button" onClick={() => setIsExhaustModalOpen(true)} className="btn-danger-soft"><AlertCircle className="h-4 w-4" aria-hidden="true" />Estoque{countExhausted > 0 && <span className="rounded-sm bg-rose-50 px-2 py-0.5 text-xs">{countExhausted}</span>}</button>
+          {!isPontoX && <button type="button" onClick={() => setIsExhaustModalOpen(true)} className="btn-danger-soft"><AlertCircle className="h-4 w-4" aria-hidden="true" />Estoque{countExhausted > 0 && <span className="rounded-sm bg-rose-50 px-2 py-0.5 text-xs">{countExhausted}</span>}</button>}
         </>}
       />
 
-      <GrillLiveSummary orderItems={[...onGrillItems, ...deliveryOrders
+      {!isPontoX && <GrillLiveSummary orderItems={[...onGrillItems, ...deliveryOrders
         .filter((o) => o.status === 'PREPARING' || o.status === 'CONFIRMED')
-        .flatMap((o) => o.items.map((i) => ({ ...i, status: 'IN_PREPARATION' as const })))]} />
+        .flatMap((o) => o.items.map((i) => ({ ...i, status: 'IN_PREPARATION' as const })))]} />}
 
       {tickets.length === 0 ? (
-        <EmptyState title="Nada na brasa agora" description="Assim que um pedido com espeto for enviado, ele aparece aqui e sai na impressora." icon={Sparkles} />
+        <EmptyState title={activeSector === 'BAR' ? 'Nada pendente no bar' : isPontoX ? 'Nada em preparo na cozinha' : 'Nada na brasa agora'} description={isPontoX ? 'Assim que um pedido for lançado pelo garçom, ele aparece aqui em ordem de chegada.' : 'Assim que um pedido com espeto for enviado, ele aparece aqui e sai na impressora.'} icon={Sparkles} />
       ) : (
         <ul className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Pedidos na brasa">
           {tickets.map((ticket) => {
@@ -225,7 +240,7 @@ export const GrillKDSView: React.FC = () => {
                     </span>
                     <ChevronDown className={`h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                   </button>
-                  {ticket.kind !== 'LOCAL' && (isPending ? (
+                  {(ticket.kind !== 'LOCAL' || isPontoX) && (isPending ? (
                     <button type="button" onClick={() => undo(ticket.key)} className="btn-secondary min-h-[44px] shrink-0 px-3 text-sm">
                       <Undo2 className="h-4 w-4" aria-hidden="true" />Desfazer
                     </button>
@@ -257,7 +272,10 @@ export const GrillKDSView: React.FC = () => {
                 <div className={`flex h-9 items-center justify-between rounded-b-xl px-3 text-sm font-bold ${strip}`} role={isPending ? 'status' : undefined}>
                   {isPending ? <span>Pronto! Avisando...</span> : (
                     <span className="flex items-center gap-3">
-                      <span className="flex items-center gap-1" title="Espetos na brasa"><Flame className="h-4 w-4 opacity-90" aria-hidden="true" /><span className="tabular-nums">{units} {units === 1 ? 'espeto' : 'espetos'}</span></span>
+                      <span className="flex items-center gap-1" title={activeSector === 'BAR' ? 'Itens no bar' : isPontoX ? 'Itens na cozinha' : 'Espetos na brasa'}>
+                        {activeSector === 'BAR' ? <Beer className="h-4 w-4 opacity-90" aria-hidden="true" /> : isPontoX ? <UtensilsCrossed className="h-4 w-4 opacity-90" aria-hidden="true" /> : <Flame className="h-4 w-4 opacity-90" aria-hidden="true" />}
+                        <span className="tabular-nums">{units} {activeSector === 'BAR' ? (units === 1 ? 'bebida' : 'bebidas') : isPontoX ? (units === 1 ? 'item' : 'itens') : (units === 1 ? 'espeto' : 'espetos')}</span>
+                      </span>
                       {ticket.people !== undefined && <span className="flex items-center gap-1" title="Pessoas na mesa"><Users className="h-4 w-4 opacity-90" aria-hidden="true" /><span className="tabular-nums">{ticket.people} {ticket.people === 1 ? 'pessoa' : 'pessoas'}</span></span>}
                     </span>
                   )}
@@ -271,7 +289,7 @@ export const GrillKDSView: React.FC = () => {
 
       <details className="surface-card overflow-hidden">
         <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-sm font-semibold text-ink">
-          <span className="flex items-center gap-2"><Flame className="h-4 w-4 text-accent-700" aria-hidden="true" />Marcar espeto esgotado</span>
+          <span className="flex items-center gap-2"><Flame className="h-4 w-4 text-accent-700" aria-hidden="true" />{isPontoX ? `Pausar / liberar item (${activeSector === 'BAR' ? 'Bar' : 'Cozinha'})` : 'Marcar espeto esgotado'}</span>
           <span className={`text-xs font-semibold ${countExhausted > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{countExhausted > 0 ? `${countExhausted} ${countExhausted === 1 ? 'esgotado' : 'esgotados'}` : 'Todos disponíveis'}</span>
         </summary>
         <div className="grid grid-cols-2 gap-2.5 border-t border-line p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
