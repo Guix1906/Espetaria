@@ -33,6 +33,12 @@ export function PanelLogo({ size = 28 }: { size?: number }) {
   return <PontoLogo size={size} inverted />;
 }
 
+/** Logo em fundo claro (área do garçom): nome do restaurante com letras escuras, quando ele tem marca própria. */
+export function LightLogo({ size = 22 }: { size?: number }) {
+  if (BRAND.nameLogoDark) return <img src={BRAND.nameLogoDark} alt={BRAND.shortName} style={{ height: size * 1.4 }} className="w-auto" />;
+  return <PontoLogo size={size} />;
+}
+
 export function BrandMark({ inverted = false }: { inverted?: boolean }) {
   if (inverted && BRAND.nameLogo) return <PanelLogo size={30} />;
   return <PontoLogo size={30} inverted={inverted} />;

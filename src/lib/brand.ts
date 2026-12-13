@@ -18,6 +18,8 @@ interface Brand {
   wideLogo?: string;
   /** Só o nome (letras claras), para o topo do painel escuro. */
   nameLogo?: string;
+  /** Só o nome com letras escuras, para fundo claro (área do garçom). */
+  nameLogoDark?: string;
 }
 
 const BRANDS: Record<BrandId, Brand> = {
@@ -36,6 +38,7 @@ const BRANDS: Record<BrandId, Brand> = {
     tagline: 'Restaurante desde 2004',
     wideLogo: '/brand/logo-ponto-x-horizontal.webp',
     nameLogo: '/brand/logo-ponto-x-nome.png',
+    nameLogoDark: '/brand/logo-ponto-x-nome-escuro.png',
   },
 };
 

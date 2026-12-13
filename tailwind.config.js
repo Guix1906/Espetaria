@@ -7,7 +7,8 @@ const color = (name) => `rgb(var(--color-${name}) / <alpha-value>)`;
 const sucesso = { 50: '#EEF4EF', 100: '#DAE8DD', 200: '#B6D2BD', 300: '#8AB596', 400: '#5E9469', 500: '#4A8659', 600: '#3F7A4E', 700: '#3F7A4E', 800: '#33633F', 900: '#284E32', 950: '#1B3522' };
 const alerta = { 50: '#FBF4E6', 100: '#F6E7C6', 200: '#EDD293', 300: '#E2B65A', 400: '#D59E30', 500: '#C98A1B', 600: '#B07816', 700: '#8F6112', 800: '#734E0F', 900: '#5C3E0C', 950: '#3A2707' };
 const erro = { 50: '#F8ECEC', 100: '#F1D5D5', 200: '#E3AEAE', 300: '#CF7F7F', 400: '#B85454', 500: '#A83A3A', 600: '#9B2C2C', 700: '#9B2C2C', 800: '#7E2424', 900: '#621C1C', 950: '#3F1212' };
-const tinta = { 50: '#FBF8F3', 100: '#F5EFE6', 200: '#E4DACB', 300: '#CFC2B2', 400: '#A89A8C', 500: '#857668', 600: '#6B5D53', 700: '#54473F', 800: '#3D322B', 900: '#2B211C', 950: '#1E1713' };
+// Tons "tinta" por variável (--tinta-N): Sabor da Carne mantém os mesmos valores; o Ponto X troca por cinza neutro (index.css)
+const tinta = Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((n) => [n, `rgb(var(--tinta-${n}) / <alpha-value>)`]));
 const terracota = { 50: '#F9F0EA', 100: '#F3E1D7', 200: '#EBC3AE', 300: '#E08A63', 400: '#CB6B43', 500: '#B5502E', 600: '#A34628', 700: '#8E3C20', 800: '#74311A', 900: '#5A2614', 950: '#2B211C' };
 
 export default {

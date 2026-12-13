@@ -1,5 +1,5 @@
 import { AccessTabs, AuthShell, ForgotPassword, PasswordField, authButton, authError, authInput, authLabel, friendlyAuthError, rememberEmail, rememberedEmail } from '../auth/AuthShell';
-import { PontoLogo } from '../../components/layout/BrandMark';
+import { LightLogo } from '../../components/layout/BrandMark';
 import { ConnectionBanner, useConnectionProblem } from '../../components/layout/ConnectionBanner';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogOut, Volume2, VolumeX } from 'lucide-react';
@@ -243,7 +243,7 @@ export function WaiterPortal() {
       <header ref={headerRef} className="app-header">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
           <div className="min-w-0">
-            <PontoLogo size={22} />
+            <LightLogo size={22} />
             <p className="flex min-w-0 items-center gap-1.5 truncate text-base text-ink-muted">
               <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${!online || connection ? 'bg-rose-600' : isSupabaseConfigured ? 'bg-emerald-600' : 'bg-amber-500'}`} aria-hidden="true" />
               <span className="truncate">{identified ? currentProfile.name : 'Área do garçom'}{!online || connection ? ' · sem conexão' : ''}</span>

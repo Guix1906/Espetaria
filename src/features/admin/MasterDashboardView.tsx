@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { isLocalTable } from '../../lib/localTables';
 import { isDineInOrder } from '../../lib/deliveryStatus';
 import { StockSnapshot } from './StockSnapshot';
@@ -46,6 +47,13 @@ const BOT_CANNED_REPLIES = [
 ];
 
 /** Funcionamento da espetaria agora. Valores em dinheiro ficam em Financeiro e Relatórios. */
+/** Ícone dos 4 números: neutro na espetaria; colorido no Ponto X (layout pedido pelo dono, 13/12). */
+const STAT_TONES: Record<string, string> = {
+  users: 'bg-[#EAF2FE] text-[#2F6FD6]', flame: 'bg-[#FFEDE3] text-[#E2602A]',
+  check: 'bg-[#F1EBFD] text-[#7A4FD6]', bike: 'bg-[#E6F6EE] text-[#2E9E62]',
+};
+const statChip = (kind: string) =>
+  `flex h-8 w-8 items-center justify-center rounded-md ${BRAND.id === 'pontox' ? STAT_TONES[kind] : 'bg-surface-muted text-ink-secondary'}`;
 export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavigateTab, onOpenShiftClick }) => {
   const { currentShift } = useShiftStore();
   const { tables, tabs, orders, orderItems, payments } = useTableStore();
@@ -184,7 +192,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         <div className="rounded-md border border-line bg-surface p-4" role="status">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-ink">Turno fechado</h2>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-ink">Turno fechado{BRAND.id === 'pontox' && <span className="rounded bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">fechado</span>}</h2>
               <p className="text-sm text-ink-secondary">Abra o turno para lançar pedidos no salão e no delivery.</p>
             </div>
             {onOpenShiftClick && (
@@ -228,7 +236,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Mesas abertas</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-muted text-ink-secondary">
+            <span className={statChip('users')}>
               <Users className="h-4 w-4" />
             </span>
           </div>
@@ -256,7 +264,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Produção agora</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-muted text-ink-secondary">
+            <span className={statChip('flame')}>
               <Flame className="h-4 w-4" />
             </span>
           </div>
@@ -284,7 +292,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Prontos para servir</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-muted text-ink-secondary">
+            <span className={statChip('check')}>
               <CheckCircle2 className="h-4 w-4" />
             </span>
           </div>
@@ -309,7 +317,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Delivery e retirada</span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-muted text-ink-secondary">
+            <span className={statChip('bike')}>
               <Bike className="h-4 w-4" />
             </span>
           </div>
