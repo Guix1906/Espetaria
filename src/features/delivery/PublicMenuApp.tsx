@@ -1004,9 +1004,18 @@ export function PublicMenuApp() {
     screen = (
       <div className="min-h-screen">
         <header className="sticky top-0 z-30 border-b border-line bg-surface">
-          <div className="mx-auto flex h-[76px] max-w-[1366px] items-center gap-4 px-8">
-            {logo}
-            <div className="min-w-0 flex-1"><h1 className="truncate text-[20px] font-semibold">{settings.name}</h1>{statusLine}</div>
+          <div className="mx-auto flex h-[76px] max-w-[1366px] items-center gap-5 px-8">
+            {BRAND.wideLogo ? (
+              <>
+                <img src={BRAND.wideLogo} alt={settings.name} width={1680} height={600} className="h-12 w-auto shrink-0 object-contain" />
+                <div className="min-w-0 flex-1"><h1 className="sr-only">{settings.name}</h1>{statusLine}</div>
+              </>
+            ) : (
+              <>
+                {logo}
+                <div className="min-w-0 flex-1"><h1 className="truncate text-[20px] font-semibold">{settings.name}</h1>{statusLine}</div>
+              </>
+            )}
             <div className="w-[320px]">{searchBox}</div>
           </div>
         </header>
@@ -1049,8 +1058,17 @@ export function PublicMenuApp() {
           {/* Capa menor: o primeiro espeto aparece já na primeira tela do celular */}
           <div aria-hidden="true" className="h-[110px]" style={{ background: 'radial-gradient(circle at 50% 100%,rgba(255,170,70,.55) 0%,rgba(232,96,40,.45) 18%,rgba(196,38,31,.28) 38%,rgba(120,30,20,.12) 58%,rgba(23,18,15,0) 78%)', WebkitMaskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)', maskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)' }} />
           <div className="relative -mt-[84px] flex flex-col items-center px-5">
-            <div className="rounded-full bg-surface p-1 shadow-[0_0_0_1px_rgba(232,182,74,.4),0_0_32px_rgba(232,120,40,.35)]"><img src={BRAND.logo} alt="" width={96} height={96} className="h-24 w-24 rounded-full border-2 border-[#e8b64a] object-cover" /></div>
-            <h1 className={`${display} mt-3 text-center text-[20px] font-semibold uppercase leading-tight tracking-[1px]`}>{settings.name}</h1>
+            {BRAND.wideLogo ? (
+              <>
+                <img src={BRAND.wideLogo} alt={settings.name} width={1680} height={600} className="h-auto w-[220px] max-w-full object-contain drop-shadow-[0_6px_24px_rgba(215,20,30,0.35)]" />
+                <h1 className="sr-only">{settings.name}</h1>
+              </>
+            ) : (
+              <>
+                <div className="rounded-full bg-surface p-1 shadow-[0_0_0_1px_rgba(232,182,74,.4),0_0_32px_rgba(232,120,40,.35)]"><img src={BRAND.logo} alt="" width={96} height={96} className="h-24 w-24 rounded-full border-2 border-[#e8b64a] object-cover" /></div>
+                <h1 className={`${display} mt-3 text-center text-[20px] font-semibold uppercase leading-tight tracking-[1px]`}>{settings.name}</h1>
+              </>
+            )}
             <p className="mt-1.5 flex items-center gap-2.5 text-[12px] uppercase tracking-[3px] text-[#e8b64a]"><span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" />{BRAND.tagline}<span aria-hidden="true" className="h-px w-7 bg-[#e8b64a]/50" /></p>
           </div>
           <div className="mt-4 space-y-3 px-5">
