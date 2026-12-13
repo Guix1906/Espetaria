@@ -42,8 +42,8 @@ async function saveLowStock(id: string, value: number | null | undefined) {
  * Sem Supabase (demonstração), não faz nada.
  */
 export const productSync = {
-  async insert(product: Product) {
-    if (!isSupabaseConfigured) return;
+  async insert(product: Product): Promise<boolean> {
+    if (!isSupabaseConfigured) return true;
     const { error } = await supabase.rpc('create_product', {
       p_name: product.name,
       p_price: product.price,
@@ -61,19 +61,21 @@ export const productSync = {
       // Mesmo ID do aparelho: edição logo após o cadastro e o Realtime acham o produto
       p_id: product.id,
     });
-    if (error) { await failed('cadastrar', error.message); return; }
+    if (error) { await failed('cadastrar', error.message); return false; }
     if (product.low_stock_threshold != null) await saveLowStock(product.id, product.low_stock_threshold);
+    return true;
   },
 
-  async update(id: string, updates: Partial<Product>) {
-    if (!isSupabaseConfigured) return;
+  async update(id: string, updates: Partial<Product>): Promise<boolean> {
+    if (!isSupabaseConfigured) return true;
     const row = toRow(updates);
     delete (row as Record<string, unknown>).id;
     if (Object.keys(row).length > 0) {
       const { error } = await supabase.rpc('update_product', { p_id: id, p_updates: row });
-      if (error) { await failed('atualizar', error.message); return; }
+      if (error) { await failed('atualizar', error.message); return false; }
     }
     if ('low_stock_threshold' in updates) await saveLowStock(id, updates.low_stock_threshold ?? null);
+    return true;
   },
 
   /** Produto já vendido não pode sumir do histórico: nesse caso ele é só desativado. */
@@ -85,3 +87,42 @@ export const productSync = {
     return 'deactivated';
   },
 };
+
+/** Registra a quantidade inicial de um produto no turno ativo no Supabase (daily_prep_stock + stock_movements). */
+export async function launchShiftStockRow(
+  shiftId: string,
+  product: Pick<Product, 'id' | 'is_cubas' | 'portions_per_cuba'>,
+  quantity: number,
+  userId: string,
+  reason = 'Quantidade informada no cadastro de produtos',
+): Promise<boolean> {
+  if (!isSupabaseConfigured || quantity < 0) return true;
+  const portions = product.portions_per_cuba || 1;
+  const cubasCount = product.is_cubas ? Number((quantity / portions).toFixed(2)) : 0;
+  const { error } = await supabase.from('daily_prep_stock').insert({
+    shift_id: shiftId,
+    product_id: product.id,
+    cubas_count: cubasCount,
+    portions_per_cuba: portions,
+    initial_quantity: quantity,
+    current_quantity: quantity,
+    is_exhausted: quantity === 0,
+    updated_by: userId,
+  });
+  if (error) {
+    logger.warn({ context: 'ProductSync', message: 'Falha ao gravar estoque do turno no Supabase', data: { message: error.message } });
+    return false;
+  }
+  await supabase.rpc('update_product', { p_id: product.id, p_updates: { available: quantity > 0 } });
+  await supabase.from('stock_movements').insert({
+    shift_id: shiftId,
+    product_id: product.id,
+    quantity,
+    movement_type: 'AJUSTE',
+    previous_balance: 0,
+    new_balance: quantity,
+    reason,
+    user_id: userId,
+  });
+  return true;
+}

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { Category, DailyPrepStock, Product, StockMovement } from '../types/domain';
 import { OrderItemStatus, ProductType, ProductionSector } from '../types/enums';
 import { INITIAL_CATEGORIES, INITIAL_PRODUCTS } from '../lib/mockData';
-import { productSync } from '../lib/productSync';
+import { launchShiftStockRow, productSync } from '../lib/productSync';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { generateId } from '../lib/utils';
 import { logger } from '../lib/logger';
@@ -114,6 +114,13 @@ interface StockState {
     userId: string,
     reason: string
   ) => void;
+  setProductShiftQuantity: (
+    shiftId: string,
+    productId: string,
+    quantity: number,
+    userId: string,
+    reason?: string
+  ) => void;
   getProductDailyStock: (productId: string) => DailyPrepStock | undefined;
   applyRemoteStockChange: (stock: DailyPrepStock) => void;
 }
@@ -212,11 +219,13 @@ export const useStockStore = create<StockState>((set, get) => ({
         dailyPrepStock: [prepRecord, ...get().dailyPrepStock],
         stockMovements: [mov, ...get().stockMovements],
       });
+      void productSync.insert(newProduct).then((ok) => {
+        if (ok) void launchShiftStockRow(resolvedOptions.shiftId!, newProduct, initialQty, resolvedOptions.userId || 'sistema');
+      });
     } else {
       set({ products: updatedProducts });
+      void productSync.insert(newProduct);
     }
-
-    void productSync.insert(newProduct);
 
     logger.info({
       context: 'StockStore',
@@ -784,6 +793,70 @@ export const useStockStore = create<StockState>((set, get) => ({
       p_physical_count: physicalCount,
       p_reason: reason,
     }, 'StockStore');
+  },
+
+  setProductShiftQuantity: (shiftId, productId, quantity, userId, reason = 'Ajuste pelo cadastro de produtos') => {
+    const qty = Math.max(0, Math.floor(quantity));
+    const existing = get().dailyPrepStock.find((s) => s.shift_id === shiftId && s.product_id === productId);
+    if (existing) {
+      get().adjustStockPhysicalCount(shiftId, productId, qty, userId, reason);
+      return;
+    }
+
+    const updatedProducts = get().products.map((p) => (p.id === productId ? { ...p, available: qty > 0 } : p));
+    const prod = updatedProducts.find((p) => p.id === productId);
+    if (!prod) return;
+
+    const portions = prod.portions_per_cuba || 1;
+    const cubas = prod.is_cubas ? Math.ceil(qty / portions) : 0;
+    const prepRecord: DailyPrepStock = {
+      id: generateId(),
+      shift_id: shiftId,
+      product_id: productId,
+      cubas_count: cubas,
+      portions_per_cuba: portions,
+      initial_quantity: qty,
+      current_quantity: qty,
+      reserved_quantity: 0,
+      consumed_quantity: 0,
+      discarded_quantity: 0,
+      adjusted_quantity: 0,
+      last_counted_quantity: null,
+      count_difference: null,
+      is_exhausted: qty === 0,
+      exhausted_at: qty === 0 ? new Date().toISOString() : null,
+      exhausted_by: qty === 0 ? userId : null,
+      exhaust_reason: qty === 0 ? reason : null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      updated_by: userId,
+      version: 1,
+      product: prod,
+    };
+
+    const mov: StockMovement = {
+      id: generateId(),
+      shift_id: shiftId,
+      product_id: productId,
+      quantity: qty,
+      movement_type: 'AJUSTE',
+      previous_balance: 0,
+      new_balance: qty,
+      order_id: null,
+      order_item_id: null,
+      reason,
+      user_id: userId,
+      created_at: new Date().toISOString(),
+      product_name: prod.name,
+    };
+
+    savePersistedProducts(updatedProducts);
+    set({
+      products: updatedProducts,
+      dailyPrepStock: [prepRecord, ...get().dailyPrepStock],
+      stockMovements: [mov, ...get().stockMovements],
+    });
+    void launchShiftStockRow(shiftId, prod, qty, userId, reason);
   },
 
   getProductDailyStock: (productId: string) => {

@@ -30,7 +30,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   productToEdit,
   onSaved,
 }) => {
-  const { addProduct, updateProduct } = useStockStore();
+  const { addProduct, updateProduct, dailyPrepStock, setProductShiftQuantity } = useStockStore();
   const { currentShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
 
@@ -51,12 +51,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [lowStock, setLowStock] = useState('');
   const [active, setActive] = useState(true);
   
-  // Quantidade inicial para injetar no turno caso já esteja aberto
-  const [initialShiftQuantity, setInitialShiftQuantity] = useState<string>('40');
+  // Quantidade em estoque para o turno aberto (criação e edição)
+  const [initialShiftQuantity, setInitialShiftQuantity] = useState<string>(isPontoX ? '' : '40');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isEditing = Boolean(productToEdit);
   const isShiftOpen = currentShift?.status === 'ABERTO';
+  const existingShiftStock = productToEdit && isShiftOpen
+    ? dailyPrepStock.find((s) => s.shift_id === currentShift.id && s.product_id === productToEdit.id)
+    : undefined;
 
   // Sincroniza formulário com produto para edição ou valores iniciais
   useEffect(() => {
@@ -74,6 +77,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setTracksStock(productToEdit.tracks_stock);
       setLowStock(productToEdit.low_stock_threshold != null ? String(productToEdit.low_stock_threshold) : '');
       setActive(productToEdit.active);
+      setInitialShiftQuantity(existingShiftStock ? String(existingShiftStock.current_quantity) : '');
     } else {
       setName('');
       setPrice('');
@@ -86,8 +90,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setIsCubas(false);
       setPortionsPerCuba(15);
       setTracksStock(!isPontoX);
+      setLowStock('');
       setActive(true);
-      setInitialShiftQuantity('40');
+      setInitialShiftQuantity(isPontoX ? '' : '40');
     }
     setErrorMsg(null);
     setCost('');
@@ -98,6 +103,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       if (alive && value != null) setCost(value.toFixed(2));
     });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productToEdit, isOpen]);
 
   // Ajusta automaticamente regras inteligentes ao mudar setor ou tipo
@@ -170,6 +176,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           low_stock_threshold: lowStockValue,
           active,
         });
+        if (tracksStock && isShiftOpen && initialShiftQuantity.trim() !== '') {
+          const parsedShiftQty = Math.max(0, Math.floor(Number(initialShiftQuantity)));
+          if (!Number.isNaN(parsedShiftQty) && (!existingShiftStock || parsedShiftQty !== existingShiftStock.current_quantity)) {
+            setProductShiftQuantity(currentShift.id, productToEdit.id, parsedShiftQty, currentProfile.id);
+          }
+        }
         onSaved?.({
           ...productToEdit,
           name: name.trim(),
@@ -188,7 +200,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         });
         void saveProductCost(productToEdit.id, parsedCost);
       } else {
-        const initialQty = parseInt(initialShiftQuantity, 10);
+        const initialQty = tracksStock && initialShiftQuantity.trim() !== ''
+          ? Math.max(0, Math.floor(Number(initialShiftQuantity)) || 0)
+          : 0;
         const saved = addProduct(
           {
             name: name.trim(),
@@ -208,7 +222,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             available: true,
             display_order: 99,
           },
-          isShiftOpen && initialQty > 0
+          isShiftOpen && tracksStock && initialQty > 0
             ? {
                 shiftId: currentShift.id,
                 initialShiftQuantity: initialQty,
@@ -324,7 +338,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ex: Espeto de Cupim Casqueirado"
+                placeholder={isPontoX ? 'Ex.: Filé à Parmegiana ou Heineken 600 ml' : 'Ex: Espeto de Cupim Casqueirado'}
                 required
                 className="w-full bg-white border border-stone-300 rounded-xl px-3.5 py-2.5 text-stone-900 font-medium placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-shadow"
               />
@@ -405,7 +419,90 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             </div>
           </div>
 
-          {/* 4. DESCRIÇÃO DETALHADA E FOTO */}
+          {/* 4. ESTOQUE E QUANTIDADES */}
+          <div className="p-4 rounded-2xl bg-stone-50/80 border border-stone-200 space-y-3">
+            <label className="flex items-center justify-between gap-3 cursor-pointer" htmlFor="product-tracks-stock">
+              <div>
+                <div className="font-bold text-stone-900 text-xs sm:text-sm">Controlar quantidade em estoque</div>
+                <div className="text-[13px] text-stone-500">
+                  {isPontoX
+                    ? 'Controla a quantidade disponível e desconta automaticamente a cada pedido.'
+                    : 'Exige contagem na abertura do turno e debita o saldo a cada venda.'}
+                </div>
+              </div>
+              <input
+                id="product-tracks-stock"
+                type="checkbox"
+                checked={tracksStock}
+                onChange={(e) => setTracksStock(e.target.checked)}
+                className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 cursor-pointer shrink-0"
+              />
+            </label>
+
+            {tracksStock ? (
+              <div className="pt-2 border-t border-stone-200 space-y-3">
+                {isShiftOpen ? (
+                  <div className="p-3 rounded-xl bg-white border border-brand-200 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="product-shift-quantity" className="font-bold text-stone-900 text-xs">
+                        {isEditing ? 'Quantidade em estoque neste turno' : 'Quantidade inicial neste turno'}
+                      </label>
+                      <span className="text-[11px] font-semibold text-brand-700 truncate">
+                        {currentShift.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        id="product-shift-quantity"
+                        type="number"
+                        min="0"
+                        inputMode="numeric"
+                        value={initialShiftQuantity}
+                        placeholder="Ex.: 24"
+                        onChange={(e) => setInitialShiftQuantity(e.target.value)}
+                        className="w-28 h-10 bg-white border border-stone-300 rounded-xl px-3 text-center font-bold text-stone-900 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+                      />
+                      <span className="text-xs text-stone-600 font-medium">
+                        {isCubas ? 'porções disponíveis' : 'unidades disponíveis'}
+                      </span>
+                    </div>
+                    {isEditing && existingShiftStock === undefined && (
+                      <p className="text-[12px] text-stone-500">
+                        Informe a quantidade atual para começar a controlar este item neste turno.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[12px] text-stone-600 bg-white border border-stone-200 rounded-xl p-2.5">
+                    Nenhum turno aberto agora. Você informa a quantidade ao <strong>Abrir turno</strong>, em <strong>Estoque diário</strong> ou editando aqui após abrir o turno.
+                  </p>
+                )}
+
+                <label className="flex items-center justify-between gap-3" htmlFor="product-low-stock">
+                  <div>
+                    <div className="font-semibold text-ink text-xs sm:text-sm">Avisar estoque baixo a partir de</div>
+                    <div className="text-[12px] text-ink-muted">Vazio usa o padrão de 3 unidades</div>
+                  </div>
+                  <input
+                    id="product-low-stock"
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    value={lowStock}
+                    placeholder="3"
+                    onChange={(e) => setLowStock(e.target.value)}
+                    className="h-10 w-24 rounded-xl border border-stone-300 bg-white px-3 text-center font-mono text-sm font-bold text-ink focus:outline-none focus:border-brand-600"
+                  />
+                </label>
+              </div>
+            ) : (
+              <p className="text-[12px] text-stone-500 pt-1 border-t border-stone-200/70">
+                Sem controle de quantidade (venda livre). Marque acima se quiser informar unidades disponíveis deste item.
+              </p>
+            )}
+          </div>
+
+          {/* 5. DESCRIÇÃO DETALHADA E FOTO */}
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1.5">
               Descrição Apetitosa (Cardápio do Cliente & Garçom)
@@ -489,41 +586,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               </div>
             )}
 
-            {/* Toggle: Controla estoque Diário */}
-            <label className="flex items-center justify-between cursor-pointer py-1.5 border-t border-stone-200">
-              <div>
-                <div className="font-semibold text-stone-900 text-xs">Controla estoque operacional diário?</div>
-                <div className="text-[13px] text-stone-500">
-                  Exige contagem na abertura de turno e debita saldo a cada espeto vendido
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={tracksStock}
-                onChange={(e) => setTracksStock(e.target.checked)}
-                className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 cursor-pointer"
-              />
-            </label>
-
-            {tracksStock && (
-              <label className="flex items-center justify-between gap-3 py-1.5" htmlFor="product-low-stock">
-                <div>
-                  <div className="font-semibold text-ink text-sm">Avisar estoque baixo a partir de</div>
-                  <div className="text-[13px] text-ink-muted">Vazio usa o padrão de 5 unidades</div>
-                </div>
-                <input
-                  id="product-low-stock"
-                  type="number"
-                  min="0"
-                  inputMode="numeric"
-                  value={lowStock}
-                  placeholder="5"
-                  onChange={(e) => setLowStock(e.target.value)}
-                  className="h-11 w-24 rounded-md border border-line-strong bg-surface px-3 text-center font-mono text-base text-ink"
-                />
-              </label>
-            )}
-
             {/* Toggle: Ativo para venda */}
             <label className="flex items-center justify-between cursor-pointer py-1.5 border-t border-stone-200">
               <div>
@@ -540,31 +602,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               />
             </label>
           </div>
-
-          {/* 6. INJEÇÃO IMEDIATA NO TURNO ATIVO (Apenas ao criar novo produto) */}
-          {!isEditing && isShiftOpen && tracksStock && (
-            <div className="p-3.5 rounded-2xl bg-brand-50 border border-brand-200 space-y-2">
-              <div className="flex items-center gap-2">
-                <Flame className="w-4 h-4 text-brand-600" />
-                <span className="font-bold text-brand-900 text-xs">
-                  Turno atual Aberto ({currentShift.name})
-                </span>
-              </div>
-              <p className="text-[13px] text-brand-800 leading-snug">
-                Deseja disponibilizar este corte imediatamente para venda hoje à noite? Informe a quantidade preparada:
-              </p>
-              <div className="flex items-center gap-3 pt-1">
-                <input
-                  type="number"
-                  min="0"
-                  value={initialShiftQuantity}
-                  onChange={(e) => setInitialShiftQuantity(e.target.value)}
-                  className="w-24 bg-white border border-brand-300 rounded-xl px-3 py-1.5 text-center font-bold text-brand-600 font-mono text-sm focus:outline-none focus:ring-1 focus:ring-brand-500"
-                />
-                <span className="text-xs text-brand-900 font-medium">unidades prontas para assar/servir</span>
-              </div>
-            </div>
-          )}
 
           {/* Botões de Ação do Rodapé */}
           <div className="grid grid-cols-2 gap-3 pt-3 border-t border-stone-200">

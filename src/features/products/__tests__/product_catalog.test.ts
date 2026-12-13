@@ -204,4 +204,52 @@ describe('Gestão e Cadastro de Produtos do Cardápio', () => {
     expect(useStockStore.getState().products.some((p) => p.name === 'Item Extra 1')).toBe(false);
     expect(useStockStore.getState().products.some((p) => p.id === 'prod-picanha')).toBe(true);
   });
+
+  it('deve lançar e ajustar a quantidade de um produto existente no turno ativo', () => {
+    const shiftId = 'turno-prod-qtd-1';
+    useShiftStore.setState({
+      currentShift: {
+        id: shiftId,
+        date: '2026-12-13',
+        name: '13/12/2026 — Noite',
+        opened_at: new Date().toISOString(),
+        closed_at: null,
+        opened_by: 'gerente-1',
+        closed_by: null,
+        cash_drawer_start: 100,
+        cash_drawer_end: null,
+        initial_notes: null,
+        closing_notes: null,
+        status: 'ABERTO',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        updated_by: 'gerente-1',
+        version: 1,
+      },
+    });
+
+    const prod = useStockStore.getState().addProduct({
+      name: 'Vinho Malbec 750ml',
+      price: 120,
+      type: 'BEBIDA',
+      sector: 'BAR',
+      tracks_stock: true,
+      active: true,
+    });
+
+    useStockStore.getState().setProductShiftQuantity(shiftId, prod.id, 18, 'gerente-1');
+    let stockRow = useStockStore.getState().dailyPrepStock.find((s) => s.shift_id === shiftId && s.product_id === prod.id);
+    expect(stockRow?.current_quantity).toBe(18);
+    expect(stockRow?.is_exhausted).toBe(false);
+
+    useStockStore.getState().setProductShiftQuantity(shiftId, prod.id, 12, 'gerente-1');
+    stockRow = useStockStore.getState().dailyPrepStock.find((s) => s.shift_id === shiftId && s.product_id === prod.id);
+    expect(stockRow?.current_quantity).toBe(12);
+
+    useStockStore.getState().setProductShiftQuantity(shiftId, prod.id, 0, 'gerente-1');
+    stockRow = useStockStore.getState().dailyPrepStock.find((s) => s.shift_id === shiftId && s.product_id === prod.id);
+    expect(stockRow?.current_quantity).toBe(0);
+    expect(stockRow?.is_exhausted).toBe(true);
+    expect(useStockStore.getState().products.find((p) => p.id === prod.id)?.available).toBe(false);
+  });
 });

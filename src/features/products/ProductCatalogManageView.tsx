@@ -2,6 +2,7 @@ import { isSupabaseConfigured } from '../../lib/supabase';
 import React, { useEffect, useRef, useState } from 'react';
 import { Beer, ChefHat, Flame, MoreHorizontal, PackagePlus, RotateCcw, Trash2, UtensilsCrossed } from 'lucide-react';
 import { useStockStore } from '../../stores/useStockStore';
+import { useShiftStore } from '../../stores/useShiftStore';
 import { formatBRL } from '../../lib/formatters';
 import { Product } from '../../types/domain';
 import { ProductionSector } from '../../types/enums';
@@ -46,7 +47,9 @@ function MoreMenu({ product, onDelete, onEdit, onToggle }: { product: Product; o
 }
 
 export const ProductCatalogManageView: React.FC = () => {
-  const { products, toggleProductActive, deleteProduct, resetProductsToDefault } = useStockStore();
+  const { products, dailyPrepStock, toggleProductActive, deleteProduct, resetProductsToDefault } = useStockStore();
+  const { currentShift } = useShiftStore();
+  const isShiftOpen = currentShift?.status === 'ABERTO';
   const confirm = useConfirm();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -118,6 +121,18 @@ export const ProductCatalogManageView: React.FC = () => {
           <ul className="divide-y divide-line">
             {filteredProducts.slice(0, visible).map((product) => {
               const Icon = SECTOR_ICON[product.sector] ?? Flame;
+              const shiftStock = isShiftOpen && product.tracks_stock
+                ? dailyPrepStock.find((s) => s.shift_id === currentShift.id && s.product_id === product.id)
+                : undefined;
+              const stockLabel = !product.tracks_stock
+                ? 'Sem controle de qtd.'
+                : !isShiftOpen
+                ? 'Controla estoque'
+                : shiftStock
+                ? shiftStock.is_exhausted || shiftStock.current_quantity <= 0
+                  ? 'Esgotado (0 un.)'
+                  : `Qtd. no turno: ${shiftStock.current_quantity} un.`
+                : 'Qtd. não lançada no turno';
               return (
                 <li key={product.id} className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-3 p-3 md:gap-x-4 md:p-4 md:grid-cols-[56px_minmax(0,1fr)_130px_110px_90px_auto]">
                   <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md border border-line bg-surface-muted text-ink-muted">
@@ -128,8 +143,8 @@ export const ProductCatalogManageView: React.FC = () => {
                   <div className="min-w-0">
                     <h3 className="truncate text-[15px] font-semibold text-ink">{product.name}</h3>
                     {product.description && <p className="truncate text-sm text-ink-muted">{product.description}</p>}
-                    <p className="mt-0.5 text-[13px] text-ink-secondary">
-                      {[product.allows_doneness && 'Ponto da carne', product.is_cubas && `Cubas (${product.portions_per_cuba} por cuba)`, product.tracks_stock ? 'Estoque do dia' : 'Sem controle diário'].filter(Boolean).join(' · ')}
+                    <p className="mt-0.5 text-[13px] text-ink-secondary tabular-nums">
+                      {[product.allows_doneness && 'Ponto da carne', product.is_cubas && `Cubas (${product.portions_per_cuba} por cuba)`, stockLabel].filter(Boolean).join(' · ')}
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-sm md:hidden">
                       <span className="text-ink-secondary">{SECTOR_LABEL[product.sector] ?? product.sector}</span>
