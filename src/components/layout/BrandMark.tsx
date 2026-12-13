@@ -1,3 +1,5 @@
+import { BRAND } from '../../lib/brand';
+
 /**
  * Logo "p●nto" (MARCA.md, opção 2a): Jost 600, minúsculas, o "o" é o símbolo de alvo.
  * inverted: versão terracota clara sobre tinta (menu lateral escuro).
@@ -25,6 +27,13 @@ export function PontoLogo({ size = 28, inverted = false }: { size?: number; inve
   );
 }
 
+/** Logo do topo do painel (fundo escuro): nome do restaurante, quando ele tem marca própria. */
+export function PanelLogo({ size = 28 }: { size?: number }) {
+  if (BRAND.nameLogo) return <img src={BRAND.nameLogo} alt={BRAND.shortName} style={{ height: size * 1.4 }} className="w-auto" />;
+  return <PontoLogo size={size} inverted />;
+}
+
 export function BrandMark({ inverted = false }: { inverted?: boolean }) {
+  if (inverted && BRAND.nameLogo) return <PanelLogo size={30} />;
   return <PontoLogo size={30} inverted={inverted} />;
 }

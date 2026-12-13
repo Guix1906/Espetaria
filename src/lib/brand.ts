@@ -16,6 +16,8 @@ interface Brand {
   tagline: string;
   /** Logo horizontal com letras claras (tela de entrada). */
   wideLogo?: string;
+  /** Só o nome (letras claras), para o topo do painel escuro. */
+  nameLogo?: string;
 }
 
 const BRANDS: Record<BrandId, Brand> = {
@@ -33,6 +35,7 @@ const BRANDS: Record<BrandId, Brand> = {
     logo: '/brand/logo-ponto-x.svg',
     tagline: 'Restaurante desde 2004',
     wideLogo: '/brand/logo-ponto-x-horizontal.webp',
+    nameLogo: '/brand/logo-ponto-x-nome.png',
   },
 };
 
