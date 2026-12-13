@@ -1,20 +1,19 @@
 import {
   AlertCircle,
   Ban,
+  Banknote,
   Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Coins,
-  Flame,
-  History,
-  RotateCcw,
-  Sparkles,
-  X,
   Pencil,
-  Trash2,
   Plus,
+  RotateCcw,
+  Store,
+  Trash2,
+  X,
+  Zap,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Dialog } from '../../components/ui/Dialog';
@@ -61,7 +60,16 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
   const { currentProfile } = useAuthStore();
   const { settings, updateSettings } = useSettingsStore();
 
-  const [shiftName, setShiftName] = useState<string>(`${new Date().toLocaleDateString('pt-BR')} — Noite`);
+  const todayLabel = new Date().toLocaleDateString('pt-BR');
+  const defaultShiftName = `${todayLabel} — Noite`;
+  const shiftPresets = [
+    defaultShiftName,
+    `${todayLabel} — Almoço`,
+    `${todayLabel} — Dia todo`,
+  ];
+
+  const [shiftName, setShiftName] = useState<string>(defaultShiftName);
+  const [customShiftName, setCustomShiftName] = useState(false);
   const [cashStart, setCashStart] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [prepValues, setPrepValues] = useState<Record<string, PrepValue>>({});
@@ -103,6 +111,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
     setCashStart('');
     // A tela fica montada dias seguidos: a data do nome é a de hoje, não a de quando o site abriu
     setShiftName(`${new Date().toLocaleDateString('pt-BR')} — Noite`);
+    setCustomShiftName(false);
     setErrorMsg(null);
     setRepeatState({ loading: false, message: null });
     setSelectedRiceFlavors(settings.daily_rice_flavors ?? []);
@@ -304,7 +313,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
         if (riceOff || !base || disabledIds.includes(base.id)) disabledIds.push(combo.id);
       });
 
-      if (items.length === 0) {
+      if (stockProducts.length > 0 && items.length === 0) {
         setErrorMsg('Informe a quantidade de pelo menos um produto para abrir o turno.');
         return;
       }
@@ -424,39 +433,39 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
 
   return (
     <Dialog label="Abrir turno" onClose={onClose}>
-      <div className="dialog-panel relative w-full max-w-6xl bg-surface border border-line rounded-2xl shadow-card overflow-hidden my-auto max-h-[95vh] flex flex-col text-ink zoom-in-95 duration-200">
+      <div className="dialog-panel relative w-full max-w-5xl bg-surface border border-line rounded-2xl shadow-floating overflow-hidden my-auto max-h-[95vh] flex flex-col text-ink zoom-in-95 duration-200">
 
         {/* Cabeçalho */}
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-surface">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
-              <Flame className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl border border-line bg-surface-muted/70 text-ink-secondary flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-ink">Abrir turno</h2>
-              <p className="text-xs text-ink-muted">Inicie o caixa e prepare o cardápio da noite.</p>
+              <h2 className="text-base sm:text-lg font-bold text-ink leading-tight">Abrir turno</h2>
+              <p className="text-xs text-ink-muted mt-0.5">Inicie o caixa e prepare o cardápio da noite</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-muted transition"
+            className="flex h-9 w-9 min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-line bg-surface-muted/60 text-ink-secondary hover:text-ink hover:bg-surface-muted transition"
             aria-label="Fechar"
             type="button"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 text-sm custom-scrollbar">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 text-sm custom-scrollbar bg-surface">
 
-          {/* Destaque: Botão de 1 Clique para Repetir último turno */}
-          <div className="p-3.5 rounded-2xl border-2 border-brand-200 bg-brand-50/40 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs">
-            <div className="text-left w-full sm:w-auto">
-              <span className="text-xs font-bold text-brand-800 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-brand-700" />
-                <span>Abertura Rápida em 1 Clique</span>
+          {/* Destaque: Abertura rápida em 1 clique */}
+          <div className="px-4 py-3 rounded-xl border border-rose-200/80 bg-rose-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-left min-w-0">
+              <span className="text-xs sm:text-sm font-bold text-brand-800 flex items-center gap-1.5">
+                <Zap className="w-4 h-4 text-brand-700 shrink-0" />
+                <span>Abertura rápida em 1 clique</span>
               </span>
-              <p className="text-xs text-ink-secondary mt-0.5">
+              <p className="text-xs text-brand-800/80 mt-0.5">
                 Preenche o troco e as quantidades do último turno automaticamente.
               </p>
             </div>
@@ -464,9 +473,9 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
               type="button"
               onClick={repeatLastShift}
               disabled={repeatState.loading}
-              className="btn-primary w-full sm:w-auto h-10 px-4 text-xs font-bold flex items-center justify-center gap-2 rounded-xl shrink-0 shadow-xs"
+              className="w-full sm:w-auto h-9 min-h-[36px] px-3.5 rounded-lg border border-line bg-white hover:bg-surface-muted text-ink text-xs font-semibold flex items-center justify-center gap-2 shrink-0 shadow-2xs transition"
             >
-              <History className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 text-ink-secondary" />
               <span>{repeatState.loading ? 'Copiando...' : 'Repetir último turno'}</span>
             </button>
           </div>
@@ -487,15 +496,15 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
             </div>
           )}
 
-          {/* Fundo de Troco e Nome do Turno */}
+          {/* Fundo de Troco e Identificação do Turno */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3 rounded-xl border border-line bg-surface space-y-1.5">
-              <label className="flex items-center gap-1.5 text-xs font-bold text-ink" htmlFor="shift-open-cash">
-                <Coins className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="p-3.5 rounded-xl border border-line bg-white space-y-2">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary" htmlFor="shift-open-cash">
+                <Banknote className="w-4 h-4 text-ink-muted shrink-0" />
                 <span>Fundo de troco inicial</span>
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-ink-muted font-mono">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-semibold text-ink-muted">
                   R$
                 </span>
                 <input
@@ -507,58 +516,96 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                   value={cashStart}
                   placeholder="0,00"
                   onChange={(e) => setCashStart(e.target.value)}
-                  className="w-full h-10 bg-white border border-line-strong rounded-lg pl-8 pr-3 text-sm font-bold text-ink font-mono focus:ring-2 focus:ring-brand-600 focus:outline-none"
+                  className="w-full h-10 min-h-[40px] bg-white border border-line rounded-lg pl-9 pr-3 text-sm font-semibold text-ink tabular-nums placeholder:italic placeholder:text-ink-muted/70 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="p-3 rounded-xl border border-line bg-surface space-y-1.5">
-              <label className="flex items-center gap-1.5 text-xs font-bold text-ink" htmlFor="shift-open-name">
-                <Calendar className="w-4 h-4 text-ink-muted shrink-0" />
-                <span>Identificação do turno</span>
-              </label>
-              <input
-                id="shift-open-name"
-                type="text"
-                value={shiftName}
-                onChange={(e) => setShiftName(e.target.value)}
-                required
-                className="w-full h-10 bg-white border border-line-strong rounded-lg px-3 text-xs sm:text-sm font-semibold text-ink focus:ring-2 focus:ring-brand-600 focus:outline-none"
-              />
+            <div className="p-3.5 rounded-xl border border-line bg-white space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary" htmlFor="shift-open-name">
+                  <Calendar className="w-4 h-4 text-ink-muted shrink-0" />
+                  <span>Identificação do turno</span>
+                </label>
+                {customShiftName && (
+                  <button
+                    type="button"
+                    onClick={() => { setCustomShiftName(false); setShiftName(defaultShiftName); }}
+                    className="text-[11px] font-semibold text-brand-700 hover:text-brand-800 min-h-0 min-w-0"
+                  >
+                    Usar padrão
+                  </button>
+                )}
+              </div>
+              {customShiftName || !shiftPresets.includes(shiftName) ? (
+                <input
+                  id="shift-open-name"
+                  type="text"
+                  value={shiftName}
+                  onChange={(e) => setShiftName(e.target.value)}
+                  required
+                  className="w-full h-10 min-h-[40px] bg-white border border-line rounded-lg px-3 text-sm font-semibold text-ink focus:border-brand-600 focus:ring-2 focus:ring-brand-100 focus:outline-none"
+                />
+              ) : (
+                <div className="relative">
+                  <select
+                    id="shift-open-name"
+                    value={shiftName}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setCustomShiftName(true);
+                      } else {
+                        setShiftName(e.target.value);
+                      }
+                    }}
+                    className="w-full h-10 min-h-[40px] appearance-none bg-white border border-line rounded-lg pl-3 pr-9 text-sm font-semibold text-ink focus:border-brand-600 focus:ring-2 focus:ring-brand-100 focus:outline-none cursor-pointer"
+                  >
+                    {shiftPresets.map((preset) => (
+                      <option key={preset} value={preset}>{preset}</option>
+                    ))}
+                    <option value="__custom__">Personalizar nome...</option>
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Observações da noite (opcional) */}
-          <div className="space-y-1">
+          {/* Observações do turno (opcional) */}
+          <div className="space-y-1.5">
+            <label htmlFor="shift-open-notes" className="block text-xs font-semibold text-ink-secondary">
+              Observações do turno (opcional)
+            </label>
             <input
+              id="shift-open-notes"
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Observações do turno (opcional, ex.: previsão de chuva ou música ao vivo)..."
-              className="w-full h-9 bg-surface border border-line rounded-lg px-3 text-xs text-ink placeholder-ink-muted focus:outline-none focus:ring-1 focus:ring-brand-600"
+              placeholder="Ex.: previsão de chuva, evento especial ou música ao vivo..."
+              className="w-full h-10 min-h-[40px] bg-white border border-line rounded-lg px-3 text-sm text-ink placeholder:text-ink-muted/75 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 focus:outline-none"
             />
           </div>
 
-          {/* Arroz do Dia (Seleção Rápida de 1 Toque - Salvo Permanentemente) */}
+          {/* Arroz do Dia */}
           <div
             id="shift-open-rice"
-            className={`p-4 rounded-xl border-2 space-y-3 ${
-              selectedRiceFlavors.length === 0 ? 'border-amber-400 bg-amber-50' : 'border-brand-600 bg-surface'
+            className={`p-4 rounded-xl border space-y-3 ${
+              errorMsg && selectedRiceFlavors.length === 0 ? 'border-amber-400 bg-amber-50/40' : 'border-line bg-white'
             }`}
           >
             <div>
-              <p className="text-base font-bold text-ink">Quais arrozes tem hoje?</p>
-              <p className="text-sm text-ink-secondary">
-                Toque em cada arroz que foi feito hoje. Pode marcar mais de um. Os garçons só vão ver os marcados.
+              <p className="text-sm sm:text-base font-bold text-ink">Quais arrozes tem hoje?</p>
+              <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+                Marque os arrozes preparados para hoje. Os garçons visualizarão apenas os marcados.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-2.5">
               {allSavedRices.map((option) => {
                 const isSelected = selectedRiceFlavors.includes(option);
                 if (editingRice?.original === option) {
                   return (
-                    <div key={option} className="min-h-12 p-1.5 rounded-lg border-2 border-brand-600 bg-white flex items-center gap-1.5">
+                    <div key={option} className="min-h-[44px] p-1.5 rounded-xl border border-brand-600 bg-white flex items-center gap-1.5">
                       <input
                         type="text"
                         autoFocus
@@ -569,14 +616,14 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                           if (e.key === 'Enter') { e.preventDefault(); saveRename(); }
                           if (e.key === 'Escape') setEditingRice(null);
                         }}
-                        className="flex-1 min-w-0 h-9 px-2 text-sm rounded border border-line-strong text-ink focus:outline-none focus:ring-2 focus:ring-brand-600"
+                        className="flex-1 min-w-0 h-8 min-h-[32px] px-2 text-sm rounded border border-line text-ink focus:outline-none focus:ring-2 focus:ring-brand-600"
                       />
                       <button type="button" onClick={saveRename} title="Salvar nome" aria-label="Salvar nome"
-                        className="w-9 h-9 rounded bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                        className="w-8 h-8 min-h-[32px] min-w-[32px] rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
                         <Check className="w-4 h-4" />
                       </button>
                       <button type="button" onClick={() => setEditingRice(null)} title="Cancelar" aria-label="Cancelar"
-                        className="w-9 h-9 rounded text-ink-muted hover:bg-surface flex items-center justify-center shrink-0">
+                        className="w-8 h-8 min-h-[32px] min-w-[32px] rounded-lg text-ink-muted hover:bg-surface-muted flex items-center justify-center shrink-0">
                         <X className="w-4 h-4" />
                       </button>
                     </div>
@@ -585,41 +632,43 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                 return (
                   <div
                     key={option}
-                    className={`min-h-12 rounded-lg border-2 flex items-center transition ${
-                      isSelected ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-line-strong bg-white text-ink hover:border-brand-400'
+                    className={`min-h-[44px] rounded-xl border flex items-center transition ${
+                      isSelected
+                        ? 'border-emerald-300 bg-emerald-50/90 text-emerald-950'
+                        : 'border-line bg-white text-ink hover:border-line-strong'
                     }`}
                   >
                     <button
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => toggleRiceFlavor(option)}
-                      className="flex-1 min-w-0 self-stretch px-3 text-sm font-bold flex items-center gap-2 text-left"
+                      className="flex-1 min-w-0 self-stretch px-3 py-2 min-h-[42px] text-sm font-semibold flex items-center gap-2.5 text-left"
                     >
                       <span
-                        className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 ${
-                          isSelected ? 'border-white bg-white text-emerald-700' : 'border-line-strong'
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${
+                          isSelected ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-line-strong bg-white'
                         }`}
                       >
-                        {isSelected && <Check className="w-4 h-4" />}
+                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[2.75]" />}
                       </span>
                       <span className="break-words">{option}</span>
                     </button>
                     <button type="button" onClick={() => setEditingRice({ original: option, value: option })}
                       title={`Editar ${option}`} aria-label={`Editar ${option}`}
-                      className={`w-9 h-9 rounded flex items-center justify-center shrink-0 ${isSelected ? 'hover:bg-emerald-700' : 'text-ink-muted hover:bg-surface hover:text-ink'}`}>
-                      <Pencil className="w-4 h-4" />
+                      className="w-8 h-8 min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center shrink-0 text-ink-muted hover:bg-black/5 hover:text-ink">
+                      <Pencil className="w-3.5 h-3.5" />
                     </button>
                     <button type="button" onClick={() => deleteRice(option)}
                       title={`Excluir ${option}`} aria-label={`Excluir ${option}`}
-                      className={`w-9 h-9 mr-1 rounded flex items-center justify-center shrink-0 ${isSelected ? 'hover:bg-emerald-700' : 'text-ink-muted hover:bg-surface hover:text-rose-600'}`}>
-                      <Trash2 className="w-4 h-4" />
+                      className="w-8 h-8 min-h-[32px] min-w-[32px] mr-1 rounded-lg flex items-center justify-center shrink-0 text-ink-muted hover:bg-black/5 hover:text-rose-600">
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 );
               })}
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex gap-2.5">
               <input
                 type="text"
                 value={newRice}
@@ -627,51 +676,54 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                 onChange={(e) => setNewRice(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addRice(); } }}
                 placeholder="Não está na lista? Escreva o nome do arroz"
-                className="flex-1 min-w-0 h-12 px-3 text-sm rounded-lg border-2 border-line-strong bg-white text-ink placeholder-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600"
+                className="flex-1 min-w-0 h-10 min-h-[40px] px-3 text-sm rounded-lg border border-line bg-white text-ink placeholder:text-ink-muted/75 focus:outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
               />
               <button
                 type="button"
                 onClick={addRice}
                 disabled={!newRice.trim()}
-                className="btn-primary h-12 px-4 rounded-lg text-sm font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                className="btn-primary h-10 min-h-[40px] px-5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-55"
               >
                 <Plus className="w-4 h-4" />
-                Adicionar
+                <span>Adicionar</span>
               </button>
             </div>
 
-            <p className={`text-sm font-bold ${selectedRiceFlavors.length === 0 ? 'text-amber-800' : 'text-emerald-700'}`}>
-              {selectedRiceFlavors.length === 0
-                ? 'Nenhum arroz marcado ainda.'
-                : `Hoje tem: ${selectedRiceFlavors.join(', ')}`}
+            <p className={`flex items-center gap-1.5 text-xs font-semibold ${selectedRiceFlavors.length === 0 ? 'text-ink-muted' : 'text-emerald-700'}`}>
+              {selectedRiceFlavors.length > 0 && <Check className="w-3.5 h-3.5 shrink-0" />}
+              <span>
+                {selectedRiceFlavors.length === 0
+                  ? 'Nenhum arroz marcado ainda.'
+                  : `Hoje tem: ${selectedRiceFlavors.join(', ')}`}
+              </span>
             </p>
           </div>
 
           {/* Seção de Contagem dos Produtos */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between border-b border-line pb-2">
-              <div className="flex items-center gap-2">
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between border-b border-line">
+              <div className="flex items-center gap-5">
                 <button
                   type="button"
                   onClick={() => setActiveTab('skewers')}
-                  className={`text-xs sm:text-sm font-bold pb-1 transition border-b-2 ${
+                  className={`text-xs sm:text-sm pb-2.5 min-h-[38px] min-w-0 transition border-b-2 -mb-px ${
                     activeTab === 'skewers'
-                      ? 'border-brand-600 text-brand-700'
-                      : 'border-transparent text-ink-muted hover:text-ink'
+                      ? 'border-brand-600 text-brand-700 font-bold'
+                      : 'border-transparent text-ink-muted hover:text-ink font-semibold'
                   }`}
                 >
-                  Espetos ({skewers.length})
+                  Espetos (<span className="tabular-nums">{skewers.length}</span>)
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('sides')}
-                  className={`text-xs sm:text-sm font-bold pb-1 transition border-b-2 ${
+                  className={`text-xs sm:text-sm pb-2.5 min-h-[38px] min-w-0 transition border-b-2 -mb-px ${
                     activeTab === 'sides'
-                      ? 'border-brand-600 text-brand-700'
-                      : 'border-transparent text-ink-muted hover:text-ink'
+                      ? 'border-brand-600 text-brand-700 font-bold'
+                      : 'border-transparent text-ink-muted hover:text-ink font-semibold'
                   }`}
                 >
-                  Acompanhamentos ({starters.length + otherSides.length + (rice ? 1 : 0)})
+                  Acompanhamentos (<span className="tabular-nums">{starters.length + otherSides.length + (rice ? 1 : 0)}</span>)
                 </button>
               </div>
 
@@ -679,7 +731,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                 <button
                   type="button"
                   onClick={() => fillDefaultSkewers(20)}
-                  className="text-xs font-semibold text-brand-700 hover:text-brand-900"
+                  className="text-xs font-semibold text-brand-700 hover:text-brand-800 pb-2 min-h-[34px] min-w-0 tabular-nums"
                 >
                   Preencher todos com 20 un.
                 </button>
@@ -687,20 +739,26 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
             </div>
 
             {activeTab === 'skewers' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {skewers.map(unitRow)}
-              </div>
+              skewers.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {skewers.map(unitRow)}
+                </div>
+              ) : (
+                <p className="text-xs text-ink-muted py-2">
+                  Nenhum item de estoque diário nesta aba.
+                </p>
+              )
             )}
 
             {activeTab === 'sides' && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {rice && (
-                  <div className="p-2 rounded-xl bg-surface-soft border border-line">
+                  <div className="p-2.5 rounded-xl bg-surface-soft border border-line">
                     <span className="text-xs font-bold text-ink-secondary block mb-1">Porções de arroz</span>
                     {unitRow(rice)}
                   </div>
                 )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {[...starters, ...otherSides].map(unitRow)}
                 </div>
               </div>
@@ -709,7 +767,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
 
           {/* Prévia de Combos Opcional */}
           {combos.length > 0 && (
-            <div className="rounded-xl border border-line bg-surface overflow-hidden">
+            <div className="rounded-xl border border-line bg-white overflow-hidden">
               <button
                 type="button"
                 onClick={() => setShowCombosPreview(!showCombosPreview)}
@@ -739,11 +797,11 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
         </form>
 
         {/* Rodapé com Ação Principal */}
-        <div className="p-4 border-t border-line bg-surface flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-t border-line bg-surface flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="btn-secondary h-11 px-4 text-xs sm:text-sm font-semibold rounded-xl"
+            className="btn-secondary h-10 min-h-[40px] px-4 text-xs sm:text-sm font-semibold rounded-lg"
           >
             Cancelar
           </button>
@@ -751,9 +809,9 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
           <button
             type="button"
             onClick={handleSubmit}
-            className="btn-primary h-11 px-6 text-xs sm:text-sm font-bold flex items-center gap-2 rounded-xl shadow-xs"
+            className="btn-primary h-10 min-h-[40px] px-5 text-xs sm:text-sm font-semibold flex items-center gap-2 rounded-lg shadow-xs"
           >
-            <CheckCircle2 className="w-4 h-4" />
+            <Check className="w-4 h-4" />
             <span>Confirmar e abrir turno</span>
           </button>
         </div>
