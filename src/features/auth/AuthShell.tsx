@@ -13,6 +13,22 @@ import { BRAND } from '../../lib/brand';
 export function AuthShell({ children }: { children: ReactNode }) {
   // Nome da loja vem de restaurant_settings (sem valor fixo no código)
   const storeLabel = useSettingsStore((s) => s.settings.name);
+  if (BRAND.wideLogo) {
+    // Restaurante com marca própria (Ponto X): tela inteira, marca do restaurante em destaque
+    return (
+      <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row">
+        <aside className="relative flex shrink-0 flex-col items-center justify-center gap-3 overflow-hidden bg-[radial-gradient(120%_80%_at_50%_35%,#2a2224_0%,#141012_55%,#0b0909_100%)] px-6 pb-6 text-canvas lg:w-1/2 lg:gap-6 lg:p-16" style={{ paddingTop: 'max(1.5rem, env(safe-area-inset-top))' }}>
+          <PontoSymbol className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 opacity-[0.08] lg:h-[760px] lg:w-[760px]" color="#D7141E" />
+          <img src={BRAND.wideLogo} alt={BRAND.name} width={1680} height={600} className="relative w-[240px] max-w-full sm:w-[300px] lg:w-[520px]" />
+          <div className="relative hidden h-px w-20 bg-[#E8B64A]/50 lg:block" aria-hidden="true" />
+          <p className="relative hidden text-center text-sm tracking-wide text-[#FBE9DF]/75 lg:block">Salão, cozinha e delivery em um só lugar.</p>
+        </aside>
+        <main className="flex flex-1 flex-col justify-start bg-white px-5 py-8 sm:px-12 sm:py-10 lg:justify-center lg:px-[72px]">
+          <div className="mx-auto w-full max-w-sm">{children}</div>
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-[100dvh] items-stretch justify-center bg-[#EFE7DB] lg:items-center lg:p-10">
       <div className="flex w-full flex-col overflow-hidden bg-white lg:min-h-[600px] lg:max-w-[1040px] lg:flex-row lg:rounded-[20px] lg:shadow-[0_30px_80px_-30px_rgba(43,33,28,0.35)]">
