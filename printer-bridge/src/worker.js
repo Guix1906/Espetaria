@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { resolvePrinter } from './config.js';
 import { buildTicket } from './tickets.js';
@@ -203,6 +206,9 @@ export class PrintWorker {
     // 2. Heartbeat leve a cada 20 segundos para manter o PC da loja marcado como online no painel.
     // NÃO fazemos conexões TCP contínuas nas impressoras para NUNCA disputar ou travar a porta 9100 com o Anota AI.
     this.heartbeatTimer = setInterval(() => this.reportHeartbeat(), 20000);
+    // Versão: logo após o 1º sinal de vida (a linha 'default' já existe) e a cada 10 min
+    setTimeout(() => this.reportVersion(), 5000);
+    this.versionTimer = setInterval(() => this.reportVersion(), 10 * 60 * 1000);
 
     await this.tick();
   }
@@ -211,6 +217,7 @@ export class PrintWorker {
     this.running = false;
     clearInterval(this.timer);
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (this.versionTimer) clearInterval(this.versionTimer);
     if (this.channel) await this.supabase.removeChannel(this.channel);
   }
 
@@ -241,6 +248,19 @@ export class PrintWorker {
     } catch (err) {
       log('[bridge] Erro no heartbeat do bridge:', err.message);
       return null;
+    }
+  }
+
+  /** Versão instalada (version.json do atualizador) no banco, à parte do sinal de vida: sem a coluna (00079) só não grava. */
+  async reportVersion() {
+    try {
+      const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'version.json');
+      const sha = JSON.parse(await fs.readFile(file, 'utf8')).sha || 'desconhecida';
+      const { error } = await this.supabase.from('printer_status')
+        .update({ bridge_version: String(sha).slice(0, 7), bridge_version_at: new Date().toISOString() }).eq('id', 'default');
+      if (error) log('[bridge] Versão não gravada no banco:', error.message);
+    } catch {
+      // sem version.json (rodando sem o atualizador): nada a informar
     }
   }
 
