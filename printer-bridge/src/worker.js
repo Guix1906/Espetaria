@@ -98,6 +98,20 @@ export function deliveryPrintPlan(job, rows) {
   return { skip: job.sector === 'BAR', items: job.items };
 }
 
+/** Cupons do mesmo pedido na fila → linhas no formato de delivery_order_items (um cupom por setor). */
+export function jobsToRows(jobs) {
+  const seen = new Set();
+  const rows = [];
+  for (const j of jobs || []) {
+    if (seen.has(j.sector)) continue;
+    seen.add(j.sector);
+    for (const it of j.items || []) {
+      rows.push({ product_name: it.name, quantity: it.quantity, unit_price: it.unit_price, doneness: it.doneness, notes: it.notes, sector: j.sector });
+    }
+  }
+  return rows;
+}
+
 /**
  * Consome a fila print_queue do Supabase:
  *  - acorda imediatamente em cada INSERT (Realtime)
@@ -363,7 +377,14 @@ export class PrintWorker {
         const { data, error } = await this.supabase.from('delivery_order_items')
           .select('product_name, quantity, unit_price, doneness, notes, sector').eq('delivery_order_id', job.order_id);
         if (error) log('[bridge] Itens do pedido indisponíveis, cupom sai só com o setor:', error.message);
-        const plan = deliveryPrintPlan(job, data);
+        let rows = data;
+        if (!rows?.length) {
+          // Usuário da impressora não lê delivery_order_items (RLS): monta o pedido pelos cupons do mesmo pedido na fila.
+          const { data: jobs } = await this.supabase.from('print_queue')
+            .select('sector, items').eq('order_id', job.order_id).eq('kind', 'ORDER').eq('origin', 'DELIVERY').eq('is_reprint', false);
+          rows = jobsToRows(jobs);
+        }
+        const plan = deliveryPrintPlan(job, rows);
         if (plan.skip) {
           await this.complete(job.id, true, null, 'DISPENSADO');
           log(`[bridge] – ${label} dispensado (já está no cupom único)`);

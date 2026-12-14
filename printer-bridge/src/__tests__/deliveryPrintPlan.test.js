@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliveryPrintPlan } from '../worker.js';
+import { deliveryPrintPlan, jobsToRows } from '../worker.js';
 
 const row = (sector, product_name) => ({ sector, product_name, quantity: 1, unit_price: 10, doneness: null, notes: null });
 const job = (sector, extra = {}) => ({ kind: 'ORDER', origin: 'DELIVERY', sector, items: [{ name: 'do setor' }], ...extra });
@@ -31,6 +31,16 @@ describe('cupom único do delivery', () => {
   it('sem conseguir ler os itens, ou em 2ª via, imprime como veio', () => {
     expect(deliveryPrintPlan(job('BAR'), null).skip).toBe(false);
     expect(deliveryPrintPlan(job('BAR', { is_reprint: true }), rows).skip).toBe(false);
+  });
+  it('sem acesso aos itens, monta o pedido pelos cupons da fila (suco da cozinha entra na churrasqueira)', () => {
+    const jobs = [
+      { sector: 'GRILL', items: [{ name: 'Alcatra com acompanhamento', quantity: 1 }] },
+      { sector: 'KITCHEN', items: [{ name: 'Sucos', quantity: 2 }] },
+      { sector: 'BAR', items: [{ name: 'Cerveja', quantity: 1 }] },
+    ];
+    const list = jobsToRows(jobs);
+    expect(deliveryPrintPlan(job('GRILL'), list).items.map((i) => i.name)).toEqual(['Alcatra com acompanhamento', 'Sucos', 'Cerveja']);
+    expect(deliveryPrintPlan(job('BAR'), list).skip).toBe(true);
   });
   it('salão não muda', () => {
     expect(deliveryPrintPlan(job('BAR', { origin: 'SALON' }), rows).skip).toBe(false);
