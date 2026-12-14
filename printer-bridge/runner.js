@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkForUpdates, rollback } from './updater.js';
+import { checkForUpdates, rollback, supervisorChanged } from './updater.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_INTERVAL_MS = 3 * 60 * 1000; // procura versão nova a cada 3 minutos
@@ -14,6 +14,14 @@ let child = null;
 let startedAt = 0;
 let freshUpdate = false; // o processo atual é de uma versão recém-baixada
 let updating = false;
+let relaunch = false; // runner.js/updater.js mudou: abre um supervisor novo e este sai
+
+/** Abre o supervisor novo (mesma janela/log) e encerra este. */
+function relaunchSupervisor() {
+  log('Supervisor atualizado. Abrindo a versão nova...');
+  spawn(process.execPath, [path.join(__dirname, 'runner.js')], { cwd: __dirname, stdio: 'inherit', detached: true }).unref();
+  setTimeout(() => process.exit(0), 500);
+}
 
 function startWorker() {
   log('Iniciando printer-bridge...');
@@ -29,6 +37,7 @@ function startWorker() {
     if (child !== me) return;
     child = null;
     log(`Processo finalizado (código: ${code}, sinal: ${signal}).`);
+    if (relaunch) { relaunchSupervisor(); return; }
     if (freshUpdate && code !== 0 && Date.now() - startedAt < HEALTHY_AFTER_MS) {
       freshUpdate = false;
       await rollback();
@@ -58,6 +67,7 @@ async function periodicCheck() {
     if (await checkForUpdates()) {
       log('Versão nova aplicada. Reiniciando o programa de impressão...');
       freshUpdate = true;
+      relaunch = supervisorChanged();
       restartGracefully();
     }
   } finally {
@@ -69,7 +79,10 @@ async function main() {
   log('====================================================');
   log('Supervisor do Printer Bridge (atualização automática)');
   log('====================================================');
-  if (await checkForUpdates()) freshUpdate = true;
+  if (await checkForUpdates()) {
+    freshUpdate = true;
+    if (supervisorChanged()) { relaunchSupervisor(); return; }
+  }
   startWorker();
   setInterval(periodicCheck, CHECK_INTERVAL_MS);
 

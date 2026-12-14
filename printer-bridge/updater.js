@@ -13,6 +13,18 @@ const SRC_DIR = path.join(__dirname, 'src');
 const BACKUP_DIR = path.join(__dirname, 'src.anterior');
 const HEADERS = { 'User-Agent': 'Espetaria-Printer-Updater' };
 
+const SELF_FILES = ['runner.js', 'updater.js'];
+let selfUpdated = false;
+
+/** O runner.js/updater.js mudou na última atualização? (o runner precisa se reabrir) */
+export const supervisorChanged = () => selfUpdated;
+
+/** Mesmo código, ignorando LF/CRLF. Exportado para teste. */
+export function sameCode(a, b) {
+  if (a == null || b == null) return false;
+  return a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
+}
+
 const log = (...args) => console.log(new Date().toLocaleTimeString('pt-BR'), '[updater]', ...args);
 
 async function readVersion() {
@@ -79,10 +91,24 @@ export async function checkForUpdates() {
     const remotePkg = JSON.parse(remotePkgText);
     const localPkg = JSON.parse(await fs.readFile(path.join(__dirname, 'package.json'), 'utf8').catch(() => '{}'));
 
+    // O próprio supervisor (runner.js/updater.js) também se atualiza
+    const selfFiles = {};
+    for (const name of SELF_FILES) {
+      const code = await fetchText(RAW(remoteSha, name)).catch(() => null);
+      const local = await fs.readFile(path.join(__dirname, name), 'utf8').catch(() => null);
+      if (code && sameCode(code, local) === false) selfFiles[name] = code;
+    }
+
     // Tudo baixado: guarda a versão atual e grava a nova
     await fs.rm(BACKUP_DIR, { recursive: true, force: true });
     await fs.cp(SRC_DIR, BACKUP_DIR, { recursive: true });
     for (const [name, code] of Object.entries(files)) await fs.writeFile(path.join(SRC_DIR, name), code, 'utf8');
+    for (const [name, code] of Object.entries(selfFiles)) {
+      await fs.copyFile(path.join(__dirname, name), path.join(__dirname, `${name}.anterior`)).catch(() => {});
+      await fs.writeFile(path.join(__dirname, name), code, 'utf8');
+      log(`Supervisor atualizado: ${name}`);
+    }
+    selfUpdated = Object.keys(selfFiles).length > 0;
 
     if (depsChanged(localPkg, remotePkg)) {
       await fs.writeFile(path.join(__dirname, 'package.json'), remotePkgText, 'utf8');
