@@ -40,6 +40,15 @@ async function main() {
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  // Atualização automática (runner.js): termina o cupom em impressão antes de sair.
+  process.on('message', async (msg) => {
+    if (msg !== 'shutdown') return;
+    console.log('[bridge] Versão nova: terminando o cupom em andamento antes de reiniciar...');
+    worker.running = false;
+    const until = Date.now() + 60000;
+    while (worker.busy && Date.now() < until) await new Promise((r) => setTimeout(r, 500));
+    await shutdown();
+  });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

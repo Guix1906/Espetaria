@@ -1,103 +1,115 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GITHUB_REPO = 'Guix1906/Espetaria';
-const COMMITS_API = `https://api.github.com/repos/${GITHUB_REPO}/commits?path=printer-bridge&per_page=1`;
-const CONTENTS_API = `https://api.github.com/repos/${GITHUB_REPO}/contents/printer-bridge/src`;
+const COMMITS_API = `https://api.github.com/repos/${GITHUB_REPO}/commits?path=printer-bridge&sha=main&per_page=1`;
+const RAW = (sha, file) => `https://raw.githubusercontent.com/${GITHUB_REPO}/${sha}/printer-bridge/${file}`;
+const CONTENTS_API = (sha) => `https://api.github.com/repos/${GITHUB_REPO}/contents/printer-bridge/src?ref=${sha}`;
 const VERSION_FILE = path.join(__dirname, 'version.json');
 const SRC_DIR = path.join(__dirname, 'src');
+const BACKUP_DIR = path.join(__dirname, 'src.anterior');
+const HEADERS = { 'User-Agent': 'Espetaria-Printer-Updater' };
 
 const log = (...args) => console.log(new Date().toLocaleTimeString('pt-BR'), '[updater]', ...args);
 
-/** Lê o hash do commit local salvo. */
-async function getLocalSha() {
+async function readVersion() {
   try {
-    const raw = await fs.readFile(VERSION_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    return data.sha || null;
+    return JSON.parse(await fs.readFile(VERSION_FILE, 'utf8'));
   } catch {
-    return null;
+    return {};
   }
 }
 
-/** Salva o hash do commit aplicado. */
-async function saveLocalSha(sha) {
+async function writeVersion(data) {
   try {
-    await fs.writeFile(VERSION_FILE, JSON.stringify({ sha, updated_at: new Date().toISOString() }, null, 2), 'utf8');
+    await fs.writeFile(VERSION_FILE, JSON.stringify({ ...data, updated_at: new Date().toISOString() }, null, 2), 'utf8');
   } catch (err) {
     log('Aviso: não foi possível salvar version.json:', err.message);
   }
 }
 
+async function fetchText(url) {
+  const res = await fetch(url, { headers: HEADERS });
+  if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
+  return res.text();
+}
+
+/** Arquivos .js diretos de src/ (sem testes). Exportado para teste. */
+export function pickSourceFiles(items) {
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => item.type === 'file' && /^[\w.-]+\.js$/.test(item.name))
+    .map((item) => item.name);
+}
+
+/** Dependências mudaram? (só então roda npm install). Exportado para teste. */
+export function depsChanged(localPkg, remotePkg) {
+  return JSON.stringify(localPkg?.dependencies || {}) !== JSON.stringify(remotePkg?.dependencies || {});
+}
+
 /**
- * Verifica no GitHub se há um commit mais recente em printer-bridge.
- * Se houver, baixa apenas os arquivos de src/ e atualiza o version.json.
- * Retorna true se atualizou, false se já está na versão mais recente.
+ * Procura versão nova no GitHub. Baixa TUDO para a memória antes de gravar (queda de internet no meio
+ * não deixa o programa pela metade), guarda a versão atual em src.anterior e então troca.
+ * Retorna true se atualizou.
  */
 export async function checkForUpdates() {
   try {
-    // 1. Consulta o último commit que tocou na pasta printer-bridge
-    const res = await fetch(COMMITS_API, {
-      headers: { 'User-Agent': 'Espetaria-Printer-Updater' },
-    });
+    const res = await fetch(COMMITS_API, { headers: HEADERS });
     if (!res.ok) {
       log(`Não foi possível checar atualizações no GitHub (HTTP ${res.status}).`);
       return false;
     }
-
     const commits = await res.json();
-    if (!Array.isArray(commits) || !commits.length || !commits[0].sha) {
-      return false;
+    const remoteSha = Array.isArray(commits) && commits[0]?.sha;
+    if (!remoteSha) return false;
+
+    const version = await readVersion();
+    if (version.sha === remoteSha) return false;
+    if (version.bad === remoteSha) return false; // essa versão já falhou aqui; espera a próxima
+
+    log(`Nova versão no GitHub (${remoteSha.slice(0, 7)}). Baixando...`);
+    const names = pickSourceFiles(JSON.parse(await fetchText(CONTENTS_API(remoteSha))));
+    if (!names.includes('index.js') || !names.includes('worker.js')) throw new Error('lista de arquivos incompleta');
+
+    const files = {};
+    for (const name of names) files[name] = await fetchText(RAW(remoteSha, `src/${name}`));
+    const remotePkgText = await fetchText(RAW(remoteSha, 'package.json'));
+    const remotePkg = JSON.parse(remotePkgText);
+    const localPkg = JSON.parse(await fs.readFile(path.join(__dirname, 'package.json'), 'utf8').catch(() => '{}'));
+
+    // Tudo baixado: guarda a versão atual e grava a nova
+    await fs.rm(BACKUP_DIR, { recursive: true, force: true });
+    await fs.cp(SRC_DIR, BACKUP_DIR, { recursive: true });
+    for (const [name, code] of Object.entries(files)) await fs.writeFile(path.join(SRC_DIR, name), code, 'utf8');
+
+    if (depsChanged(localPkg, remotePkg)) {
+      await fs.writeFile(path.join(__dirname, 'package.json'), remotePkgText, 'utf8');
+      log('Dependências mudaram: instalando (npm install)...');
+      execSync('npm install --omit=dev', { cwd: __dirname, stdio: 'inherit' });
     }
 
-    const remoteSha = commits[0].sha;
-    const localSha = await getLocalSha();
-
-    if (localSha && localSha === remoteSha) {
-      // Já está atualizado
-      return false;
-    }
-
-    log(`Nova versão detectada no GitHub (${remoteSha.slice(0, 7)}). Atualizando arquivos...`);
-
-    // 2. Lista os arquivos atuais de printer-bridge/src no GitHub
-    const contentsRes = await fetch(CONTENTS_API, {
-      headers: { 'User-Agent': 'Espetaria-Printer-Updater' },
-    });
-    if (!contentsRes.ok) {
-      log(`Falha ao listar arquivos no GitHub (HTTP ${contentsRes.status}).`);
-      return false;
-    }
-
-    const items = await contentsRes.json();
-    if (!Array.isArray(items)) return false;
-
-    await fs.mkdir(SRC_DIR, { recursive: true });
-
-    let updatedCount = 0;
-    for (const item of items) {
-      // Apenas arquivos .js diretos de src (ignora subpastas de teste)
-      if (item.type !== 'file' || !item.name.endsWith('.js') || !item.download_url) continue;
-
-      const fileRes = await fetch(item.download_url);
-      if (!fileRes.ok) {
-        log(`Erro ao baixar ${item.name}: HTTP ${fileRes.status}`);
-        continue;
-      }
-
-      const code = await fileRes.text();
-      const destPath = path.join(SRC_DIR, item.name);
-      await fs.writeFile(destPath, code, 'utf8');
-      updatedCount++;
-    }
-
-    await saveLocalSha(remoteSha);
-    log(`✔ Atualização concluída com sucesso (${updatedCount} arquivos atualizados para ${remoteSha.slice(0, 7)}).`);
+    await writeVersion({ sha: remoteSha, previous: version.sha || null, bad: version.bad || null });
+    log(`✔ Atualizado para ${remoteSha.slice(0, 7)} (${names.length} arquivos).`);
     return true;
   } catch (err) {
-    log('Verificação de atualização ignorada (sem internet ou erro de rede):', err.message);
+    log('Atualização não aplicada (sem internet ou erro):', err.message);
     return false;
   }
+}
+
+/** A versão nova não abriu: volta os arquivos de src.anterior e marca a versão como ruim. */
+export async function rollback() {
+  try {
+    await fs.access(BACKUP_DIR);
+  } catch {
+    log('Sem cópia anterior para voltar.');
+    return false;
+  }
+  const version = await readVersion();
+  await fs.cp(BACKUP_DIR, SRC_DIR, { recursive: true, force: true });
+  await writeVersion({ sha: version.previous || null, bad: version.sha || null });
+  log(`↩ Versão ${String(version.sha).slice(0, 7)} falhou ao abrir. Voltei para a anterior.`);
+  return true;
 }

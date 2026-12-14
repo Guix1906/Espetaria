@@ -1,74 +1,84 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkForUpdates } from './updater.js';
+import { checkForUpdates, rollback } from './updater.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CHECK_INTERVAL_MS = 3 * 60 * 1000; // Checa a cada 3 minutos
+const CHECK_INTERVAL_MS = 3 * 60 * 1000; // procura versão nova a cada 3 minutos
+const HEALTHY_AFTER_MS = 90 * 1000; // versão nova que cai antes disso volta para a anterior
+const SHUTDOWN_GRACE_MS = 90 * 1000; // espera o cupom em impressão terminar
 
 const log = (...args) => console.log(new Date().toLocaleTimeString('pt-BR'), '[runner]', ...args);
 
-let currentChild = null;
-let shouldRestart = true;
+let child = null;
+let startedAt = 0;
+let freshUpdate = false; // o processo atual é de uma versão recém-baixada
+let updating = false;
 
 function startWorker() {
-  const scriptPath = path.join(__dirname, 'src', 'index.js');
   log('Iniciando printer-bridge...');
-
-  currentChild = spawn(process.execPath, [scriptPath], {
-    stdio: 'inherit',
+  startedAt = Date.now();
+  child = spawn(process.execPath, [path.join(__dirname, 'src', 'index.js')], {
+    stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     cwd: __dirname,
   });
+  const me = child;
+  setTimeout(() => { if (child === me) freshUpdate = false; }, HEALTHY_AFTER_MS);
 
-  currentChild.on('exit', (code, signal) => {
+  child.on('exit', async (code, signal) => {
+    if (child !== me) return;
+    child = null;
     log(`Processo finalizado (código: ${code}, sinal: ${signal}).`);
-    currentChild = null;
-    if (shouldRestart) {
-      log('Reiniciando serviço em 5 segundos...');
-      setTimeout(startWorker, 5000);
+    if (freshUpdate && code !== 0 && Date.now() - startedAt < HEALTHY_AFTER_MS) {
+      freshUpdate = false;
+      await rollback();
     }
+    log('Reiniciando em 5 segundos...');
+    setTimeout(startWorker, 5000);
   });
+  child.on('error', (err) => log('Erro ao iniciar processo:', err.message));
+}
 
-  currentChild.on('error', (err) => {
-    log('Erro ao iniciar processo:', err.message);
-  });
+/** Pede ao programa para terminar o cupom em andamento e sair; à força só se demorar demais. */
+function restartGracefully() {
+  if (!child) return;
+  const me = child;
+  try {
+    me.send('shutdown');
+  } catch {
+    me.kill();
+  }
+  setTimeout(() => { if (child === me) me.kill(); }, SHUTDOWN_GRACE_MS);
+}
+
+async function periodicCheck() {
+  if (updating) return;
+  updating = true;
+  try {
+    if (await checkForUpdates()) {
+      log('Versão nova aplicada. Reiniciando o programa de impressão...');
+      freshUpdate = true;
+      restartGracefully();
+    }
+  } finally {
+    updating = false;
+  }
 }
 
 async function main() {
   log('====================================================');
-  log('Supervisor do Printer Bridge (com Auto-Update GitHub)');
+  log('Supervisor do Printer Bridge (atualização automática)');
   log('====================================================');
-
-  // 1. Checagem inicial de atualização antes de subir
-  await checkForUpdates().catch((err) => log('Aviso na checagem inicial:', err.message));
-
-  // 2. Inicia o worker
+  if (await checkForUpdates()) freshUpdate = true;
   startWorker();
+  setInterval(periodicCheck, CHECK_INTERVAL_MS);
 
-  // 3. Checagem periódica em segundo plano
-  setInterval(async () => {
-    try {
-      const updated = await checkForUpdates();
-      if (updated && currentChild) {
-        log('Nova versão aplicada. Reiniciando printer-bridge para carregar alterações...');
-        currentChild.kill('SIGTERM');
-      }
-    } catch (err) {
-      log('Falha na checagem periódica:', err.message);
-    }
-  }, CHECK_INTERVAL_MS);
-
-  // Tratamento de encerramento limpo
-  process.on('SIGINT', () => {
-    shouldRestart = false;
-    if (currentChild) currentChild.kill('SIGINT');
+  const quit = () => {
+    if (child) { child.removeAllListeners('exit'); child.kill(); }
     process.exit(0);
-  });
-  process.on('SIGTERM', () => {
-    shouldRestart = false;
-    if (currentChild) currentChild.kill('SIGTERM');
-    process.exit(0);
-  });
+  };
+  process.on('SIGINT', quit);
+  process.on('SIGTERM', quit);
 }
 
 main().catch((err) => {
