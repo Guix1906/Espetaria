@@ -42,6 +42,25 @@ describe('cupom único do delivery', () => {
     expect(deliveryPrintPlan(job('GRILL'), list).items.map((i) => i.name)).toEqual(['Alcatra com acompanhamento', 'Sucos', 'Cerveja']);
     expect(deliveryPrintPlan(job('BAR'), list).skip).toBe(true);
   });
+  it('espeto com acompanhamento (churrasqueira + cozinha) sai uma vez só no cupom único', () => {
+    const combo = { name: 'Picanha com acompanhamento', quantity: 1, doneness: 'AO_PONTO', notes: 'Baião de Dois' };
+    // Pedido 335 de 15/12; a fila pode devolver a cozinha primeiro
+    const jobs = [
+      { sector: 'KITCHEN', items: [combo, { name: 'Purê', quantity: 1 }] },
+      { sector: 'GRILL', items: [combo] },
+    ];
+    const names = (sector) => deliveryPrintPlan({ ...job(sector), items: jobs.find((j) => j.sector === sector).items }, jobsToRows(jobs)).items.map((i) => i.name);
+    expect(names('GRILL')).toEqual(['Picanha com acompanhamento', 'Purê']);
+    expect(names('KITCHEN')).toEqual(['Picanha com acompanhamento', 'Purê']);
+  });
+  it('dois espetos iguais em linhas separadas continuam sendo dois', () => {
+    const items = [
+      { name: 'Alcatra com acompanhamento', quantity: 1, notes: 'Baião de Dois' },
+      { name: 'Alcatra com acompanhamento', quantity: 1, notes: 'Arroz de Cuxá' },
+    ];
+    const list = jobsToRows([{ sector: 'GRILL', items }, { sector: 'KITCHEN', items }]);
+    expect(list.map((i) => i.notes)).toEqual(['Baião de Dois', 'Arroz de Cuxá']);
+  });
   it('salão não muda', () => {
     expect(deliveryPrintPlan(job('BAR', { origin: 'SALON' }), rows).skip).toBe(false);
   });

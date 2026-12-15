@@ -101,15 +101,18 @@ export function deliveryPrintPlan(job, rows) {
   return { skip: job.sector === 'BAR', items: job.items };
 }
 
-/** Cupons do mesmo pedido na fila → linhas no formato de delivery_order_items (um cupom por setor). */
+/**
+ * Cupons do mesmo pedido na fila → linhas no formato de delivery_order_items (um cupom por setor).
+ * O espeto "com acompanhamento" está no cupom da churrasqueira E no da cozinha: vale só o do primeiro
+ * setor, senão sai em dobro no cupom único. Linhas iguais dentro do mesmo setor são itens de verdade.
+ */
 export function jobsToRows(jobs) {
-  const seen = new Set();
   const rows = [];
-  for (const j of jobs || []) {
-    if (seen.has(j.sector)) continue;
-    seen.add(j.sector);
-    for (const it of j.items || []) {
-      rows.push({ product_name: it.name, quantity: it.quantity, unit_price: it.unit_price, doneness: it.doneness, notes: it.notes, sector: j.sector });
+  for (const sector of ['GRILL', 'KITCHEN', 'BAR']) {
+    const names = new Set(rows.map((row) => row.product_name));
+    for (const it of (jobs || []).find((j) => j.sector === sector)?.items || []) {
+      if (names.has(it.name)) continue;
+      rows.push({ product_name: it.name, quantity: it.quantity, unit_price: it.unit_price, doneness: it.doneness, notes: it.notes, sector });
     }
   }
   return rows;
