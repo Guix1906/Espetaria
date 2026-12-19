@@ -13,6 +13,7 @@ import { FilterChip } from '../../components/ui/FilterChip';
 import { SearchField } from '../../components/ui/SearchField';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { StatusTag } from '../../components/ui/StatusTag';
+import { BRAND } from '../../lib/brand';
 
 const SECTOR_LABEL: Record<ProductionSector, string> = { GRILL: 'Churrasqueira', KITCHEN: 'Cozinha', BAR: 'Bar' } as Record<ProductionSector, string>;
 const SECTOR_ICON = { GRILL: Flame, KITCHEN: UtensilsCrossed, BAR: Beer } as Record<string, typeof Flame>;
@@ -130,9 +131,13 @@ export const ProductCatalogManageView: React.FC = () => {
       )}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="filter-bar" aria-label="Filtrar por setor">
-          {filters.map((f) => <FilterChip key={f.id} active={selectedSector === f.id} onClick={() => setSelectedSector(f.id)} count={counts[f.id as keyof typeof counts]}>{f.label}</FilterChip>)}
-        </div>
+        {BRAND.id !== 'pontox' ? (
+          <div className="filter-bar" aria-label="Filtrar por setor">
+            {filters.map((f) => <FilterChip key={f.id} active={selectedSector === f.id} onClick={() => setSelectedSector(f.id)} count={counts[f.id as keyof typeof counts]}>{f.label}</FilterChip>)}
+          </div>
+        ) : (
+          <div className="hidden lg:block" />
+        )}
         <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto" placeholder="Buscar por nome ou ingrediente" className="w-full lg:w-72" />
       </div>
 
