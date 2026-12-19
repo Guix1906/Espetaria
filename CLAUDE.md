@@ -111,6 +111,8 @@ explicar passo a passo, em linguagem simples, e sempre verificar no navegador).
 
 - Notas fiscais (19/12, só no Sanduba do Del; `tabsForRole` esconde na Sabor da Carne): tela `FiscalNotesView` + `src/features/fiscal/fiscalSales.ts` (testado), uma linha por VENDA (mesa encerrada com pagamento ou pedido de delivery), seleção em lote, conferência de pendências e planilha. NÃO emite: falta emissor/SEFAZ, certificado guardado com segurança, configuração fiscal no banco (hoje `localStorage`, por aparelho), tabela de notas e débito/crédito no cartão do delivery. O cliente emite hoje por outro sistema: não reutilizar a numeração.
 
+- Pagamento online do Sanduba do Del (19/12, pedido do dono): com `pix_auto_enabled` ligado no schema pontox, PIX e `CARTAO_ONLINE` nascem `AWAITING_PAYMENT` e só vão para a produção quando o Mercado Pago confirma (Edge Function `pagamento-online`, `--no-verify-jwt`, RPC `release_online_payment` só service_role; cartão = Checkout Pro, grava CREDITO/DEBITO). Dinheiro segue direto; maquininha recusada. Equipe não libera na mão; cancelado + pago = aviso de devolver no Delivery. Banco: `supabase/pontox/001_pagamento_online.sql` (só pontox; FALTA aplicar, precisa de autorização do dono). Chave: `supabase/ATIVAR-PAGAMENTO-SANDUBA.bat` (secrets `SANDUBA_MP_ACCESS_TOKEN`, `SANDUBA_MP_WEBHOOK_TOKEN`), depois ligar em Configurações → Pagamentos (`OnlinePaymentCard`). A `pix-mercadopago` é da Sabor da Carne.
+
 ## Chaves e credenciais — NÃO pedir ao usuário
 Antes de pedir qualquer chave, procurar nos lugares abaixo e verificar o login. Nunca mostrar valores no chat, em código ou em commits.
 - **Vercel (site)**: chaves de deploy e variáveis do site ficam NA VERCEL (projeto `espetaria`, conta `guigos191-1905`):

@@ -46,7 +46,7 @@ export function resolveTemplate(event: string, saved: Record<string, Partial<Tem
 
 const brl = (value: number) => Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const PAYMENT_LABEL: Record<string, string> = { PIX: 'PIX', DINHEIRO: 'Dinheiro', CARTAO_ENTREGA: 'Cartão na entrega' };
+const PAYMENT_LABEL: Record<string, string> = { PIX: 'PIX', DINHEIRO: 'Dinheiro', CARTAO_ENTREGA: 'Cartão na entrega', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Cartão de crédito', DEBITO: 'Cartão de débito' };
 
 // deno-lint-ignore no-explicit-any
 export function variables(order: any, restaurant: string, appUrl: string): Record<string, string> {

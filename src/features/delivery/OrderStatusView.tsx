@@ -4,12 +4,12 @@ import { formatBRL, formatDoneness } from '../../lib/formatters';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { DEFAULT_DELIVERY_ETA, DEFAULT_PICKUP_ETA, parseEta } from '../../lib/eta';
 import type { DeliveryOrder } from '../../types/domain';
-import { AutoPixPanel, DeliveryPixPanel, openRestaurantWhatsApp } from './DeliveryTrackingModal';
+import { AwaitingPaymentPanel, DeliveryPixPanel, openRestaurantWhatsApp } from './DeliveryTrackingModal';
 
 const hhmm = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null);
 const addMin = (iso: string, min: number) => new Date(new Date(iso).getTime() + min * 60_000).toISOString();
 
-const PAY_LABEL: Record<string, string> = { PIX: 'PIX', CARTAO_ENTREGA: 'Cartão na entrega', DINHEIRO: 'Dinheiro' };
+const PAY_LABEL: Record<string, string> = { PIX: 'PIX', CARTAO_ENTREGA: 'Cartão na entrega', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Cartão de crédito', DEBITO: 'Cartão de débito', DINHEIRO: 'Dinheiro' };
 
 interface Step { title: string; desc: string; at: string | null | undefined }
 
@@ -34,7 +34,7 @@ function buildSteps(order: DeliveryOrder): { steps: Step[]; current: number } {
 export function statusTitle(order: DeliveryOrder) {
   const pickup = isPickupOrder(order);
   switch (order.status) {
-    case 'AWAITING_PAYMENT': return 'Aguardando o PIX';
+    case 'AWAITING_PAYMENT': return 'Aguardando o pagamento';
     case 'CONFIRMED': return 'Recebido';
     case 'PREPARING': return 'Em preparo';
     case 'READY': return pickup ? 'Pronto' : 'Em preparo';
@@ -48,10 +48,13 @@ export function statusTitle(order: DeliveryOrder) {
 /** Bloco PIX do pedido (QR + copiar), só enquanto não pago. */
 export function OrderPixBlock({ order }: { order: DeliveryOrder }) {
   const finished = order.status === 'DELIVERED' || order.status === 'CANCELLED';
-  if (order.paid_at || finished || order.payment_method !== 'PIX') return null;
+  if (order.paid_at || finished) return null;
+  // Pagamento online: o pedido só anda depois de pago
+  if (order.status === 'AWAITING_PAYMENT') return <AwaitingPaymentPanel order={order} />;
+  if (order.payment_method !== 'PIX') return null;
   return (
     <div className="space-y-3">
-      {order.status === 'AWAITING_PAYMENT' ? <AutoPixPanel order={order} /> : <DeliveryPixPanel order={order} />}
+      <DeliveryPixPanel order={order} />
       <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-[14px] leading-snug text-amber-900">Seu pedido segue para o preparo sem esperar confirmação. Não precisa enviar comprovante.</p>
     </div>
   );
@@ -73,7 +76,7 @@ export function OrderStatusView({ order, showPix = true }: { order: DeliveryOrde
     <div className="space-y-6 text-ink">
       <div>
         <p className="font-mono text-[13px] text-ink-muted">Pedido #{order.order_number}</p>
-        <h2 className={`mt-1 text-[30px] font-semibold leading-tight ${cancelled ? 'text-rose-600' : ''}`}>{awaitingPix ? 'Aguardando o PIX' : statusTitle(order)}</h2>
+        <h2 className={`mt-1 text-[30px] font-semibold leading-tight ${cancelled ? 'text-rose-600' : ''}`}>{statusTitle(order)}</h2>
         {!cancelled && !done && !awaitingPix && (
           <p className="mt-1 text-[15px] text-ink-muted">
             {`${pickup ? 'Pronto' : 'Chega'} entre ${hhmm(addMin(order.created_at, eta[0]))} e ${hhmm(addMin(order.created_at, eta[1]))}`}
@@ -88,7 +91,7 @@ export function OrderStatusView({ order, showPix = true }: { order: DeliveryOrde
       {awaitingPix && (
         <div role="status" className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-900">
           <span aria-hidden="true" className="relative mt-1.5 flex h-3 w-3 shrink-0"><span className="pm-step-halo absolute inset-0 rounded-full bg-amber-500" /><span className="relative h-3 w-3 rounded-full bg-amber-500" /></span>
-          <span><span className="block text-[16px] font-semibold">Aguardando confirmação do PIX…</span><span className="mt-0.5 block text-[14px]">Assim que a loja confirmar o pagamento, você acompanha o preparo por aqui.</span></span>
+          <span><span className="block text-[16px] font-semibold">Aguardando a confirmação do pagamento…</span><span className="mt-0.5 block text-[14px]">O pedido só vai para o preparo depois de pago. Assim que confirmar, você acompanha por aqui.</span></span>
         </div>
       )}
 

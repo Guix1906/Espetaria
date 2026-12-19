@@ -4,7 +4,7 @@ import type { DeliveryOrder, DeliveryOrderType, DeliveryPaymentMethod, DeliveryS
 type StatusConfig = { label: string; description: string; kind: StatusKind; classes: string };
 
 const statuses: Record<DeliveryStatus, StatusConfig> = {
-  AWAITING_PAYMENT: { label: 'Aguardando PIX', description: 'Pague o PIX abaixo. Assim que o pagamento for confirmado, seu pedido vai para a brasa.', kind: 'preparing', classes: STATUS_STYLES.preparing },
+  AWAITING_PAYMENT: { label: 'Aguardando pagamento', description: 'Assim que o pagamento for confirmado, seu pedido vai para o preparo.', kind: 'preparing', classes: STATUS_STYLES.preparing },
   PENDING: { label: STAGE_LABELS.received, description: 'O pedido está aguardando confirmação da espetaria.', kind: 'bill', classes: STATUS_STYLES.bill },
   CONFIRMED: { label: STAGE_LABELS.received, description: 'Recebemos seu pedido. Ele entrará na fila de preparo.', kind: 'occupied', classes: STATUS_STYLES.occupied },
   PREPARING: { label: STAGE_LABELS.onGrill, description: 'Seu pedido já está sendo preparado.', kind: 'preparing', classes: STATUS_STYLES.preparing },
@@ -63,5 +63,8 @@ export function isPickupOrder(order: Pick<DeliveryOrder, 'order_type'>): boolean
 export function deliveryPaymentLabel(method: DeliveryPaymentMethod, orderType: DeliveryOrderType = 'DELIVERY'): string {
   if (method === 'PIX') return 'PIX';
   if (method === 'DINHEIRO') return 'Dinheiro';
+  if (method === 'CARTAO_ONLINE') return 'Cartão online';
+  if (method === 'CREDITO') return 'Crédito';
+  if (method === 'DEBITO') return 'Débito';
   return orderType === 'PICKUP' ? 'Cartão na retirada' : 'Cartão na entrega';
 }

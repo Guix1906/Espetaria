@@ -83,7 +83,7 @@ export function resolveWhatsAppTemplates(saved?: Partial<Record<string, Partial<
   return result;
 }
 
-const PAYMENT_LABEL: Record<string, string> = { PIX: 'PIX', DINHEIRO: 'Dinheiro', CARTAO_ENTREGA: 'Cartão na entrega' };
+const PAYMENT_LABEL: Record<string, string> = { PIX: 'PIX', DINHEIRO: 'Dinheiro', CARTAO_ENTREGA: 'Cartão na entrega', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Cartão de crédito', DEBITO: 'Cartão de débito' };
 
 type OrderForMessage = Pick<DeliveryOrder, 'id' | 'customer_name' | 'order_number' | 'total' | 'delivery_fee' | 'payment_method' | 'cash_change_for' | 'address_street' | 'address_number' | 'address_neighborhood' | 'driver_name' | 'order_type'> & {
   items?: { quantity: number; product_name: string }[];

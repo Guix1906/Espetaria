@@ -239,7 +239,8 @@ export type DeliveryStatus =
   | 'DELIVERED'
   | 'CANCELLED';
 
-export type DeliveryPaymentMethod = 'PIX' | 'DINHEIRO' | 'CARTAO_ENTREGA';
+/** CARTAO_ONLINE (Sanduba do Del) vira CREDITO ou DEBITO quando o Mercado Pago confirma. */
+export type DeliveryPaymentMethod = 'PIX' | 'DINHEIRO' | 'CARTAO_ENTREGA' | 'CARTAO_ONLINE' | 'CREDITO' | 'DEBITO';
 
 /** Entrega no endereço do cliente ou retirada no local. */
 export type DeliveryOrderType = 'DELIVERY' | 'PICKUP';

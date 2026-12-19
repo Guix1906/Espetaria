@@ -13,7 +13,7 @@ import { stageOf, type DeliveryStage } from './dashboardMetrics';
 
 const RANK: Record<ElapsedLevel, number> = { urgent: 0, warning: 1, ok: 2 };
 const DELIVERY_STAGE: Record<DeliveryStage, string> = {
-  AWAITING_PAYMENT: 'aguardando PIX',
+  AWAITING_PAYMENT: 'aguardando pagamento',
   IN_PRODUCTION: 'em preparo',
   READY: 'pronto',
   OUT_FOR_DELIVERY: 'saiu para entrega',

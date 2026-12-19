@@ -82,12 +82,16 @@ function stageStart(order: DeliveryOrder): string {
   return order.preparing_at ?? order.confirmed_at ?? order.created_at;
 }
 
+/** Pago pelo Mercado Pago: desfazer ou devolver é só por lá. */
+const isPaidOnline = (order: DeliveryOrder) => Boolean(order.paid_at && (order as { pix_provider_id?: string | null }).pix_provider_id);
+
 /** Pagamento numa linha: "PIX", "PIX · pago 20:06", "Dinheiro · troco p/ R$ 100 · receber na entrega". */
 function paymentLine(order: DeliveryOrder): string {
   const pickup = isPickupOrder(order);
   const parts = [deliveryPaymentLabel(order.payment_method, order.order_type)];
   if (order.cash_change_for) parts.push(`troco p/ ${formatBRL(order.cash_change_for)}`);
   if (order.paid_at) parts.push(`pago ${timeOf(order.paid_at)}`);
+  else if (order.status === 'AWAITING_PAYMENT') parts.push('aguardando pagamento');
   else if (order.payment_method === 'PIX') return parts.join(' · ');
   else parts.push(isDineInOrder(order) ? 'receber no local' : pickup ? 'receber na retirada' : 'receber na entrega');
   return parts.join(' · ');
@@ -245,7 +249,7 @@ export const DeliveryManagementView: React.FC = () => {
   // Pedido parado no PIX: reabre a página do pedido (com o QR do PIX) no WhatsApp do cliente
   const resendPixLink = (order: DeliveryOrder) => {
     const vars = whatsAppVariables(order, settings.name, publicAppUrl());
-    const msg = `Olá, ${order.customer_name.trim().split(' ')[0]}! Seu pedido #${order.order_number} está aguardando o PIX. Pague por aqui: ${vars.link}`;
+    const msg = `Olá, ${order.customer_name.trim().split(' ')[0]}! Seu pedido #${order.order_number} está aguardando o pagamento. Pague por aqui: ${vars.link}`;
     window.open(buildWhatsAppLink(order.phone, msg), '_blank', 'noopener,noreferrer');
   };
 
@@ -254,7 +258,7 @@ export const DeliveryManagementView: React.FC = () => {
     const pickup = isPickupOrder(order);
     const advance = () => void handleAdvanceStatus(order);
     switch (order.status) {
-      case 'AWAITING_PAYMENT': return { label: 'Reenviar link do PIX', short: 'Link PIX', icon: Send, tone: 'btn-secondary', run: () => resendPixLink(order) };
+      case 'AWAITING_PAYMENT': return { label: 'Enviar link de pagamento', short: 'Link', icon: Send, tone: 'btn-secondary', run: () => resendPixLink(order) };
       case 'CONFIRMED': return { label: 'Iniciar preparo', short: 'Preparar', icon: Flame, tone: 'btn-primary', run: advance };
       case 'PREPARING': return { label: 'Pedido pronto', short: 'Pronto', icon: PackageCheck, tone: 'btn-success', run: advance };
       case 'READY': return pickup ? { label: isDineInOrder(order) ? 'Concluir pedido' : 'Cliente retirou', short: isDineInOrder(order) ? 'Concluir' : 'Retirou', icon: CheckCheck, tone: 'btn-success', run: advance } : { label: 'Saiu para entrega', short: 'Saiu', icon: Bike, tone: 'btn-primary', run: advance };
@@ -262,6 +266,9 @@ export const DeliveryManagementView: React.FC = () => {
       default: return null;
     }
   };
+
+  // Cancelado com o dinheiro já recebido: alguém precisa devolver (o aviso some quando o Mercado Pago confirma a devolução)
+  const toRefund = deliveryOrders.filter((o) => o.status === 'CANCELLED' && isPaidOnline(o));
 
   const countActive = typedOrders.filter((o) => isOrderActiveInCurrentSession(o) && isInProduction(o.status)).length;
   const countAwaiting = typedOrders.filter((o) => isOrderActiveInCurrentSession(o) && o.status === 'AWAITING_PAYMENT').length;
@@ -326,6 +333,11 @@ export const DeliveryManagementView: React.FC = () => {
         <DriverPayoutsView />
       ) : (
       <>
+      {canCancel && toRefund.length > 0 && (
+        <div role="alert" className="notice border-rose-200 bg-rose-50 text-rose-800">
+          <p><strong>Devolver pagamento no Mercado Pago:</strong> {toRefund.map((o) => `#${o.order_number} ${o.customer_name} (${formatBRL(o.total)})`).join(', ')}. O pedido foi cancelado, mas o cliente pagou.</p>
+        </div>
+      )}
       {/* Tipo do pedido e etapa na mesma faixa de filtros */}
       <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
       <div className="flex max-w-full gap-0.5 self-start overflow-x-auto rounded-md bg-surface-muted p-1" role="group" aria-label="Tipo de pedido">
@@ -339,7 +351,7 @@ export const DeliveryManagementView: React.FC = () => {
       <div className="flex flex-wrap items-center gap-2">
         {([
           ['ALL_ACTIVE', 'Em produção', countActive, Flame],
-          ...(countAwaiting > 0 ? [['AWAITING_PAYMENT', 'Aguardando PIX', countAwaiting, Clock3] as const] : []),
+          ...(countAwaiting > 0 ? [['AWAITING_PAYMENT', 'Aguardando pagamento', countAwaiting, Clock3] as const] : []),
           ['READY', 'Prontos', countReady, PackageCheck],
           ['OUT_FOR_DELIVERY', 'Em entrega', countDispatched, Bike],
           ['DELIVERED', 'Entregues', countDelivered, CheckCheck],
@@ -430,7 +442,7 @@ export const DeliveryManagementView: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[15px]">
                   <span className="text-ink">{paymentLine(order)}</span>
                   {/* PIX não pede confirmação por enquanto: sem botão de marcar recebido */}
-                  {canCancel && order.status !== 'CANCELLED' && order.payment_method !== 'PIX' && (
+                  {canCancel && order.status !== 'CANCELLED' && order.status !== 'AWAITING_PAYMENT' && order.payment_method !== 'PIX' && !isPaidOnline(order) && (
                     order.paid_at
                       ? <button type="button" className="min-h-[44px] text-sm font-semibold text-ink-secondary underline" onClick={() => void markDeliveryPaid(order.id, false)}>Desfazer</button>
                       : <button type="button" className="btn-secondary min-h-[44px] px-3 text-sm" onClick={() => void markDeliveryPaid(order.id, true)}><BadgeCheck className="h-4 w-4" aria-hidden="true" />Marcar pago</button>
@@ -447,7 +459,7 @@ export const DeliveryManagementView: React.FC = () => {
                           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
                         </summary>
                         <div className="absolute bottom-full right-0 z-10 mb-1 w-48 rounded-md border border-line bg-surface p-1 shadow-card">
-                          <button
+                          {order.status !== 'AWAITING_PAYMENT' && <button
                             type="button"
                             onClick={() => {
                               updateDeliveryStatus(order.id, 'DELIVERED');
@@ -456,7 +468,7 @@ export const DeliveryManagementView: React.FC = () => {
                             className="flex min-h-[44px] w-full items-center gap-2 rounded-md px-3 text-left text-[15px] font-semibold text-emerald-700 hover:bg-emerald-50"
                           >
                             <CheckCheck className="h-4 w-4" aria-hidden="true" />Marcar entregue
-                          </button>
+                          </button>}
                           <button type="button" onClick={() => void handleCancelOrder(order)} className="flex min-h-[44px] w-full items-center gap-2 rounded-md px-3 text-left text-[15px] font-semibold text-rose-700 hover:bg-rose-50">
                             <Trash2 className="h-4 w-4" aria-hidden="true" />Cancelar pedido
                           </button>

@@ -244,7 +244,9 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
         .sort((a, b) => b.created_at.localeCompare(a.created_at)),
       activeTrackingOrder: get().activeTrackingOrder?.id === id ? order : get().activeTrackingOrder,
     });
-    if (isNew) audioService.playNewOrderSound();
+    // Esperando o pagamento ainda não é pedido para a cozinha: o som toca quando ele é liberado
+    const waiting = order.status === 'AWAITING_PAYMENT';
+    if (!waiting && (isNew || (existing.status === 'AWAITING_PAYMENT' && order.status !== 'CANCELLED'))) audioService.playNewOrderSound();
   },
 
   submitDeliveryOrder: async (input) => {

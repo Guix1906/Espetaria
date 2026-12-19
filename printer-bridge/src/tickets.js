@@ -16,7 +16,7 @@ const DONENESS = {
   BEM_PASSADA: 'BEM PASSADA',
 };
 
-const PAYMENT = { PIX: 'PIX', DINHEIRO: 'DINHEIRO', CARTAO_ENTREGA: 'CARTÃO NA ENTREGA' };
+const PAYMENT = { PIX: 'PIX', DINHEIRO: 'DINHEIRO', CARTAO_ENTREGA: 'CARTÃO NA ENTREGA', CARTAO_ONLINE: 'CARTÃO ONLINE', CREDITO: 'CRÉDITO', DEBITO: 'DÉBITO' };
 
 /** Retirada no local (pedido do cardápio sem entrega). */
 const isPickup = (job) => (job.payload?.order_type || job.delivery?.order_type) === 'PICKUP';

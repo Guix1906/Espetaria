@@ -1,0 +1,45 @@
+// Lógica pura do pagamento online do Sanduba do Del (testada em src/lib/__tests__/pagamento_online.test.ts).
+import { isApprovedFor, mpDate, type MpPayment, type PixOrder } from '../pix-mercadopago/logic.ts';
+
+export interface OnlinePayment extends MpPayment {
+  payment_type_id?: string;
+  payment_method_id?: string;
+  currency_id?: string;
+}
+
+/** Prazo mínimo do PIX no Mercado Pago. */
+export const MIN_MINUTES = 30;
+export const payMinutes = (configured: unknown) => Math.max(MIN_MINUTES, Number(configured) || MIN_MINUTES);
+
+/** Forma gravada no pedido (relatórios e nota fiscal precisam saber se foi crédito ou débito). */
+export function methodOf(p: OnlinePayment): 'PIX' | 'CREDITO' | 'DEBITO' | 'CARTAO_ONLINE' {
+  if (p.payment_method_id === 'pix') return 'PIX';
+  if (p.payment_type_id === 'credit_card') return 'CREDITO';
+  if (p.payment_type_id === 'debit_card') return 'DEBITO';
+  return 'CARTAO_ONLINE';
+}
+
+export type Outcome = 'release' | 'refund' | 'ignore';
+
+/** O que fazer com um pagamento consultado no Mercado Pago. */
+export function outcomeOf(p: OnlinePayment, order: Pick<PixOrder, 'id' | 'total'>): Outcome {
+  if (p.external_reference !== order.id || p.id == null) return 'ignore';
+  if (p.status === 'refunded' || p.status === 'charged_back') return 'refund';
+  return isApprovedFor(p, order) && (p.currency_id ?? 'BRL') === 'BRL' ? 'release' : 'ignore';
+}
+
+/** Página de cartão do Mercado Pago (Checkout Pro): aprova ou recusa na hora, sem parcelar. */
+export function buildPreference(order: PixOrder & { created_at: string }, opts: { notificationUrl: string; appUrl: string; minutes: number; storeName: string }) {
+  const back = `${opts.appUrl.replace(/\/$/, '')}/?pedido=${order.id}`;
+  return {
+    items: [{ id: order.id, title: `${opts.storeName} - Pedido #${order.order_number}`.slice(0, 100), quantity: 1, currency_id: 'BRL', unit_price: Math.round(Number(order.total) * 100) / 100 }],
+    external_reference: order.id,
+    notification_url: opts.notificationUrl,
+    back_urls: { success: back, pending: back, failure: back },
+    auto_return: 'approved',
+    binary_mode: true,
+    payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'bank_transfer' }, { id: 'atm' }], installments: 1 },
+    expires: true,
+    expiration_date_to: mpDate(new Date(new Date(order.created_at).getTime() + opts.minutes * 60_000)),
+  };
+}

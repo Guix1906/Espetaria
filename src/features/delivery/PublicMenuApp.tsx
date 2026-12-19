@@ -46,6 +46,12 @@ const PAYMENTS: { id: DeliveryPaymentMethod; label: string; hint: string }[] = [
   { id: 'CARTAO_ENTREGA', label: 'Cartão na entrega', hint: 'Débito ou crédito na maquininha' },
   { id: 'DINHEIRO', label: 'Dinheiro', hint: 'Pague ao entregador' },
 ];
+/** Sanduba do Del com o Mercado Pago ligado: PIX e cartão são pagos antes; só dinheiro fica para a entrega. */
+const ONLINE_PAYMENTS: typeof PAYMENTS = [
+  { id: 'PIX', label: 'PIX', hint: 'Confirma na hora, sem mandar comprovante' },
+  { id: 'CARTAO_ONLINE', label: 'Cartão online', hint: 'Crédito ou débito, na página segura do Mercado Pago' },
+  { id: 'DINHEIRO', label: 'Dinheiro', hint: 'Pague ao entregador' },
+];
 // "X" e "X com acompanhamento" viram um card só, com as duas opções (o cadastro continua igual)
 const ESPETOS = 'Espetos';
 const COMBO_SIDES = '★ Completo inclui arroz, vinagrete, farofa e purê';
@@ -352,7 +358,11 @@ export function PublicMenuApp() {
   const [menuError, setMenuError] = useState<string | null>(null);
   const [activeCat, setActiveCat] = useState<string>('');
   const [customer, setCustomer] = useState<Customer>(loadCustomer);
-  const [payment, setPayment] = useState<DeliveryPaymentMethod>(savedForm.payment ?? 'PIX');
+  const onlinePay = BRAND.id === 'pontox' && !!settings.pix_auto_enabled;
+  const payments = onlinePay ? ONLINE_PAYMENTS : PAYMENTS;
+  const [chosenPayment, setPayment] = useState<DeliveryPaymentMethod>(savedForm.payment ?? 'PIX');
+  // Forma guardada de outro dia pode não existir mais
+  const payment: DeliveryPaymentMethod = payments.some((p) => p.id === chosenPayment) ? chosenPayment : 'PIX';
   const [changeFor, setChangeFor] = useState(savedForm.changeFor ?? '');
   const [noChange, setNoChange] = useState(savedForm.noChange ?? false);
   const [otherChange, setOtherChange] = useState(savedForm.otherChange ?? false);
@@ -742,12 +752,13 @@ export function PublicMenuApp() {
   const paymentBadge = (id: DeliveryPaymentMethod) => {
     if (id === 'PIX') return <span className="inline-flex items-center gap-1 rounded bg-[#00BDAE]/10 px-1.5 py-0.5 text-xs font-bold text-[#008f84]"><PixIcon /> PIX</span>;
     if (id === 'CARTAO_ENTREGA') return <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900"><CreditCard className="h-3.5 w-3.5 text-amber-700" /> Maquininha</span>;
+    if (id === 'CARTAO_ONLINE') return <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900"><CreditCard className="h-3.5 w-3.5 text-amber-700" /> Cartão</span>;
     return <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-900"><Banknote className="h-3.5 w-3.5 text-emerald-700" /> Dinheiro</span>;
   };
 
   const paymentOptions = (inRow = false) => (
     <div role="radiogroup" aria-label="Forma de pagamento" className={inRow ? 'grid grid-cols-3 gap-3' : 'space-y-3'}>
-      {PAYMENTS.map((m) => {
+      {payments.map((m) => {
         const on = payment === m.id;
         return (
           <div key={m.id} className={`rounded-xl bg-surface transition-all duration-150 ${on ? 'border-2 border-brand-500 p-[15px] shadow-xs' : 'border border-line p-4 hover:border-line-strong'}`}>
@@ -758,7 +769,7 @@ export function PublicMenuApp() {
                   <span className="block text-[16px] font-semibold text-ink">{m.id === 'CARTAO_ENTREGA' && isPickup ? 'Cartão no local' : m.label}</span>
                   {paymentBadge(m.id)}
                 </div>
-                <span className="mt-0.5 block text-[14px] text-ink-muted">{m.id === 'DINHEIRO' && isPickup ? 'Pague no balcão' : m.id === 'PIX' && settings.pix_key?.trim() ? `Chave ${settings.pix_key.trim()}. QR Code ao enviar o pedido` : m.hint}</span>
+                <span className="mt-0.5 block text-[14px] text-ink-muted">{m.id === 'DINHEIRO' && isPickup ? 'Pague no balcão' : m.id === 'PIX' && !onlinePay && settings.pix_key?.trim() ? `Chave ${settings.pix_key.trim()}. QR Code ao enviar o pedido` : m.hint}</span>
               </div>
             </button>
             {on && m.id === 'DINHEIRO' && !inRow && cashFields}
@@ -790,7 +801,7 @@ export function PublicMenuApp() {
       )}
     </div>
   );
-  const paymentSummary = payment === 'DINHEIRO' ? `Dinheiro · ${noChange || !changeFor ? 'sem troco' : `troco para ${formatBRL(parseMoney(changeFor) || 0)}`}` : PAYMENTS.find((p) => p.id === payment)!.label;
+  const paymentSummary = payment === 'DINHEIRO' ? `Dinheiro · ${noChange || !changeFor ? 'sem troco' : `troco para ${formatBRL(parseMoney(changeFor) || 0)}`}` : payments.find((p) => p.id === payment)!.label;
 
   const totals = (big = 20) => (
     <div className="space-y-2 text-[15px]">
@@ -826,11 +837,14 @@ export function PublicMenuApp() {
     );
   } else if (step === 'sent' && activeTrackingOrder) {
     const o = activeTrackingOrder;
-    const showPixColumn = o.payment_method === 'PIX' && !o.paid_at && !['DELIVERED', 'CANCELLED'].includes(o.status);
+    const awaitingPay = o.status === 'AWAITING_PAYMENT';
+    const payTitle = o.payment_method === 'CARTAO_ONLINE' ? 'Pague com cartão' : 'Pague o PIX';
+    const payText = awaitingPay ? 'Falta só pagar: o pedido vai para o preparo assim que o pagamento for confirmado.' : 'Pague pelo app do seu banco. Seu pedido já foi para o preparo.';
+    const showPixColumn = (awaitingPay || o.payment_method === 'PIX') && !o.paid_at && !['DELIVERED', 'CANCELLED'].includes(o.status);
     screen = isDesktop ? (
       <div className="min-h-screen px-12 py-10">
         <div className={`mx-auto grid max-w-[1000px] gap-10 rounded-2xl border border-line bg-surface p-8 ${showPixColumn ? 'grid-cols-[420px_1fr]' : 'max-w-[620px]'}`}>
-          {showPixColumn && <div className="space-y-4 border-r border-surface-muted pr-10"><h2 className="text-[24px] font-semibold">Pague o PIX</h2><p className="text-[15px] text-ink-muted">Pague pelo app do seu banco. Seu pedido já foi para o preparo.</p><OrderPixBlock order={o} /></div>}
+          {showPixColumn && <div className="space-y-4 border-r border-surface-muted pr-10"><h2 className="text-[24px] font-semibold">{payTitle}</h2><p className="text-[15px] text-ink-muted">{payText}</p><OrderPixBlock order={o} /></div>}
           <div>
             <OrderStatusView order={o} showPix={false} />
             <button type="button" onClick={() => go('menu', true)} className="mt-3 h-[52px] w-full rounded-md text-[16px] font-semibold text-brand-700 hover:bg-canvas">Fazer novo pedido</button>
@@ -843,8 +857,8 @@ export function PublicMenuApp() {
         {showPixColumn && (
           <div className="pb-6 pt-6 text-center">
             <p className="font-mono text-[13px] text-ink-muted">Pedido #{o.order_number}</p>
-            <h2 className="mt-1 text-[24px] font-semibold">Pague o PIX</h2>
-            <p className="mx-auto mt-2 max-w-sm text-[15px] text-ink-muted">Pague pelo app do seu banco. Seu pedido já foi para o preparo.</p>
+            <h2 className="mt-1 text-[24px] font-semibold">{payTitle}</h2>
+            <p className="mx-auto mt-2 max-w-sm text-[15px] text-ink-muted">{payText}</p>
             <div className="mt-5 text-left"><OrderPixBlock order={o} /></div>
             <div className="mt-6 border-t border-line" />
           </div>

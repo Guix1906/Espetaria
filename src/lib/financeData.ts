@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { BRAND } from './brand';
 import { generateId } from './utils';
 import { useTableStore } from '../stores/useTableStore';
 import { useDeliveryStore } from '../stores/useDeliveryStore';
@@ -117,7 +118,7 @@ export function paidMomentFor(date: string, now = new Date()) {
 }
 
 export const METHOD_LABELS: Record<string, string> = {
-  DINHEIRO: 'Dinheiro', PIX: 'PIX', DEBITO: 'Débito', CREDITO: 'Crédito', CARTAO_ENTREGA: 'Cartão na entrega', OUTROS: 'Outros', BOLETO: 'Boleto', TRANSFERENCIA: 'Transferência',
+  DINHEIRO: 'Dinheiro', PIX: 'PIX', DEBITO: 'Débito', CREDITO: 'Crédito', CARTAO_ENTREGA: 'Cartão na entrega', CARTAO_ONLINE: 'Cartão online', OUTROS: 'Outros', BOLETO: 'Boleto', TRANSFERENCIA: 'Transferência',
 };
 
 const LOCAL_KEY = 'ponto_finance_entries_v1';
@@ -351,7 +352,7 @@ export const financeEntriesApi = {
 
 export const SALE_METHODS: Record<'SALAO' | 'DELIVERY', string[]> = {
   SALAO: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO', 'OUTROS'],
-  DELIVERY: ['PIX', 'DINHEIRO', 'CARTAO_ENTREGA'],
+  DELIVERY: ['PIX', 'DINHEIRO', 'CARTAO_ENTREGA', ...(BRAND.id === 'pontox' ? ['CREDITO', 'DEBITO'] : [])],
 };
 
 /** Corrigir forma de pagamento / estornar venda já registrada (migração 00024). */

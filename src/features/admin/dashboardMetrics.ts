@@ -252,7 +252,7 @@ export function computeDashboard(input: DashboardInput) {
     const key = p.method as keyof typeof received;
     if (key in received) received[key] += p.amount;
   });
-  sales.filter(isRealized).forEach((d) => { received[d.payment_method] += d.total; });
+  sales.filter(isRealized).forEach((d) => { received[d.payment_method === 'CARTAO_ONLINE' ? 'CREDITO' : d.payment_method] += d.total; });
   const receivedTotal = Object.values(received).reduce((a, b) => a + b, 0);
 
   // ---------------- Produção (unidades) ----------------

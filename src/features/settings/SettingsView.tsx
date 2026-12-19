@@ -41,6 +41,8 @@ import { PrintTemplatesEditor } from './PrintTemplatesEditor';
 import { TableManagementView } from './TableManagementView';
 import { DeliveryZonesView } from './DeliveryZonesView';
 import { FiscalNoteSettingsView } from './FiscalNoteSettingsView';
+import { OnlinePaymentCard } from './OnlinePaymentCard';
+import { BRAND } from '../../lib/brand';
 
 type SettingsTab = 'pix' | 'printers' | 'templates' | 'queue' | 'store' | 'tables' | 'zones' | 'whatsapp' | 'fiscal';
 type SettingsGroup = 'loja' | 'pagamentos' | 'fiscal' | 'delivery' | 'impressao';
@@ -274,7 +276,7 @@ export const SettingsView: React.FC = () => {
       {activeTab === 'fiscal' && <FiscalNoteSettingsView />}
 
       {/* ABA 1: CONTA PIX & PAGAMENTO */}
-      {activeTab === 'pix' && <PixAutoCard />}
+      {activeTab === 'pix' && (BRAND.id === 'pontox' ? <OnlinePaymentCard /> : <PixAutoCard />)}
       {activeTab === 'pix' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form onSubmit={handleSavePix} className="surface-card p-4 sm:p-5 space-y-4 lg:col-span-7">

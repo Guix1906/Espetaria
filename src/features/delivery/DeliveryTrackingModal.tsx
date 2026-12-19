@@ -1,6 +1,7 @@
-import { Bike, Check, CheckCircle2, Clock3, Copy, Flame, MapPin, MessageCircle, PackageCheck, QrCode, Store, Trash2, X } from 'lucide-react';
+import { Bike, Check, CheckCircle2, Clock3, Copy, CreditCard, Flame, MapPin, MessageCircle, PackageCheck, QrCode, Store, Trash2, X } from 'lucide-react';
 import { useCancelDeliveryOrder } from './useCancelDeliveryOrder';
 import { useEffect, useState } from 'react';
+import { BRAND } from '../../lib/brand';
 import { generatePixPayload } from '../../lib/pix';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
@@ -86,6 +87,8 @@ export function DeliveryPixPanel({ order }: { order: DeliveryOrder }) {
 }
 
 const PIX_CHECK_MS = 5_000;
+/** Cada loja recebe na própria conta do Mercado Pago. */
+const PAYMENT_FN = BRAND.id === 'pontox' ? 'pagamento-online' : 'pix-mercadopago';
 
 /**
  * PIX automático (Mercado Pago): QR Code exclusivo do pedido. Consulta o pagamento
@@ -102,7 +105,7 @@ export function AutoPixPanel({ order }: { order: DeliveryOrder }) {
   useEffect(() => {
     if (qr || !isSupabaseConfigured) return;
     let cancelled = false;
-    void supabase.functions.invoke('pix-mercadopago?action=create', { body: { order_id: order.id } }).then(({ data, error: fnError }) => {
+    void supabase.functions.invoke(`${PAYMENT_FN}?action=create`, { body: { order_id: order.id } }).then(({ data, error: fnError }) => {
       if (cancelled) return;
       const res = (data ?? {}) as { qr_code?: string; expires_at?: string; error?: string; paid?: boolean };
       if (fnError || res.error || !res.qr_code) {
@@ -120,7 +123,7 @@ export function AutoPixPanel({ order }: { order: DeliveryOrder }) {
     if (!qr || paid || !isSupabaseConfigured) return;
     const timer = window.setInterval(() => {
       setNow(Date.now());
-      void supabase.functions.invoke('pix-mercadopago?action=check', { body: { order_id: order.id } }).then(({ data }) => {
+      void supabase.functions.invoke(`${PAYMENT_FN}?action=check`, { body: { order_id: order.id } }).then(({ data }) => {
         if ((data as { paid?: boolean } | null)?.paid) {
           setPaid(true);
           void useDeliveryStore.getState().refreshTrackingStatus();
@@ -131,7 +134,7 @@ export function AutoPixPanel({ order }: { order: DeliveryOrder }) {
   }, [order.id, qr, paid]);
 
   if (paid) {
-    return <p className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900" role="status"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />PIX confirmado! Seu pedido já foi para a brasa.</p>;
+    return <p className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900" role="status"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />PIX confirmado! Seu pedido já foi para o preparo.</p>;
   }
   if (error) return <p className="notice border-rose-200 bg-rose-50 text-rose-800" role="alert">{error}</p>;
   if (!qr) return <p className="p-4 text-center text-sm text-ink-muted" role="status">Gerando o PIX do seu pedido...</p>;
@@ -156,9 +159,71 @@ export function AutoPixPanel({ order }: { order: DeliveryOrder }) {
       </button>
       <p className="text-center text-[14px] text-ink-secondary">{PIX_HOW_TO}</p>
       <PixQrCode payload={qr} size={208} />
-      <p className="flex items-center gap-2 text-xs text-ink-secondary"><Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />Não precisa mandar comprovante: assim que o pagamento cair, esta tela confirma sozinha e o pedido vai para a brasa.</p>
+      <p className="flex items-center gap-2 text-xs text-ink-secondary"><Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />Não precisa mandar comprovante: assim que o pagamento cair, esta tela confirma sozinha e o pedido vai para o preparo.</p>
     </section>
   );
+}
+
+/** Só abre página do próprio Mercado Pago. */
+export function isMercadoPagoUrl(url: string | undefined): url is string {
+  try {
+    const { protocol, hostname } = new URL(url ?? '');
+    return protocol === 'https:' && /(^|\.)mercadopago\.com(\.br)?$/.test(hostname);
+  } catch { return false; }
+}
+
+/** Cartão online: o cliente paga na página do Mercado Pago (os dados do cartão nunca passam por aqui). */
+function OnlineCardPanel({ order }: { order: DeliveryOrder }) {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Voltou da página de pagamento: confere a cada 5 s, caso o aviso do Mercado Pago demore
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const check = () => void supabase.functions.invoke(`${PAYMENT_FN}?action=check`, { body: { order_id: order.id } }).then(({ data }) => {
+      if ((data as { paid?: boolean } | null)?.paid) void useDeliveryStore.getState().refreshTrackingStatus();
+    });
+    check();
+    const timer = window.setInterval(check, PIX_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [order.id]);
+  // "Voltar" do celular devolve esta tela como estava: o botão não pode ficar travado
+  useEffect(() => {
+    const reset = () => setOpening(false);
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
+
+  const pay = async () => {
+    if (opening) return;
+    setOpening(true);
+    setError(null);
+    const { data } = await supabase.functions.invoke(`${PAYMENT_FN}?action=create`, { body: { order_id: order.id } });
+    const res = (data ?? {}) as { checkout_url?: string; paid?: boolean };
+    if (isMercadoPagoUrl(res.checkout_url)) { window.location.assign(res.checkout_url); return; }
+    setOpening(false);
+    if (res.paid) void useDeliveryStore.getState().refreshTrackingStatus();
+    else setError('Não foi possível abrir o pagamento agora. Tente de novo ou fale com a loja.');
+  };
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-brand-200 bg-brand-50 p-4" aria-labelledby="delivery-card-title">
+      <div className="text-center">
+        <h3 id="delivery-card-title" className="flex items-center justify-center gap-2 font-semibold text-ink"><CreditCard className="h-4 w-4" aria-hidden="true" />Pague com cartão para confirmar</h3>
+        <p className="mt-1 text-2xl font-bold text-ink tabular-nums">{formatBRL(order.total)}</p>
+      </div>
+      {error && <p className="notice border-rose-200 bg-rose-50 text-rose-800" role="alert">{error}</p>}
+      <button type="button" disabled={opening} onClick={() => void pay()} className="btn-primary min-h-[48px] w-full">
+        <CreditCard className="h-4 w-4" aria-hidden="true" />{opening ? 'Abrindo o Mercado Pago...' : 'Pagar com cartão'}
+      </button>
+      <p className="flex items-start gap-2 text-sm text-ink-secondary"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />Você paga na página segura do Mercado Pago, crédito ou débito. Se o cartão for recusado, toque de novo e tente outro. Sem pagamento em 30 minutos, o pedido é cancelado.</p>
+    </section>
+  );
+}
+
+/** Painel do pedido que espera o pagamento online. */
+export function AwaitingPaymentPanel({ order }: { order: DeliveryOrder }) {
+  return order.payment_method === 'CARTAO_ONLINE' ? <OnlineCardPanel order={order} /> : <AutoPixPanel order={order} />;
 }
 
 /** Abre a conversa com a loja já citando o pedido. */
@@ -197,7 +262,7 @@ export function DeliveryTrackingDetails({ order }: { order: DeliveryOrder }) {
           {order.status !== 'CANCELLED' && <ol aria-label={isPickup ? 'Etapas da retirada' : 'Etapas da entrega'} className={`grid gap-3 ${isPickup ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'}`}>{steps.map((step, index) => { const Icon = step.icon; return <li key={step.key} aria-current={currentStep === index ? 'step' : undefined} className="flex flex-col items-center gap-2 text-center"><span className={`flex h-11 w-11 items-center justify-center rounded-xl ${index <= currentStep ? 'bg-brand-700 text-white' : 'bg-surface-muted text-ink-muted'}`}><Icon className="h-5 w-5" aria-hidden="true" /></span><span className={`text-xs font-semibold ${index <= currentStep ? 'text-brand-800' : 'text-ink-muted'}`}>{index + 1}. {step.label}</span></li>; })}</ol>}
           {order.paid_at
             ? <p className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Pagamento confirmado. Obrigado!</p>
-            : order.status === 'AWAITING_PAYMENT' ? <AutoPixPanel order={order} />
+            : order.status === 'AWAITING_PAYMENT' ? <AwaitingPaymentPanel order={order} />
             : order.payment_method === 'PIX' && !finished && <DeliveryPixPanel order={order} />}
           {!finished && <p className="flex items-center gap-2 text-xs text-ink-muted"><Clock3 className="h-4 w-4" aria-hidden="true" />{isPickup ? 'Avisamos pelo WhatsApp quando estiver pronto para buscar' : 'Estimativa de entrega: 35–50 min'} · Pedido às {new Date(order.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>}
           {isPickup
