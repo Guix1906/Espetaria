@@ -4,9 +4,12 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronRight,
+  Eye,
+  EyeOff,
   FileCheck2,
   HelpCircle,
   ListChecks,
+  Minus,
   Plus,
   ReceiptText,
   ShieldCheck,
@@ -54,6 +57,13 @@ interface FiscalState {
   // Dados fiscais
   stateRegistration: string;
   taxRegime: 'SIMPLES_NACIONAL' | 'MEI' | 'LUCRO_PRESUMIDO' | 'LUCRO_REAL';
+  ibsCbsRegime: string;
+  ibsRate: string;
+  cbsRate: string;
+  apurationMonth: string;
+  apurationYear: string;
+  footerMessage: string;
+  testMode: boolean;
   environment: 'HOMOLOGACAO' | 'PRODUCAO';
   series: string;
   nextNumber: string;
@@ -100,14 +110,21 @@ function buildInitialState(storeSettings: { name: string; cnpj: string; phone: s
     neighborhood: isSanduba ? 'Centro' : '',
     city: isSanduba ? 'Lago da pedra' : '',
     state: isSanduba ? 'MA' : 'MA',
-    stateRegistration: '',
+    stateRegistration: isSanduba ? '124928773' : '',
     taxRegime: 'SIMPLES_NACIONAL',
-    environment: 'HOMOLOGACAO',
-    series: '1',
-    nextNumber: '1',
-    cscId: '',
+    ibsCbsRegime: '0',
+    ibsRate: '0,00%',
+    cbsRate: '0,00%',
+    apurationMonth: '',
+    apurationYear: '',
+    footerMessage: isSanduba ? 'TUDO QUANTO FIZER PROSPERARA SLM 1 3' : '',
+    testMode: false,
+    environment: 'PRODUCAO',
+    series: isSanduba ? '100' : '1',
+    nextNumber: isSanduba ? '15484' : '1',
+    cscId: isSanduba ? '1' : '',
     cscToken: '',
-    certificateFileName: '',
+    certificateFileName: isSanduba ? 'Certificado digital cadastrado com sucesso!' : '',
     certificatePasswordSet: false,
     categories: DEFAULT_CATEGORIES,
     productCategoryMap: {},
@@ -142,8 +159,10 @@ export const FiscalNoteSettingsView: React.FC = () => {
   const [taxTab, setTaxTab] = useState<TaxSubTab>('methods');
   const [state, setState] = useState<FiscalState>(() => buildInitialState(settings));
   const [certPasswordDraft, setCertPasswordDraft] = useState('');
+  const [showCertPassword, setShowCertPassword] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  const [showCscHelp, setShowCscHelp] = useState(false);
 
   // Novo cadastro rápido de categoria tributária
   const [newCatName, setNewCatName] = useState('');
@@ -435,13 +454,30 @@ export const FiscalNoteSettingsView: React.FC = () => {
               </form>
             ) : (
               <form onSubmit={saveFiscalData} className="space-y-5">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
-                    <label htmlFor="nf-ie" className={LABEL}>Inscrição Estadual*</label>
-                    <input id="nf-ie" className={FIELD} value={state.stateRegistration} onChange={(e) => patch('stateRegistration', e.target.value)} placeholder="Número da IE" />
+                    <label htmlFor="nf-cert-pw" className={LABEL}>Senha do certificado*</label>
+                    <div className="relative">
+                      <input
+                        id="nf-cert-pw"
+                        type={showCertPassword ? 'text' : 'password'}
+                        className={`${FIELD} pr-11`}
+                        value={certPasswordDraft}
+                        onChange={(e) => setCertPasswordDraft(e.target.value)}
+                        placeholder={state.certificatePasswordSet ? 'Senha já informada (digite para trocar)' : 'Digite a senha do certificado (.pfx)'}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCertPassword((v) => !v)}
+                        aria-label={showCertPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                        className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted hover:text-ink"
+                      >
+                        {showCertPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                      </button>
+                    </div>
                   </div>
                   <div>
-                    <label htmlFor="nf-regime" className={LABEL}>Regime tributário</label>
+                    <label htmlFor="nf-regime" className={LABEL}>Código de Regime Tributário (CRT)*</label>
                     <select id="nf-regime" className={FIELD} value={state.taxRegime} onChange={(e) => patch('taxRegime', e.target.value as FiscalState['taxRegime'])}>
                       <option value="SIMPLES_NACIONAL">Simples Nacional</option>
                       <option value="MEI">MEI</option>
@@ -449,63 +485,175 @@ export const FiscalNoteSettingsView: React.FC = () => {
                       <option value="LUCRO_REAL">Lucro Real</option>
                     </select>
                   </div>
-                  <div>
-                    <label htmlFor="nf-env" className={LABEL}>Ambiente</label>
-                    <select id="nf-env" className={FIELD} value={state.environment} onChange={(e) => patch('environment', e.target.value as FiscalState['environment'])}>
-                      <option value="HOMOLOGACAO">Homologação (testes)</option>
-                      <option value="PRODUCAO">Produção (valendo)</option>
-                    </select>
-                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_160px_160px]">
                   <div>
-                    <label htmlFor="nf-series" className={LABEL}>Série NFC-e</label>
-                    <input id="nf-series" className={FIELD} value={state.series} onChange={(e) => patch('series', e.target.value.replace(/\D/g, ''))} />
+                    <label htmlFor="nf-ibscbs" className={LABEL}>Regime de apuração IBS/CBS</label>
+                    <select id="nf-ibscbs" className={FIELD} value={state.ibsCbsRegime} onChange={(e) => patch('ibsCbsRegime', e.target.value)}>
+                      <option value="0">0 - Regime padrão (Default)</option>
+                      <option value="1">1 - Regime específico</option>
+                    </select>
                   </div>
                   <div>
-                    <label htmlFor="nf-next" className={LABEL}>Próximo número</label>
-                    <input id="nf-next" className={FIELD} value={state.nextNumber} onChange={(e) => patch('nextNumber', e.target.value.replace(/\D/g, ''))} />
+                    <label htmlFor="nf-ibs-rate" className={LABEL}>Alíquota IBS (%)</label>
+                    <input id="nf-ibs-rate" className={FIELD} value={state.ibsRate} onChange={(e) => patch('ibsRate', e.target.value)} placeholder="0,00%" />
                   </div>
                   <div>
-                    <label htmlFor="nf-csc-id" className={LABEL}>ID / Token do CSC*</label>
-                    <input id="nf-csc-id" className={FIELD} value={state.cscId} onChange={(e) => patch('cscId', e.target.value)} placeholder="Ex.: 000001" />
-                  </div>
-                  <div>
-                    <label htmlFor="nf-csc-token" className={LABEL}>Código CSC*</label>
-                    <input id="nf-csc-token" className={FIELD} value={state.cscToken} onChange={(e) => patch('cscToken', e.target.value)} placeholder="Código da SEFAZ" />
+                    <label htmlFor="nf-cbs-rate" className={LABEL}>Alíquota CBS (%)</label>
+                    <input id="nf-cbs-rate" className={FIELD} value={state.cbsRate} onChange={(e) => patch('cbsRate', e.target.value)} placeholder="0,00%" />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
-                    <label className={LABEL}>Certificado Digital A1 (`.PFX`)</label>
-                    <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line-strong bg-surface-soft px-3 text-sm font-semibold text-ink-secondary hover:bg-surface-muted">
-                      <Upload className="h-4 w-4 text-brand-500" aria-hidden="true" />
-                      <span className="truncate">{state.certificateFileName || 'Selecionar arquivo .pfx'}</span>
-                      <input type="file" accept=".pfx,.p12" className="sr-only" onChange={handleCertFile} />
-                    </label>
+                    <span className={LABEL}>Período de apuração</span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <select aria-label="Mês de apuração" className={FIELD} value={state.apurationMonth} onChange={(e) => patch('apurationMonth', e.target.value)}>
+                        <option value="">Mês</option>
+                        {['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m, i) => (
+                          <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>
+                        ))}
+                      </select>
+                      <select aria-label="Ano de apuração" className={FIELD} value={state.apurationYear} onChange={(e) => patch('apurationYear', e.target.value)}>
+                        <option value="">Ano</option>
+                        {['2025','2026','2027','2028'].map((y) => <option key={y} value={y}>{y}</option>)}
+                      </select>
+                    </div>
                   </div>
                   <div>
-                    <label htmlFor="nf-cert-pw" className={LABEL}>Senha do certificado</label>
-                    <input
-                      id="nf-cert-pw"
-                      type="password"
-                      className={FIELD}
-                      value={certPasswordDraft}
-                      onChange={(e) => setCertPasswordDraft(e.target.value)}
-                      placeholder={state.certificatePasswordSet ? 'Senha já informada (digite para trocar)' : 'Digite a senha do .pfx'}
-                    />
+                    <label htmlFor="nf-csc-token" className={LABEL}>Código de Segurança do Contribuinte (CSC)*</label>
+                    <input id="nf-csc-token" className={FIELD} value={state.cscToken} onChange={(e) => patch('cscToken', e.target.value)} placeholder="Cole o código CSC da SEFAZ" />
+                    <button type="button" onClick={() => setShowCscHelp((v) => !v)} className="mt-1 text-xs font-medium text-brand-700 underline underline-offset-2 hover:text-brand-600">
+                      Como gerar o CSC
+                    </button>
+                    {showCscHelp && (
+                      <p className="mt-1.5 rounded-md border border-line bg-surface-soft px-3 py-2 text-xs text-ink-secondary">
+                        O CSC e o Identificador (ID Token) são gerados no portal da SEFAZ-{state.state || 'MA'} com o certificado digital ou conta do contador.
+                      </p>
+                    )}
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_180px_200px]">
+                  <div>
+                    <label htmlFor="nf-csc-id" className={LABEL}>Identificador do CSC*</label>
+                    <input id="nf-csc-id" className={FIELD} value={state.cscId} onChange={(e) => patch('cscId', e.target.value)} placeholder="Ex.: 1" />
+                    <p className="mt-1 text-xs text-ink-muted">O token é gerado junto com o CSC.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="nf-series" className={LABEL}>Série da NFCe*</label>
+                    <div className="flex h-11 items-center overflow-hidden rounded-md border border-line-strong bg-surface">
+                      <button
+                        type="button"
+                        aria-label="Diminuir série"
+                        onClick={() => patch('series', String(Math.max(1, (parseInt(state.series, 10) || 1) - 1)))}
+                        className="flex h-full w-10 shrink-0 items-center justify-center bg-surface-muted text-ink-secondary hover:bg-line"
+                      >
+                        <Minus className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <input
+                        id="nf-series"
+                        className="h-full w-full min-w-0 bg-transparent px-2 text-center font-mono text-sm font-semibold text-ink focus:outline-none"
+                        value={state.series}
+                        onChange={(e) => patch('series', e.target.value.replace(/\D/g, ''))}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Aumentar série"
+                        onClick={() => patch('series', String((parseInt(state.series, 10) || 0) + 1))}
+                        className="flex h-full w-10 shrink-0 items-center justify-center bg-surface-muted text-ink-secondary hover:bg-line"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-muted">Clique para digitar.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="nf-next" className={LABEL}>Próximo número da NFCe*</label>
+                    <div className="flex h-11 items-center overflow-hidden rounded-md border border-line-strong bg-surface">
+                      <button
+                        type="button"
+                        aria-label="Diminuir próximo número"
+                        onClick={() => patch('nextNumber', String(Math.max(1, (parseInt(state.nextNumber, 10) || 1) - 1)))}
+                        className="flex h-full w-10 shrink-0 items-center justify-center bg-surface-muted text-ink-secondary hover:bg-line"
+                      >
+                        <Minus className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <input
+                        id="nf-next"
+                        className="h-full w-full min-w-0 bg-transparent px-2 text-center font-mono text-sm font-semibold text-ink focus:outline-none"
+                        value={state.nextNumber}
+                        onChange={(e) => patch('nextNumber', e.target.value.replace(/\D/g, ''))}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Aumentar próximo número"
+                        onClick={() => patch('nextNumber', String((parseInt(state.nextNumber, 10) || 0) + 1))}
+                        className="flex h-full w-10 shrink-0 items-center justify-center bg-surface-muted text-ink-secondary hover:bg-line"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-muted">Clique para digitar.</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label htmlFor="nf-ie" className={LABEL}>Inscrição Estadual*</label>
+                    <input id="nf-ie" className={FIELD} value={state.stateRegistration} onChange={(e) => patch('stateRegistration', e.target.value)} placeholder="Número da IE" />
+                    <p className="mt-1 text-xs text-ink-muted">Consulte o site da Secretaria da Fazenda do seu estado.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="nf-footer" className={LABEL}>Mensagem do rodapé da nota</label>
+                    <input
+                      id="nf-footer"
+                      className={FIELD}
+                      maxLength={140}
+                      value={state.footerMessage}
+                      onChange={(e) => patch('footerMessage', e.target.value)}
+                      placeholder="Ex.: Obrigado pela preferência!"
+                    />
+                    <p className="mt-1 text-xs text-ink-muted">Máximo de 140 caracteres ({state.footerMessage.length}/140).</p>
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={state.testMode}
+                    onClick={() => {
+                      const nextTest = !state.testMode;
+                      persist({ ...state, testMode: nextTest, environment: nextTest ? 'HOMOLOGACAO' : 'PRODUCAO' });
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${state.testMode ? 'bg-brand-500' : 'bg-line-strong'}`}
+                  >
+                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${state.testMode ? 'translate-x-6' : 'translate-x-1'}`} />
+                  </button>
+                  <span className="text-sm font-semibold text-ink">Emitir notas em modo de teste (homologação)</span>
+                </label>
+
+                <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-brand-500/50 bg-brand-50/40 px-4 py-7 text-center hover:bg-brand-50/70">
+                  <FileCheck2 className="h-7 w-7 text-brand-500" aria-hidden="true" />
+                  <span className="text-sm font-semibold text-ink">
+                    {state.certificateFileName || 'Clique para enviar o Certificado Digital A1 (.PFX)'}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs text-ink-muted">
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    Clique para substituir ou selecionar o arquivo .pfx
+                  </span>
+                  <input type="file" accept=".pfx,.p12" className="sr-only" onChange={handleCertFile} />
+                </label>
+
                 <p className="text-xs text-ink-muted">
-                  A senha do certificado não fica salva em texto aberto. Quando ativarmos o emissor fiscal na nuvem, o certificado e o CSC serão enviados de forma criptografada.
+                  Por segurança, a senha do certificado e o código CSC não ficam gravados em código público. Eles ficam salvos apenas no seu aparelho até conectarmos o emissor fiscal na nuvem.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
-                  <button type="submit" className="btn-secondary min-h-[44px]">Salvar dados fiscais</button>
-                  <button type="button" onClick={handleAdvance} className="btn-primary min-h-[44px]">Avançar</button>
+                  <button type="button" onClick={() => setConfigTab('company')} className="btn-secondary min-h-[44px]">Voltar</button>
+                  <button type="submit" className="btn-primary min-h-[44px]">Salvar</button>
                 </div>
               </form>
             )}
