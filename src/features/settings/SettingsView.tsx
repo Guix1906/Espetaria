@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Printer,
   QrCode,
+  ReceiptText,
   RefreshCw,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -39,14 +40,16 @@ import { PrintBridgeStatus, PrinterHealthTag } from './PrintBridgeStatus';
 import { PrintTemplatesEditor } from './PrintTemplatesEditor';
 import { TableManagementView } from './TableManagementView';
 import { DeliveryZonesView } from './DeliveryZonesView';
+import { FiscalNoteSettingsView } from './FiscalNoteSettingsView';
 
-type SettingsTab = 'pix' | 'printers' | 'templates' | 'queue' | 'store' | 'tables' | 'zones' | 'whatsapp';
-type SettingsGroup = 'loja' | 'pagamentos' | 'delivery' | 'impressao';
+type SettingsTab = 'pix' | 'printers' | 'templates' | 'queue' | 'store' | 'tables' | 'zones' | 'whatsapp' | 'fiscal';
+type SettingsGroup = 'loja' | 'pagamentos' | 'fiscal' | 'delivery' | 'impressao';
 
 /** Abas agrupadas por assunto: o grupo aparece em cima, as abas dele logo abaixo. */
 const GROUPS: { id: SettingsGroup; label: string; icon: typeof Store; tabs: { id: SettingsTab; label: string; icon: typeof Store }[] }[] = [
   { id: 'loja', label: 'Loja', icon: Store, tabs: [{ id: 'store', label: 'Dados da loja', icon: Store }, { id: 'tables', label: 'Mesas', icon: Building2 }] },
   { id: 'pagamentos', label: 'Pagamentos', icon: QrCode, tabs: [{ id: 'pix', label: 'PIX', icon: QrCode }] },
+  { id: 'fiscal', label: 'Notas fiscais', icon: ReceiptText, tabs: [{ id: 'fiscal', label: 'Nota fiscal (NFC-e)', icon: ReceiptText }] },
   { id: 'delivery', label: 'Delivery', icon: MapPin, tabs: [{ id: 'zones', label: 'Bairros e taxas', icon: MapPin }, { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }] },
   { id: 'impressao', label: 'Impressão', icon: Printer, tabs: [{ id: 'printers', label: 'Impressoras', icon: Printer }, { id: 'templates', label: 'Modelos de cupom', icon: FileText }, { id: 'queue', label: 'Fila de impressão', icon: Zap }] },
 ];
@@ -268,6 +271,7 @@ export const SettingsView: React.FC = () => {
       {activeTab === 'templates' && <PrintTemplatesEditor />}
       {activeTab === 'tables' && <TableManagementView />}
       {activeTab === 'zones' && <DeliveryZonesView />}
+      {activeTab === 'fiscal' && <FiscalNoteSettingsView />}
 
       {/* ABA 1: CONTA PIX & PAGAMENTO */}
       {activeTab === 'pix' && <PixAutoCard />}
