@@ -47,7 +47,7 @@ function MoreMenu({ product, onDelete, onEdit, onToggle }: { product: Product; o
 }
 
 export const ProductCatalogManageView: React.FC = () => {
-  const { products, dailyPrepStock, toggleProductActive, deleteProduct, resetProductsToDefault } = useStockStore();
+  const { products, categories, dailyPrepStock, toggleProductActive, deleteProduct, resetProductsToDefault } = useStockStore();
   const { currentShift } = useShiftStore();
   const isShiftOpen = currentShift?.status === 'ABERTO';
   const confirm = useConfirm();
@@ -55,8 +55,13 @@ export const ProductCatalogManageView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [visible, setVisible] = useState(30);
   const [selectedSector, setSelectedSector] = useState<'ALL' | ProductionSector | 'PAUSED'>('ALL');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
+
+  const activeCategories = categories
+    .filter((c) => c.active !== false && products.some((p) => p.category_id === c.id))
+    .sort((a, b) => a.display_order - b.display_order);
 
   const counts = {
     ALL: products.length,
@@ -82,9 +87,11 @@ export const ProductCatalogManageView: React.FC = () => {
   const query = searchTerm.trim().toLocaleLowerCase('pt-BR');
   const filteredProducts = products.filter((p) => {
     const matchesSearch = p.name.toLocaleLowerCase('pt-BR').includes(query) || (p.description?.toLocaleLowerCase('pt-BR').includes(query) ?? false);
-    if (selectedSector === 'ALL') return matchesSearch;
-    if (selectedSector === 'PAUSED') return matchesSearch && !p.active;
-    return matchesSearch && p.sector === selectedSector;
+    const matchesCategory = selectedCategoryId === 'ALL' || p.category_id === selectedCategoryId;
+    if (!matchesSearch || !matchesCategory) return false;
+    if (selectedSector === 'ALL') return true;
+    if (selectedSector === 'PAUSED') return !p.active;
+    return p.sector === selectedSector;
   });
 
   const filters: { id: typeof selectedSector; label: string }[] = [
@@ -103,6 +110,24 @@ export const ProductCatalogManageView: React.FC = () => {
           <button type="button" onClick={handleCreateNew} className="btn-primary min-h-[44px]"><PackagePlus className="h-4 w-4" />Novo produto</button>
         </>}
       />
+
+      {activeCategories.length > 1 && (
+        <div className="filter-bar" aria-label="Filtrar por aba do cardápio">
+          <FilterChip active={selectedCategoryId === 'ALL'} onClick={() => setSelectedCategoryId('ALL')} count={products.length}>
+            Todas as abas
+          </FilterChip>
+          {activeCategories.map((cat) => (
+            <FilterChip
+              key={cat.id}
+              active={selectedCategoryId === cat.id}
+              onClick={() => setSelectedCategoryId(cat.id)}
+              count={products.filter((p) => p.category_id === cat.id).length}
+            >
+              {cat.name}
+            </FilterChip>
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="filter-bar" aria-label="Filtrar por setor">
