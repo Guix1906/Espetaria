@@ -19,7 +19,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row">
         <aside className="relative flex shrink-0 flex-col items-center justify-center gap-3 overflow-hidden bg-[radial-gradient(120%_80%_at_50%_35%,#2a2224_0%,#141012_55%,#0b0909_100%)] px-6 pb-6 text-canvas lg:w-1/2 lg:gap-6 lg:p-16" style={{ paddingTop: 'max(1.5rem, env(safe-area-inset-top))' }}>
           <PontoSymbol className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 opacity-[0.08] lg:h-[760px] lg:w-[760px]" color="#D7141E" />
-          <img src={BRAND.wideLogo} alt={BRAND.name} width={1680} height={600} className="relative w-[240px] max-w-full sm:w-[300px] lg:w-[520px]" />
+          <img src={BRAND.wideLogo} alt={BRAND.name} width={512} height={512} className="relative h-auto w-[190px] max-w-full object-contain sm:w-[230px] lg:w-[380px] drop-shadow-[0_14px_34px_rgba(0,0,0,0.45)]" />
           <div className="relative hidden h-px w-20 bg-[#E8B64A]/50 lg:block" aria-hidden="true" />
           <p className="relative hidden text-center text-sm tracking-wide text-[#FBE9DF]/75 lg:block">Salão, cozinha e delivery em um só lugar.</p>
         </aside>

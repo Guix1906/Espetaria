@@ -32,13 +32,13 @@ const BRANDS: Record<BrandId, Brand> = {
   },
   pontox: {
     id: 'pontox',
-    name: 'Restaurante Ponto X',
-    shortName: 'Ponto X',
-    logo: '/brand/logo-ponto-x.svg',
-    tagline: 'Restaurante desde 2004',
-    wideLogo: '/brand/logo-ponto-x-horizontal.webp',
-    nameLogo: '/brand/logo-ponto-x-nome.png',
-    nameLogoDark: '/brand/logo-ponto-x-nome-escuro.png',
+    name: 'Sanduba do Del',
+    shortName: 'Sanduba do Del',
+    logo: '/brand/logo-sanduba-do-del-288.webp',
+    tagline: 'O melhor pra você!',
+    wideLogo: '/brand/logo-sanduba-do-del.webp',
+    nameLogo: '/brand/logo-sanduba-do-del.webp',
+    nameLogoDark: '/brand/logo-sanduba-do-del.webp',
   },
 };
 

@@ -102,7 +102,7 @@ export function PublicOrderTrackingPage({ orderId }: { orderId: string }) {
         <div aria-hidden="true" className="h-[120px]" style={{ background: 'radial-gradient(circle at 50% 100%,rgba(255,170,70,.55) 0%,rgba(232,96,40,.45) 18%,rgba(196,38,31,.28) 38%,rgba(120,30,20,.12) 58%,rgba(23,18,15,0) 78%)', WebkitMaskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)', maskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)' }} />
         <div className="relative -mt-[76px] flex flex-col items-center px-5">
           {BRAND.wideLogo ? (
-            <img src={BRAND.wideLogo} alt={restaurant} width={1680} height={600} className="h-auto w-[210px] max-w-full object-contain" />
+            <img src={BRAND.wideLogo} alt={restaurant} width={512} height={512} className="h-auto w-[152px] max-w-full object-contain" />
           ) : (
             <>
               <div className="rounded-full bg-surface p-1 shadow-[0_0_0_1px_rgba(232,182,74,.4),0_0_40px_rgba(232,120,40,.35)]"><img src={BRAND.logo} alt="" width={88} height={88} className="h-[88px] w-[88px] rounded-full border-2 border-[#e8b64a] object-cover" /></div>

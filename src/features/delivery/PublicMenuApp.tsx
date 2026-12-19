@@ -1007,8 +1007,8 @@ export function PublicMenuApp() {
           <div className="mx-auto flex h-[76px] max-w-[1366px] items-center gap-5 px-8">
             {BRAND.wideLogo ? (
               <>
-                <img src={BRAND.wideLogo} alt={settings.name} width={1680} height={600} className="h-12 w-auto shrink-0 object-contain" />
-                <div className="min-w-0 flex-1"><h1 className="sr-only">{settings.name}</h1>{statusLine}</div>
+                <img src={BRAND.wideLogo} alt={settings.name} width={512} height={512} className="h-12 w-12 shrink-0 object-contain" />
+                <div className="min-w-0 flex-1"><h1 className="truncate text-[20px] font-semibold">{settings.name}</h1>{statusLine}</div>
               </>
             ) : (
               <>
@@ -1060,7 +1060,7 @@ export function PublicMenuApp() {
           <div className="relative -mt-[84px] flex flex-col items-center px-5">
             {BRAND.wideLogo ? (
               <>
-                <img src={BRAND.wideLogo} alt={settings.name} width={1680} height={600} className="h-auto w-[220px] max-w-full object-contain drop-shadow-[0_6px_24px_rgba(215,20,30,0.35)]" />
+                <img src={BRAND.wideLogo} alt={settings.name} width={512} height={512} className="h-auto w-[144px] max-w-full object-contain drop-shadow-[0_6px_24px_rgba(215,20,30,0.35)]" />
                 <h1 className="sr-only">{settings.name}</h1>
               </>
             ) : (

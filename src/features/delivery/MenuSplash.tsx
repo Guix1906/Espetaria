@@ -4,7 +4,7 @@ export function MenuSplash() {
   return (
     <div role="status" aria-label="Carregando cardápio" style={{ minHeight: '100vh', background: '#17120f', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 60 }}>
       {BRAND.wideLogo ? (
-        <img src={BRAND.wideLogo} alt={BRAND.name} width={1680} height={600} style={{ width: 220, maxWidth: '80vw', height: 'auto' }} />
+        <img src={BRAND.wideLogo} alt={BRAND.name} style={{ width: 148, height: 148, maxWidth: '80vw', objectFit: 'contain' }} />
       ) : (
         <img src={BRAND.logo} alt="" width={128} height={128} style={{ borderRadius: '50%', border: '2px solid #e8b64a' }} />
       )}
