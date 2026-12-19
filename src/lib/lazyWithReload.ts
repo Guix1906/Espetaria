@@ -21,6 +21,12 @@ export async function hardReloadPage(): Promise<void> {
       await Promise.all(keys.map((key) => caches.delete(key).catch(() => false)));
     }
   } catch { /* fallback abaixo */ }
+  try {
+    const next = new URL(window.location.href);
+    next.searchParams.set('_v', String(Date.now()));
+    window.location.replace(next.toString());
+    return;
+  } catch { /* fallback abaixo */ }
   window.location.reload();
 }
 
