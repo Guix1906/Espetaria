@@ -141,7 +141,7 @@ export function todayISO(offsetDays = 0) {
 }
 
 /** Busca paginada (o Supabase limita 1000 linhas por consulta). */
-async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+export async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
   for (let page = 0; page < 50; page++) {
     const { data, error } = await build(page * 1000, page * 1000 + 999);

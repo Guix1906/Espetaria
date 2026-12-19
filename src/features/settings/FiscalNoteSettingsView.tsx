@@ -97,7 +97,7 @@ const DEFAULT_PERMISSIONS: FiscalPermissions = {
 
 const STORAGE_KEY = `ponto.fiscal.config.v1.${BRAND.id}`;
 
-function buildInitialState(storeSettings: { name: string; cnpj: string; phone: string }): FiscalState {
+export function loadFiscalState(storeSettings: { name: string; cnpj: string; phone: string }): FiscalState {
   const isSanduba = BRAND.id === 'pontox';
   const base: FiscalState = {
     cnpj: isSanduba ? '24.818.910/0001-44' : storeSettings.cnpj || '',
@@ -157,7 +157,7 @@ export const FiscalNoteSettingsView: React.FC = () => {
   const [step, setStep] = useState<FiscalStep>('config');
   const [configTab, setConfigTab] = useState<ConfigSubTab>('company');
   const [taxTab, setTaxTab] = useState<TaxSubTab>('methods');
-  const [state, setState] = useState<FiscalState>(() => buildInitialState(settings));
+  const [state, setState] = useState<FiscalState>(() => loadFiscalState(settings));
   const [certPasswordDraft, setCertPasswordDraft] = useState('');
   const [showCertPassword, setShowCertPassword] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);

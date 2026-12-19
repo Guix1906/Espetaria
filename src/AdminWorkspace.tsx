@@ -16,6 +16,7 @@ import { useTableStore } from './stores/useTableStore';
 
 const MasterDashboardView = lazyNamed(() => import('./features/admin/MasterDashboardView'), 'MasterDashboardView');
 const FinanceView = lazyNamed(() => import('./features/finance/FinanceView'), 'FinanceView');
+const FiscalNotesView = lazyNamed(() => import('./features/fiscal/FiscalNotesView'), 'FiscalNotesView');
 const ReportsView = lazyNamed(() => import('./features/reports/ReportsView'), 'ReportsView');
 const AuditLogView = lazyNamed(() => import('./features/audit/AuditLogView'), 'AuditLogView');
 const CashierModule = lazyNamed(() => import('./features/cashier/CashierModule'), 'CashierModule');
@@ -34,6 +35,7 @@ const screenLoading = <p className="py-16 text-center text-sm text-ink-muted" ro
 const TAB_HASH_MAP: Record<ActiveTab, string> = {
   master: '#/painel/visao-geral',
   finance: '#/painel/financeiro',
+  fiscal: '#/painel/notas-fiscais',
   reports: '#/painel/relatorios',
   waiter: '#/painel/salao',
   tables: '#/painel/mesas',
@@ -99,6 +101,11 @@ export function AdminWorkspace() {
     } catch {}
   };
 
+  const openFiscalSettings = () => {
+    try { localStorage.setItem('ponto.settings.tab', 'fiscal'); } catch {}
+    setActiveTab('settings');
+  };
+
   // Se o usuário clicar em Voltar/Avançar no navegador, sincroniza a tela
   useEffect(() => {
     const handleHash = () => {
@@ -158,6 +165,7 @@ export function AdminWorkspace() {
             {activeTab === 'whatsapp' && <WhatsAppView onNavigateTab={setActiveTab} />}
             {activeTab === 'products' && <ProductCatalogManageView />}
             {activeTab === 'finance' && <FinanceView />}
+            {activeTab === 'fiscal' && <FiscalNotesView onOpenSettings={openFiscalSettings} />}
             {activeTab === 'reports' && <ReportsView />}
             {activeTab === 'master' && <MasterDashboardView onOpenShiftClick={() => setIsShiftModalOpen(true)} onNavigateTab={setActiveTab} />}
             {activeTab === 'stock' && <DailyStockView onOpenShiftClick={() => setIsShiftModalOpen(true)} />}

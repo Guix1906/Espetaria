@@ -1,4 +1,5 @@
 import type { AppRole } from '../../types/enums';
+import { BRAND } from '../../lib/brand';
 import {
   BarChart3,
   Bike,
@@ -9,17 +10,19 @@ import {
   PackagePlus,
   QrCode,
   Receipt,
+  ReceiptText,
   Settings,
   ShieldCheck,
   Users,
   Utensils,
 } from 'lucide-react';
 
-export type ActiveTab = 'waiter' | 'tables' | 'kds' | 'cashier' | 'delivery' | 'menu' | 'whatsapp' | 'products' | 'master' | 'finance' | 'reports' | 'stock' | 'audit' | 'team' | 'settings';
+export type ActiveTab = 'waiter' | 'tables' | 'kds' | 'cashier' | 'delivery' | 'menu' | 'whatsapp' | 'products' | 'master' | 'finance' | 'fiscal' | 'reports' | 'stock' | 'audit' | 'team' | 'settings';
 
 export const PAGE_TITLES: Record<ActiveTab, string> = {
   master: 'Visão geral',
   finance: 'Financeiro',
+  fiscal: 'Notas fiscais',
   reports: 'Relatórios',
   waiter: 'Salão',
   tables: 'Salão',
@@ -51,6 +54,7 @@ export const NAVIGATION_GROUPS = [
     label: 'Administração',
     items: [
       { id: 'finance', icon: Landmark },
+      { id: 'fiscal', icon: ReceiptText },
       { id: 'reports', icon: BarChart3 },
       { id: 'products', icon: PackagePlus },
       { id: 'menu', icon: QrCode },
@@ -66,7 +70,7 @@ const ALL_TABS = Object.keys(PAGE_TITLES) as ActiveTab[];
 /** Telas que cada papel pode acessar (a primeira é a tela inicial). */
 export const ROLE_TABS: Record<AppRole, ActiveTab[]> = {
   MASTER: ['master', ...ALL_TABS.filter((t) => t !== 'master')],
-  GERENTE: ['master', 'waiter', 'tables', 'delivery', 'kds', 'cashier', 'stock', 'finance', 'reports', 'products', 'menu', 'team', 'audit', 'settings', 'whatsapp'],
+  GERENTE: ['master', 'waiter', 'tables', 'delivery', 'kds', 'cashier', 'stock', 'finance', 'fiscal', 'reports', 'products', 'menu', 'team', 'audit', 'settings', 'whatsapp'],
   CAIXA: ['cashier', 'waiter', 'tables', 'delivery', 'menu'],
   CHURRASQUEIRA: ['kds', 'stock'],
   COZINHA: ['kds', 'stock'],
@@ -76,5 +80,6 @@ export const ROLE_TABS: Record<AppRole, ActiveTab[]> = {
 };
 
 export function tabsForRole(role: AppRole): ActiveTab[] {
-  return ROLE_TABS[role] ?? [];
+  // Notas fiscais: por enquanto só no Sanduba do Del
+  return (ROLE_TABS[role] ?? []).filter((tab) => tab !== 'fiscal' || BRAND.id === 'pontox');
 }

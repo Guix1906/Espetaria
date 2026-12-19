@@ -109,6 +109,8 @@ explicar passo a passo, em linguagem simples, e sempre verificar no navegador).
 - Aviso de sem conexão (12/12, depois do PC da loja perder a internet às 22:28 de 11/12 e a tela "sumir com as mesas"): `useConnectionStore` (falha seguida do servidor em `hydrateAll`/`pollOperationalDelta`, `connectionProblem` testado) + `ConnectionBanner` no topo do painel e do garçom (8 s de tolerância, botão "Tentar de novo"). Com o banco, `tables` começa vazio (as 60 de exemplo ficam só na demonstração) e o Salão diz "Carregando as mesas…"/"Sem conexão com o servidor" até as mesas chegarem.
 - Combo que zerou fica com `available=false` no banco e a abertura do turno so libera o espeto contado: no garcom, combo com saldo vale pelo saldo (`getProductAvailability`).
 
+- Notas fiscais (19/12, só no Sanduba do Del; `tabsForRole` esconde na Sabor da Carne): tela `FiscalNotesView` + `src/features/fiscal/fiscalSales.ts` (testado), uma linha por VENDA (mesa encerrada com pagamento ou pedido de delivery), seleção em lote, conferência de pendências e planilha. NÃO emite: falta emissor/SEFAZ, certificado guardado com segurança, configuração fiscal no banco (hoje `localStorage`, por aparelho), tabela de notas e débito/crédito no cartão do delivery. O cliente emite hoje por outro sistema: não reutilizar a numeração.
+
 ## Chaves e credenciais — NÃO pedir ao usuário
 Antes de pedir qualquer chave, procurar nos lugares abaixo e verificar o login. Nunca mostrar valores no chat, em código ou em commits.
 - **Vercel (site)**: chaves de deploy e variáveis do site ficam NA VERCEL (projeto `espetaria`, conta `guigos191-1905`):
