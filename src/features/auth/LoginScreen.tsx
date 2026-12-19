@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { LockKeyhole } from 'lucide-react';
 import { AccessTabs, AuthShell, ForgotPassword, PasswordField, authButton, authError, authInput, authLabel, friendlyAuthError, rememberEmail, rememberedEmail } from './AuthShell';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { BRAND } from '../../lib/brand';
 
 export function LoginScreen() {
   const { signIn } = useAuthStore();
@@ -12,7 +13,7 @@ export function LoginScreen() {
 
   // A loja já tem administrador: a tela de "criar administrador" foi retirada (pedido do dono, 14/11).
   useEffect(() => {
-    document.title = 'Entrar | Ponto';
+    document.title = `Entrar | ${BRAND.shortName}`;
   }, []);
 
   const submit = async (event: FormEvent) => {

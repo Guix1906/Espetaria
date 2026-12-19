@@ -14,17 +14,52 @@ export function AuthShell({ children }: { children: ReactNode }) {
   // Nome da loja vem de restaurant_settings (sem valor fixo no código)
   const storeLabel = useSettingsStore((s) => s.settings.name);
   if (BRAND.wideLogo) {
-    // Restaurante com marca própria (Ponto X): tela inteira, marca do restaurante em destaque
+    // Restaurante com marca própria: vitrine bordô + dourado com a logomarca em destaque absoluto
     return (
-      <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row">
-        <aside className="relative flex shrink-0 flex-col items-center justify-center gap-3 overflow-hidden bg-[radial-gradient(120%_80%_at_50%_35%,#2a2224_0%,#141012_55%,#0b0909_100%)] px-6 pb-6 text-canvas lg:w-1/2 lg:gap-6 lg:p-16" style={{ paddingTop: 'max(1.5rem, env(safe-area-inset-top))' }}>
-          <PontoSymbol className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 opacity-[0.08] lg:h-[760px] lg:w-[760px]" color="#D7141E" />
-          <img src={BRAND.wideLogo} alt={BRAND.name} width={512} height={512} className="relative h-auto w-[190px] max-w-full object-contain sm:w-[230px] lg:w-[380px] drop-shadow-[0_14px_34px_rgba(0,0,0,0.45)]" />
-          <div className="relative hidden h-px w-20 bg-[#E8B64A]/50 lg:block" aria-hidden="true" />
-          <p className="relative hidden text-center text-sm tracking-wide text-[#FBE9DF]/75 lg:block">Salão, cozinha e delivery em um só lugar.</p>
+      <div className="flex min-h-[100dvh] w-full flex-col bg-[#FBF8F3] lg:flex-row">
+        <aside
+          className="relative flex shrink-0 flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(circle_at_50%_46%,#6E1418_0%,#3B0A0D_44%,#1A0507_82%,#0F0304_100%)] px-6 pb-8 text-canvas lg:w-[54%] lg:gap-7 lg:p-16"
+          style={{ paddingTop: 'max(2rem, env(safe-area-inset-top))' }}
+        >
+          {/* Halo dourado quente exatamente atrás do brasão */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(242,193,95,0.28)_0%,rgba(212,145,45,0.11)_42%,rgba(0,0,0,0)_72%)] sm:h-[360px] sm:w-[360px] lg:h-[620px] lg:w-[620px]"
+          />
+          {/* Anéis finos dourados emoldurando a marca */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[270px] w-[270px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#E8B64A]/15 sm:h-[330px] sm:w-[330px] lg:h-[560px] lg:w-[560px]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden lg:block absolute left-1/2 top-1/2 h-[660px] w-[660px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#E8B64A]/[0.08]"
+          />
+          {/* Logomarca principal */}
+          <div className="relative flex flex-col items-center">
+            <img
+              src={BRAND.wideLogo}
+              alt={BRAND.name}
+              width={800}
+              height={800}
+              className="relative h-auto w-[216px] max-w-full object-contain drop-shadow-[0_22px_48px_rgba(0,0,0,0.68)] sm:w-[270px] lg:w-[440px] xl:w-[490px]"
+            />
+          </div>
+          <div className="relative hidden flex-col items-center gap-3 lg:flex">
+            <div className="flex items-center gap-3" aria-hidden="true">
+              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#E8B64A]/70" />
+              <span className="h-1.5 w-1.5 rotate-45 bg-[#E8B64A]/80" />
+              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#E8B64A]/70" />
+            </div>
+            <p className="text-center text-[13px] font-medium uppercase tracking-[0.22em] text-[#F5E7C8]/80">
+              Salão, cozinha e delivery
+            </p>
+          </div>
         </aside>
-        <main className="flex flex-1 flex-col justify-start bg-white px-5 py-8 sm:px-12 sm:py-10 lg:justify-center lg:px-[72px]">
-          <div className="mx-auto w-full max-w-sm">{children}</div>
+        <main className="relative flex flex-1 flex-col justify-start bg-[#FBF8F3] px-5 py-8 sm:px-12 sm:py-10 lg:justify-center lg:px-14 xl:px-20">
+          <div className="mx-auto w-full max-w-[400px] lg:rounded-2xl lg:border lg:border-[#E8DFCE] lg:bg-white lg:p-9 lg:shadow-[0_24px_60px_-28px_rgba(62,15,18,0.22)]">
+            {children}
+          </div>
         </main>
       </div>
     );
