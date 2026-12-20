@@ -42,8 +42,13 @@ export function loadConfig(env = process.env) {
     CASHIER: parsePrinterAddress(env.PRINTER_CASHIER),
   };
 
+  // Loja: "public" = Sabor da Carne (padrão), "pontox" = Sanduba do Del
+  const dbSchema = (env.DB_SCHEMA || 'public').trim();
+  if (!/^[a-z_][a-z0-9_]*$/.test(dbSchema)) throw new Error(`DB_SCHEMA inválido: "${env.DB_SCHEMA}"`);
+
   return {
     mode,
+    dbSchema,
     supabaseUrl: env.SUPABASE_URL || '',
     serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
     // Acesso restrito (recomendado): chave pública + usuário que só mexe na fila de impressão

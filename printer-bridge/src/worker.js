@@ -129,8 +129,13 @@ export class PrintWorker {
     if (!config.supabaseUrl || (!this.restricted && !config.serviceRoleKey)) {
       throw new Error('Defina no .env: SUPABASE_URL + SUPABASE_ANON_KEY + PRINTER_EMAIL + PRINTER_PASSWORD (recomendado) ou SUPABASE_SERVICE_ROLE_KEY.');
     }
+    if (config.dbSchema !== 'public' && this.restricted) {
+      throw new Error(`O acesso restrito (PRINTER_EMAIL) só existe na Sabor da Carne. Para DB_SCHEMA=${config.dbSchema} use SUPABASE_SERVICE_ROLE_KEY.`);
+    }
     this.config = config;
     this.supabase = createClient(config.supabaseUrl, this.restricted ? config.anonKey : config.serviceRoleKey, {
+      // Qual loja: public = Sabor da Carne, pontox = Sanduba do Del
+      db: { schema: config.dbSchema },
       auth: { persistSession: false, autoRefreshToken: this.restricted },
       // Queda de internet: sem limite de tempo uma consulta pode ficar pendurada para sempre e travar a fila.
       global: { fetch: fetchWithTimeout(config.requestTimeoutMs || 15000) },
@@ -181,11 +186,11 @@ export class PrintWorker {
 
     this.channel = this.supabase
       .channel('print-queue-bridge')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'print_queue' }, () => this.tick())
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'print_queue' }, (payload) => {
+      .on('postgres_changes', { event: 'INSERT', schema: this.config.dbSchema, table: 'print_queue' }, () => this.tick())
+      .on('postgres_changes', { event: 'UPDATE', schema: this.config.dbSchema, table: 'print_queue' }, (payload) => {
         if (payload.new?.status === 'PENDING') this.tick();
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'restaurant_settings' }, () => {
+      .on('postgres_changes', { event: 'UPDATE', schema: this.config.dbSchema, table: 'restaurant_settings' }, () => {
         this.templatesAt = 0;
         log('[bridge] Modelos de impressão invalidados (config alterada).');
       })
