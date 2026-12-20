@@ -14,17 +14,17 @@ export function AuthShell({ children }: { children: ReactNode }) {
   // Nome da loja vem de restaurant_settings (sem valor fixo no código)
   const storeLabel = useSettingsStore((s) => s.settings.name);
   if (BRAND.wideLogo) {
-    // Restaurante com marca própria: vitrine grafite carvão + vermelho com a logomarca em destaque absoluto
+    // Restaurante com marca própria: vitrine grafite carvão + branco minimalista com a logomarca em destaque absoluto
     return (
       <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row">
         <aside
-          className="relative flex shrink-0 flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(circle_at_50%_46%,#232323_0%,#141414_48%,#0D0D0D_84%,#070707_100%)] px-6 pb-8 text-canvas lg:w-[54%] lg:gap-7 lg:p-16"
+          className="relative flex shrink-0 flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(circle_at_50%_46%,#242426_0%,#141414_48%,#0D0D0D_84%,#070707_100%)] px-6 pb-8 text-canvas lg:w-[54%] lg:gap-7 lg:p-16"
           style={{ paddingTop: 'max(2rem, env(safe-area-inset-top))' }}
         >
-          {/* Halo vermelho suave exatamente atrás do brasão */}
+          {/* Halo suave branco/prata exatamente atrás do brasão */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(185,28,28,0.28)_0%,rgba(127,29,29,0.10)_42%,rgba(0,0,0,0)_72%)] sm:h-[360px] sm:w-[360px] lg:h-[620px] lg:w-[620px]"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.14)_0%,rgba(255,255,255,0.04)_42%,rgba(0,0,0,0)_72%)] sm:h-[360px] sm:w-[360px] lg:h-[620px] lg:w-[620px]"
           />
           {/* Anéis finos neutros emoldurando a marca */}
           <div
@@ -47,9 +47,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </div>
           <div className="relative hidden flex-col items-center gap-3 lg:flex">
             <div className="flex items-center gap-3" aria-hidden="true">
-              <span className="h-px w-12 bg-gradient-to-r from-transparent to-red-500/70" />
-              <span className="h-1.5 w-1.5 rotate-45 bg-red-500/80" />
-              <span className="h-px w-12 bg-gradient-to-l from-transparent to-red-500/70" />
+              <span className="h-px w-12 bg-gradient-to-r from-transparent to-white/45" />
+              <span className="h-1.5 w-1.5 rotate-45 bg-white/60" />
+              <span className="h-px w-12 bg-gradient-to-l from-transparent to-white/45" />
             </div>
             <p className="text-center text-[13px] font-medium uppercase tracking-[0.22em] text-zinc-300/80">
               Salão, cozinha e delivery
