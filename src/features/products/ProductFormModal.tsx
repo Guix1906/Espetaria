@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, 
   Flame, 
@@ -240,7 +241,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/40 backdrop-blur-sm">
       <div className="bg-white border border-stone-200 rounded-3xl w-full max-w-2xl shadow-floating overflow-hidden flex flex-col max-h-[92vh] text-stone-900">
         
@@ -624,6 +625,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         </form>
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
