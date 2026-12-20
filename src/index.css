@@ -309,7 +309,7 @@
   .app-fade-in, .pulse-attention, .skeleton-shimmer { animation: none !important; }
 }
 
-/* Sanduba do Del (pontox): paleta bordô profundo + dourado + creme quente (só quando VITE_BRAND=pontox) */
+/* Sanduba do Del (pontox): paleta bordô profundo + dourado + fundo branco limpo (só quando VITE_BRAND=pontox) */
 html[data-brand="pontox"] {
   --font-app: 'Urbanist', 'Segoe UI', system-ui, sans-serif;
   --font-num: var(--font-app);
@@ -318,13 +318,13 @@ html[data-brand="pontox"] {
   --color-brand-300: 210 138 140; --color-brand-400: 170 72 76; --color-brand-500: 110 20 24;
   --color-brand-600: 88 15 19; --color-brand-700: 72 12 16; --color-brand-800: 54 9 12;
   --color-brand-900: 38 7 9; --color-brand-950: 22 5 6;
-  /* Creme quente e neutros aconchegantes */
-  --color-canvas: 251 248 243; --color-surface: 255 255 255; --color-surface-soft: 248 243 235;
-  --color-surface-muted: 241 234 223; --color-ink: 38 24 22; --color-ink-secondary: 84 64 61;
-  --color-ink-muted: 122 101 95; --color-line: 232 223 206; --color-line-strong: 209 195 174;
-  --tinta-50: 252 250 247; --tinta-100: 245 240 232; --tinta-200: 232 223 206; --tinta-300: 212 198 178;
-  --tinta-400: 174 156 138; --tinta-500: 128 110 98; --tinta-600: 98 81 73; --tinta-700: 74 59 54;
-  --tinta-800: 52 39 36; --tinta-900: 34 23 21; --tinta-950: 20 12 11;
+  /* Fundo branco puro e neutros limpos */
+  --color-canvas: 255 255 255; --color-surface: 255 255 255; --color-surface-soft: 250 250 250;
+  --color-surface-muted: 244 244 245; --color-ink: 32 24 23; --color-ink-secondary: 76 66 64;
+  --color-ink-muted: 116 106 104; --color-line: 229 229 234; --color-line-strong: 204 204 210;
+  --tinta-50: 252 252 252; --tinta-100: 244 244 245; --tinta-200: 228 228 231; --tinta-300: 212 212 216;
+  --tinta-400: 161 161 170; --tinta-500: 113 113 122; --tinta-600: 82 82 91; --tinta-700: 63 63 70;
+  --tinta-800: 39 39 42; --tinta-900: 24 24 27; --tinta-950: 9 9 11;
 }
 html[data-brand="pontox"] .menu-dark {
   --color-canvas: 20 13 12; --color-surface: 28 19 17; --color-surface-soft: 36 25 22; --color-surface-muted: 46 33 29;
@@ -346,7 +346,7 @@ html[data-brand="pontox"] .stat-value,
 html[data-brand="pontox"] th,
 html[data-brand="pontox"] td,
 html[data-brand="pontox"] .apexcharts-canvas text { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
-html[data-brand="pontox"] body { background: #FBF8F3; }
+html[data-brand="pontox"] body { background: #FFFFFF; }
 html[data-brand="pontox"] .app-sidebar {
   background: linear-gradient(180deg, #320B0E 0%, #1C0708 62%, #130405 100%);
   color: rgb(243 233 218);

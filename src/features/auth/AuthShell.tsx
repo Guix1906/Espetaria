@@ -16,7 +16,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
   if (BRAND.wideLogo) {
     // Restaurante com marca própria: vitrine bordô + dourado com a logomarca em destaque absoluto
     return (
-      <div className="flex min-h-[100dvh] w-full flex-col bg-[#FBF8F3] lg:flex-row">
+      <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row">
         <aside
           className="relative flex shrink-0 flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(circle_at_50%_46%,#6E1418_0%,#3B0A0D_44%,#1A0507_82%,#0F0304_100%)] px-6 pb-8 text-canvas lg:w-[54%] lg:gap-7 lg:p-16"
           style={{ paddingTop: 'max(2rem, env(safe-area-inset-top))' }}
@@ -56,8 +56,8 @@ export function AuthShell({ children }: { children: ReactNode }) {
             </p>
           </div>
         </aside>
-        <main className="relative flex flex-1 flex-col justify-start bg-[#FBF8F3] px-5 py-8 sm:px-12 sm:py-10 lg:justify-center lg:px-14 xl:px-20">
-          <div className="mx-auto w-full max-w-[400px] lg:rounded-2xl lg:border lg:border-[#E8DFCE] lg:bg-white lg:p-9 lg:shadow-[0_24px_60px_-28px_rgba(62,15,18,0.22)]">
+        <main className="relative flex flex-1 flex-col justify-start bg-white px-5 py-8 sm:px-12 sm:py-10 lg:justify-center lg:px-14 xl:px-20">
+          <div className="mx-auto w-full max-w-[400px] lg:rounded-2xl lg:border lg:border-line lg:bg-white lg:p-9 lg:shadow-[0_24px_60px_-28px_rgba(62,15,18,0.16)]">
             {children}
           </div>
         </main>
