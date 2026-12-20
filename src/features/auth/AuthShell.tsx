@@ -18,7 +18,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
     return (
       <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row">
         <aside
-          className="relative flex shrink-0 flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(circle_at_50%_46%,#6E1418_0%,#3B0A0D_44%,#1A0507_82%,#0F0304_100%)] px-6 pb-8 text-canvas lg:w-[54%] lg:gap-7 lg:p-16"
+          className="relative flex shrink-0 flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(circle_at_50%_46%,#1E293B_0%,#0F172A_48%,#080D1A_84%,#040710_100%)] px-6 pb-8 text-canvas lg:w-[54%] lg:gap-7 lg:p-16"
           style={{ paddingTop: 'max(2rem, env(safe-area-inset-top))' }}
         >
           {/* Halo dourado quente exatamente atrás do brasão */}
