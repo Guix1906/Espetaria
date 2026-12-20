@@ -42,6 +42,16 @@ for (const l of receipt.styled) {
     images.push({ input: await sharp(px, { raw: { width: w, height: h, channels: 1 } }).png().toBuffer(), top: y, left: l.align === 'center' ? Math.round((W - w) / 2) : 0 });
     y += h; continue;
   }
+  if (l.segments) {
+    const lh2 = CHH * Math.max(...l.segments.map((s) => (s.size === 2 || s.size === 3 ? 2 : 1)));
+    let x2 = 0;
+    for (const s of l.segments) {
+      const sx2 = s.size === 2 ? 2 : 1, sy2 = s.size === 2 || s.size === 3 ? 2 : 1;
+      svgParts.push(`<text xml:space="preserve" transform="translate(${x2} ${y + lh2 - 5 * sy2 - (sy2 === 1 ? 2 : 0)}) scale(${sx2} ${sy2})" font-family="Consolas, 'Courier New', monospace" font-size="20" textLength="${s.text.length * CW}" lengthAdjust="spacingAndGlyphs" font-weight="${s.bold ? 700 : 400}" fill="#111">${esc(s.text)}</text>`);
+      x2 += s.text.length * CW * sx2;
+    }
+    y += lh2; continue;
+  }
   const sx = l.size === 2 ? 2 : 1, sy = l.size === 2 || l.size === 3 ? 2 : 1;
   const lh = CHH * sy;
   const text = l.text ?? '';

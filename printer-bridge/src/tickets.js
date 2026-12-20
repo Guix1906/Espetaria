@@ -178,59 +178,72 @@ export function buildTicket(job, config) {
  * endereço e pagamento juntos, sem etiqueta separada.
  */
 /**
- * Cupom de delivery das lojas com marca (LOGO_FILE, Sanduba do Del): logo pequena,
- * letra grande (altura dupla) e o pedido em blocos: ITENS, ENTREGA, PAGAMENTO.
+ * Cupom de delivery das lojas com marca (LOGO_FILE, Sanduba do Del), no modelo aprovado
+ * pelo dono em 20/12: logo pequena, faixas pretas, rótulos com valor grande, OBS em moldura,
+ * "COBRAR DINHEIRO: R$ x" e agradecimento no rodapé.
  */
 export function brandedDeliveryTicket(r, job, config, tpl) {
   const d = job.delivery || {};
   const payload = job.payload || {};
-  const big = (text) => r.size(3).bold().line(text).bold(false).size(1);
-  const title = (text) => r.align('left').invert().bold().line(` ${text} `.padEnd(r.columns)).bold(false).invert(false);
+  const pickup = isPickup(job);
+  const half = Math.floor(r.columns / 2);
 
-  brandBlock(r, config);
+  // Marca: logo pequena e "* SANDUBA DO DEL *"
+  r.align('center');
+  if (config.logo) r.image(config.logo);
+  r.size(2).bold().line(`* ${String(config.restaurantName || '').toUpperCase()} *`.slice(0, half)).bold(false).size(1);
   if (job.is_reprint) r.invert().bold().line(' 2ª VIA ').bold(false).invert(false);
-  r.feed(1).size(2).bold().line(isPickup(job) ? `RETIRADA #${job.order_number}` : `DELIVERY #${job.order_number}`).bold(false).size(1);
-  r.line(formatTime(d.created_at || job.created_at)).feed(1);
+  const kindTitle = isDineIn(job) ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA' : 'DELIVERY';
+  const head = `${kindTitle} #${job.order_number}`;
+  r.banner(head.length + 7 <= half ? `PEDIDO ${head}` : head, { size: 2 });
+  r.align('center').line(`Data: ${formatTime(d.created_at || job.created_at).replace(', ', ' - ')}`);
+  r.align('left').feed(1);
 
-  title('ITENS');
+  r.banner('=== ITENS DO PEDIDO ===');
   for (const item of job.items || []) {
-    big(`${item.quantity}x ${item.name}`);
-    if (tpl.show_doneness !== false && item.doneness) r.bold().line(`   Ponto: ${DONENESS[item.doneness] || item.doneness}`).bold(false);
+    r.size(3).bold().line(`${item.quantity}x ${String(item.name).toUpperCase()}`).bold(false).size(1);
+    if (tpl.show_doneness !== false && item.doneness) r.bold().line(`   PONTO: ${DONENESS[item.doneness] || item.doneness}`).bold(false);
     if (tpl.show_notes !== false && item.notes) r.bold().line(`   >> ${String(item.notes).toUpperCase()}`).bold(false);
   }
   const orderNotes = payload.order_notes || d.notes;
-  if (orderNotes && !isDineIn(job)) r.feed(1).invert().bold().line(` OBS: ${String(orderNotes).toUpperCase()} `).bold(false).invert(false);
+  if (orderNotes && !isDineIn(job)) r.feed(1).boxed(`OBS: ${String(orderNotes).toUpperCase()}`);
   r.feed(1);
 
-  title(isPickup(job) ? 'RETIRADA' : 'ENTREGA');
-  big(d.customer_name || job.customer_name || 'Cliente');
-  if (d.phone) r.line(`Tel: ${d.phone}`);
-  if (isPickup(job)) {
+  r.banner(pickup ? '=== DADOS DE RETIRADA ===' : '=== DADOS DE ENTREGA ===');
+  r.labeled('CLIENTE: ', d.customer_name || job.customer_name || 'Cliente');
+  if (d.phone) r.line(`TELEFONE: ${d.phone}`);
+  if (pickup) {
     r.bold().line(localLine(job)).bold(false);
   } else {
     const street = [d.address_street, d.address_number].filter(Boolean).join(', ');
-    if (street) big(street);
-    if (d.address_complement) r.line(d.address_complement);
+    if (street) r.labeled('ENDEREÇO: ', street);
+    if (d.address_complement) r.line(`COMPL.: ${d.address_complement}`);
     const hood = d.address_neighborhood || payload.neighborhood;
-    if (hood) big(`Bairro: ${hood}`);
-    if (d.address_reference) r.line(`Ref: ${d.address_reference}`);
+    if (hood) r.labeled('BAIRRO: ', hood);
+    if (d.address_reference) r.line(`REF: ${d.address_reference}`);
   }
   r.feed(1);
 
   if (d.payment_method || d.total != null) {
-    title('PAGAMENTO');
-    if (d.subtotal != null && Number(d.delivery_fee) > 0) {
-      r.pair('Produtos', brl(d.subtotal));
-      r.pair('Taxa de entrega', brl(d.delivery_fee));
+    r.banner('=== PAGAMENTO ===');
+    if (d.subtotal != null) r.pair('Subtotal (produtos):', brl(d.subtotal));
+    if (!pickup && d.delivery_fee != null) r.pair('Taxa de entrega:', brl(d.delivery_fee));
+    r.line('-'.repeat(r.columns));
+    if (d.total != null) {
+      const label = 'TOTAL:'; const value = brl(d.total);
+      r.size(2).bold().line(label + ' '.repeat(Math.max(1, half - label.length - value.length)) + value).bold(false).size(1);
     }
-    r.size(3).bold().pair('TOTAL', d.total != null ? brl(d.total) : '').bold(false).size(1);
-    r.bold().line(payLabel(job, d.payment_method)).bold(false);
+    r.line(`FORMA DE PAGAMENTO: ${payLabel(job, d.payment_method).toUpperCase()}`);
     if (d.payment_method === 'DINHEIRO' && d.cash_change_for) {
-      r.line(`Troco p/ ${brl(d.cash_change_for)}${d.total != null ? ` - levar ${brl(d.cash_change_for - d.total)}` : ''}`);
+      r.line(`Troco para ${brl(d.cash_change_for)}${d.total != null ? ` (levar ${brl(d.cash_change_for - d.total)})` : ''}`);
     }
     const status = paymentStatus(job, d);
-    if (status) r.feed(1).align('center').size(3).invert().bold().line(` ${status} `).bold(false).invert(false).size(1).align('left');
+    if (status) {
+      const text = status.startsWith('COBRAR') && d.total != null ? `[ ${status}: ${brl(d.total)} ]` : `[ ${status} ]`;
+      r.feed(1).align('center').size(3).invert().bold().line(` ${text} `).bold(false).invert(false).size(1);
+    }
   }
+  r.feed(1).align('center').line('Agradecemos a preferência!').line('Volte sempre!').align('left');
   if (tpl.beep || config.beepOnOrder) r.beep();
   r.feed(2).cut();
 }

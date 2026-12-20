@@ -19,6 +19,8 @@ const CP850 = {
   'Í': 0xd6, 'Ó': 0xe0, 'Ô': 0xe2, 'Õ': 0xe5, 'Ö': 0x99,
   'Ú': 0xe9, 'Ü': 0x9a, 'Ç': 0x80, 'Ñ': 0xa5,
   'º': 0xa7, 'ª': 0xa6, '°': 0xf8, '½': 0xab,
+  // Linhas de moldura (CP850)
+  '┌': 0xda, '┐': 0xbf, '└': 0xc0, '┘': 0xd9, '─': 0xc4, '│': 0xb3,
 };
 
 /** Codifica texto em CP850; caracteres desconhecidos viram ASCII sem acento ou "?". */
@@ -96,6 +98,54 @@ export class Receipt {
     }
     if (this.currentAlign === 'right') return chunk.padStart(width);
     return chunk;
+  }
+
+  /**
+   * Rótulo pequeno + valor maior na MESMA linha (ex.: "CLIENTE: Andreia" com o nome em altura dupla).
+   * Se não couber, o valor vai para a linha de baixo.
+   */
+  labeled(label, value, { size = 3, bold = true } = {}) {
+    const text = String(value ?? '');
+    const scale = size === 2 ? 2 : 1;
+    if (label.length + text.length * scale > this.columns) {
+      this.line(label);
+      this.size(size).bold(bold).line(text).bold(false).size(1);
+      return this;
+    }
+    const prevBold = Boolean(this.isBold);
+    this.bytes.push(GS, 0x21, 0x00, ESC, 0x45, 0);
+    this.bytes.push(...encodeCp850(label));
+    this.bytes.push(GS, 0x21, size === 2 ? 0x11 : size === 3 ? 0x01 : 0x00, ESC, 0x45, bold ? 1 : 0);
+    this.bytes.push(...encodeCp850(text), 0x0a);
+    this.bytes.push(GS, 0x21, 0x00, ESC, 0x45, prevBold ? 1 : 0);
+    this.currentSize = 1;
+    this.textLines.push(label + text);
+    this.styled.push({ segments: [{ text: label, size: 1, bold: false }, { text, size, bold }], align: 'left' });
+    return this;
+  }
+
+  /** Texto dentro de uma moldura de linhas, centralizado. */
+  boxed(text, { size = 3 } = {}) {
+    const inner = this.columns - 2;
+    const content = wrap(String(text), inner - 2);
+    const saved = this.currentAlign;
+    this.align('left').size(1).line(`┌${'─'.repeat(inner)}┐`);
+    for (const chunk of content) {
+      const left = Math.floor((inner - chunk.length) / 2);
+      this.size(size).bold().line(`│${' '.repeat(left)}${chunk}${' '.repeat(inner - left - chunk.length)}│`).bold(false).size(1);
+    }
+    this.line(`└${'─'.repeat(inner)}┘`);
+    return this.align(saved);
+  }
+
+  /** Faixa preta de largura inteira com o texto centralizado. */
+  banner(text, { size = 1 } = {}) {
+    const width = size === 2 ? Math.floor(this.columns / 2) : this.columns;
+    const t = String(text).slice(0, width);
+    const left = Math.floor((width - t.length) / 2);
+    const saved = this.currentAlign;
+    this.align('left').size(size).invert().bold().line(' '.repeat(left) + t + ' '.repeat(width - left - t.length)).bold(false).invert(false).size(1);
+    return this.align(saved);
   }
 
   /** Duas colunas: texto à esquerda, valor à direita. */
