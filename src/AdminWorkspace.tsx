@@ -19,6 +19,7 @@ import { useTableStore } from './stores/useTableStore';
 const MasterDashboardView = lazyNamed(() => import('./features/admin/MasterDashboardView'), 'MasterDashboardView');
 const FinanceView = lazyNamed(() => import('./features/finance/FinanceView'), 'FinanceView');
 const FiscalNotesView = lazyNamed(() => import('./features/fiscal/FiscalNotesView'), 'FiscalNotesView');
+const LoyaltyView = lazyNamed(() => import('./features/loyalty/LoyaltyView'), 'LoyaltyView');
 const ReportsView = lazyNamed(() => import('./features/reports/ReportsView'), 'ReportsView');
 const AuditLogView = lazyNamed(() => import('./features/audit/AuditLogView'), 'AuditLogView');
 const CashierModule = lazyNamed(() => import('./features/cashier/CashierModule'), 'CashierModule');
@@ -38,6 +39,7 @@ const TAB_HASH_MAP: Record<ActiveTab, string> = {
   master: '#/painel/visao-geral',
   finance: '#/painel/financeiro',
   fiscal: '#/painel/notas-fiscais',
+  loyalty: '#/painel/fidelidade',
   reports: '#/painel/relatorios',
   waiter: '#/painel/salao',
   tables: '#/painel/mesas',
@@ -168,6 +170,7 @@ export function AdminWorkspace() {
             {activeTab === 'products' && <ProductCatalogManageView />}
             {activeTab === 'finance' && <FinanceView />}
             {activeTab === 'fiscal' && <FiscalNotesView onOpenSettings={openFiscalSettings} />}
+            {activeTab === 'loyalty' && <LoyaltyView />}
             {activeTab === 'reports' && <ReportsView />}
             {activeTab === 'master' && <MasterDashboardView onOpenShiftClick={() => setIsShiftModalOpen(true)} onNavigateTab={setActiveTab} />}
             {activeTab === 'stock' && <DailyStockView onOpenShiftClick={() => setIsShiftModalOpen(true)} />}

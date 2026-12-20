@@ -24,6 +24,7 @@ import { OrderPixBlock, OrderStatusView } from './OrderStatusView';
 import { DeliveryPixPanel } from './DeliveryTrackingModal';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { generateId } from '../../lib/utils';
+import { LoyaltyNotice } from '../loyalty/LoyaltyNotice';
 
 /*
  * Cardápio digital do cliente (/cardapio). Celular: telas por etapa
@@ -724,6 +725,7 @@ export function PublicMenuApp() {
         <label htmlFor="pm-phone" className={labelCls}>WhatsApp</label>
         <input id="pm-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(99) 99999-9999" maxLength={15} value={maskPhone(customer.phone)} onChange={(e) => saveCustomer({ phone: maskPhone(e.target.value) })} className={inputCls} />
         <p className="mt-1.5 text-[13px] text-ink-muted">{tableMode ? 'A equipe usa o seu nome e o WhatsApp para achar o seu pedido.' : 'Enviamos a confirmação e o link de acompanhamento.'}</p>
+        {!tableMode && <LoyaltyNotice phone={customer.phone} />}
       </div>
       {isDineIn && dineInTables ? (
         <div className={twoCols ? 'col-span-2' : ''}>
