@@ -67,11 +67,6 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
         </div>
         <div className={`del-loader-shadow ${dark ? 'del-loader-shadow-dark' : ''}`} aria-hidden="true" />
       </div>
-      {label && (
-        <span className={`text-sm font-medium tracking-wide ${dark ? 'text-sky-300/90' : 'text-ink-muted'}`}>
-          {label}
-        </span>
-      )}
     </div>
   );
 };
