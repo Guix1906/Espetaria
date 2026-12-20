@@ -26,6 +26,7 @@ explicar passo a passo, em linguagem simples, e sempre verificar no navegador).
 - Demonstração local (sem banco, entra direto como Master): `.claude/launch.json` → "demo" (porta 3003).
 - `npx tsc --noEmit -p .` · `npx vitest run` (210 testes) · `npx vite build` (sempre build normal, nunca `--mode demo`, antes de publicar).
 - printer-bridge: `cd printer-bridge; npm start` (modo `PRINT_MODE=simulate` grava cupons em `impressoes-simuladas/`). Testes: `npx vitest run`.
+  Impressora no USB (20/12): `PRINTER_*=usb:NOME` (compartilhada neste PC) ou `\\PC\NOME` (outro PC); envia RAW com `copy /b` e testa com `net view` (`transport.js`, teste `usb_share.test.js`). Só no Windows.
   Para o dono (duplo clique): `1-CONFIGURAR-IMPRESSORAS.bat` (assistente `src/setup.js`: pergunta IPs, testa porta 9100, grava `.env`),
   `2-IMPRIMIR-TESTE.bat` (check + `test-print ALL`), `3-INICIAR-IMPRESSAO.bat` (worker).
 

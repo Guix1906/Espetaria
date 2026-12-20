@@ -40,9 +40,10 @@ export function upsertEnv(text, updates) {
 export function normalizeAddress(input) {
   const parsed = parsePrinterAddress(input);
   if (!parsed) return '';
+  if (parsed.kind === 'share') return parsed.label; // impressora USB compartilhada no Windows
   const parts = parsed.host.split('.');
   const isIp = parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
-  if (!isIp) throw new Error(`"${parsed.host}" não parece um IP (exemplo: 192.168.0.50).`);
+  if (!isIp) throw new Error(`"${parsed.host}" não parece um IP (exemplo: 192.168.0.50). Impressora no USB: usb:NOME ou \\\\COMPUTADOR\\NOME.`);
   if (parsed.host.endsWith('.0') || parsed.host.endsWith('.255')) throw new Error(`"${parsed.host}" não é um IP de impressora válido.`);
   return parsed.label;
 }
@@ -61,7 +62,11 @@ async function main() {
   console.log('\n=== Configuração das impressoras — Ponto / Sabor da Carne ===\n');
   console.log('Dica: para descobrir o IP, desligue a impressora, segure o botão FEED e ligue.');
   console.log('Ela imprime uma folha de configuração com o "IP Address".\n');
-  console.log('Em cada pergunta: digite o IP, aperte Enter para manter o atual, ou "-" para deixar vazio.\n');
+  console.log('Impressora ligada no USB de um notebook: compartilhe-a no Windows (Propriedades da impressora →');
+  console.log('Compartilhamento) com um nome curto, sem espaço, por exemplo COZINHA. Depois digite:');
+  console.log('  usb:COZINHA             se ela está ligada NESTE computador');
+  console.log('  \\\\NOTEBOOK2\\COZINHA     se ela está ligada em outro computador da loja\n');
+  console.log('Em cada pergunta: digite o IP (ou o nome acima), aperte Enter para manter o atual, ou "-" para deixar vazio.\n');
 
   // Remove a marca invisível (BOM) que o Bloco de Notas às vezes coloca no início
   let text = (fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : fs.readFileSync(EXAMPLE_FILE, 'utf8')).replace(/^﻿/, '');
@@ -83,7 +88,7 @@ async function main() {
     let current = readEnvValue(text, field.key) || '';
     if (current.startsWith('192.168.0.0')) current = ''; // valor de exemplo
     for (;;) {
-      const answer = await ask(`${field.label}\n  IP atual: ${current || '(vazio)'}\n  Novo IP: `);
+      const answer = await ask(`${field.label}\n  Atual: ${current || '(vazio)'}\n  Novo IP ou usb:NOME: `);
       const value = answer === '' ? current : answer === '-' ? '' : answer;
       if (!value) {
         if (field.required) console.log('  Atenção: sem IP, os cupons deste setor não serão impressos.');

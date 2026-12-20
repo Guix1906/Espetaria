@@ -4,14 +4,29 @@ import os from 'node:os';
 /**
  * Converte "192.168.0.50", "192.168.0.50:9100" ou "tcp://192.168.0.50:9100"
  * em { host, port }. Retorna null se vazio.
+ *
+ * Impressora USB compartilhada no Windows (20/12):
+ *   "usb:COZINHA"            -> impressora deste computador, compartilhada como COZINHA
+ *   "\\NOTEBOOK2\COZINHA"    -> impressora compartilhada em outro computador da rede
+ * vira { kind: 'share', host, name, path, label }.
  */
 export function parsePrinterAddress(value) {
   if (!value || !value.trim()) return null;
-  const clean = value.trim().replace(/^tcp:\/\//i, '');
+  const text = value.trim();
+  const local = text.match(/^(?:usb|compartilhada|share):\s*(.*)$/i);
+  const unc = text.match(/^[\\/]{2}([^\\/]+)[\\/]+([^\\/]+?)[\\/]*$/);
+  if (local || unc) {
+    const host = unc ? unc[1] : 'localhost';
+    const name = (unc ? unc[2] : local[1]).trim();
+    if (!name || /["*?<>|]/.test(name)) throw new Error(`Nome de impressora compartilhada inválido: "${value}"`);
+    const path = `\\\\${host}\\${name}`;
+    return { kind: 'share', host, name, path, label: path };
+  }
+  const clean = text.replace(/^tcp:\/\//i, '');
   const [host, portText] = clean.split(':');
   const port = portText ? parseInt(portText, 10) : 9100;
   if (!host || Number.isNaN(port)) throw new Error(`Endereço de impressora inválido: "${value}"`);
-  return { host, port, label: `${host}:${port}` };
+  return { kind: 'tcp', host, port, label: `${host}:${port}` };
 }
 
 export function loadConfig(env = process.env) {
