@@ -309,7 +309,7 @@
   .app-fade-in, .pulse-attention, .skeleton-shimmer { animation: none !important; }
 }
 
-/* Sanduba do Del (pontox): paleta Azul Marinho + Dourado + Branco puro (só quando VITE_BRAND=pontox) */
+/* Sanduba do Del (pontox): paleta Azul Marinho + Azul Royal + Branco puro (só quando VITE_BRAND=pontox) */
 html[data-brand="pontox"] {
   --font-app: 'Urbanist', 'Segoe UI', system-ui, sans-serif;
   --font-num: var(--font-app);
@@ -329,7 +329,7 @@ html[data-brand="pontox"] {
 html[data-brand="pontox"] .menu-dark {
   --color-canvas: 11 17 32; --color-surface: 17 24 39; --color-surface-soft: 23 32 51; --color-surface-muted: 30 41 59;
   --color-line: 51 65 85; --color-line-strong: 71 85 105;
-  --color-brand-500: 217 119 6; --color-brand-600: 180 83 9; --color-brand-700: 245 190 79;
+  --color-brand-500: 37 99 235; --color-brand-600: 29 78 216; --color-brand-700: 96 165 250;
 }
 html[data-brand="pontox"] .menu-dark button:disabled {
   opacity: 0.72;
@@ -347,15 +347,20 @@ html[data-brand="pontox"] th,
 html[data-brand="pontox"] td,
 html[data-brand="pontox"] .apexcharts-canvas text { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 html[data-brand="pontox"] body { background: #FFFFFF; }
+html[data-brand="pontox"] .app-topbar {
+  background: #0B1221;
+  align-items: center;
+  border-bottom: 1px solid rgba(59, 130, 246, 0.22);
+}
 html[data-brand="pontox"] .app-sidebar {
   background: linear-gradient(180deg, #0F172A 0%, #0B1221 62%, #070C17 100%);
   color: rgb(226 232 240);
-  border-right: 1px solid rgba(217, 119, 6, 0.28);
+  border-right: 1px solid rgba(59, 130, 246, 0.24);
 }
 html[data-brand="pontox"] .app-sidebar a[aria-current="page"],
 html[data-brand="pontox"] .app-sidebar button[aria-current="page"] {
-  background: rgba(217, 119, 6, 0.16);
-  color: #FCD34D;
+  background: rgba(59, 130, 246, 0.18);
+  color: #93C5FD;
 }
 html[data-brand="pontox"] .surface-card {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -18px rgba(15, 23, 42, 0.14);
@@ -425,7 +430,7 @@ select {
   position: absolute;
   inset: 5%;
   border-radius: 9999px;
-  background: radial-gradient(circle, rgba(217, 119, 6, 0.35), rgba(245, 190, 79, 0.9));
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.35), rgba(147, 197, 253, 0.85));
   transform: translateZ(0px);
   opacity: 0.45;
 }
@@ -441,7 +446,7 @@ select {
   animation: del-shadow 2.4s ease-in-out infinite;
 }
 .del-loader-shadow-dark {
-  background: radial-gradient(ellipse at center, rgba(245, 190, 79, 0.28) 0%, rgba(0, 0, 0, 0) 72%);
+  background: radial-gradient(ellipse at center, rgba(96, 165, 250, 0.32) 0%, rgba(0, 0, 0, 0) 72%);
 }
 @keyframes del-spin-3d {
   0%   { transform: rotateY(0deg) rotateX(6deg); }

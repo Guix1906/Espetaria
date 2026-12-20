@@ -14,26 +14,26 @@ export function AuthShell({ children }: { children: ReactNode }) {
   // Nome da loja vem de restaurant_settings (sem valor fixo no código)
   const storeLabel = useSettingsStore((s) => s.settings.name);
   if (BRAND.wideLogo) {
-    // Restaurante com marca própria: vitrine bordô + dourado com a logomarca em destaque absoluto
+    // Restaurante com marca própria: vitrine azul marinho + azul royal com a logomarca em destaque absoluto
     return (
       <div className="flex min-h-[100dvh] w-full flex-col bg-white lg:flex-row">
         <aside
           className="relative flex shrink-0 flex-col items-center justify-center gap-4 overflow-hidden bg-[radial-gradient(circle_at_50%_46%,#1E293B_0%,#0F172A_48%,#080D1A_84%,#040710_100%)] px-6 pb-8 text-canvas lg:w-[54%] lg:gap-7 lg:p-16"
           style={{ paddingTop: 'max(2rem, env(safe-area-inset-top))' }}
         >
-          {/* Halo dourado quente exatamente atrás do brasão */}
+          {/* Halo azul frio exatamente atrás do brasão */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(242,193,95,0.28)_0%,rgba(212,145,45,0.11)_42%,rgba(0,0,0,0)_72%)] sm:h-[360px] sm:w-[360px] lg:h-[620px] lg:w-[620px]"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(59,130,246,0.28)_0%,rgba(37,99,235,0.10)_42%,rgba(0,0,0,0)_72%)] sm:h-[360px] sm:w-[360px] lg:h-[620px] lg:w-[620px]"
           />
-          {/* Anéis finos dourados emoldurando a marca */}
+          {/* Anéis finos azuis emoldurando a marca */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[270px] w-[270px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#E8B64A]/15 sm:h-[330px] sm:w-[330px] lg:h-[560px] lg:w-[560px]"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[270px] w-[270px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#60A5FA]/15 sm:h-[330px] sm:w-[330px] lg:h-[560px] lg:w-[560px]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none hidden lg:block absolute left-1/2 top-1/2 h-[660px] w-[660px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#E8B64A]/[0.08]"
+            className="pointer-events-none hidden lg:block absolute left-1/2 top-1/2 h-[660px] w-[660px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#60A5FA]/[0.08]"
           />
           {/* Logomarca principal */}
           <div className="relative flex flex-col items-center">
@@ -47,11 +47,11 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </div>
           <div className="relative hidden flex-col items-center gap-3 lg:flex">
             <div className="flex items-center gap-3" aria-hidden="true">
-              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#E8B64A]/70" />
-              <span className="h-1.5 w-1.5 rotate-45 bg-[#E8B64A]/80" />
-              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#E8B64A]/70" />
+              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#60A5FA]/70" />
+              <span className="h-1.5 w-1.5 rotate-45 bg-[#60A5FA]/80" />
+              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#60A5FA]/70" />
             </div>
-            <p className="text-center text-[13px] font-medium uppercase tracking-[0.22em] text-[#F5E7C8]/80">
+            <p className="text-center text-[13px] font-medium uppercase tracking-[0.22em] text-slate-200/80">
               Salão, cozinha e delivery
             </p>
           </div>
