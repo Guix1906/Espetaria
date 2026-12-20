@@ -145,8 +145,8 @@ export const ProductCatalogManageView: React.FC = () => {
         <EmptyState title="Nenhum produto encontrado" description="Nada corresponde à busca ou ao filtro." icon={PackagePlus} action={<button type="button" onClick={handleCreateNew} className="btn-primary"><PackagePlus className="h-4 w-4" />Cadastrar produto</button>} />
       ) : (
         <div className="surface-card">
-          <div className="hidden grid-cols-[56px_minmax(0,1fr)_130px_110px_90px_auto] items-center gap-4 border-b border-line bg-surface-soft px-4 py-3 text-sm font-semibold text-ink-muted md:grid">
-            <span aria-hidden="true" /><span>Produto</span><span>Setor</span><span className="text-right">Preço</span><span>Status</span><span className="text-right">Ações</span>
+          <div className={`hidden items-center gap-4 border-b border-line bg-surface-soft px-4 py-3 text-sm font-semibold text-ink-muted md:grid ${BRAND.id === 'pontox' ? 'grid-cols-[56px_minmax(0,1fr)_110px_90px_auto]' : 'grid-cols-[56px_minmax(0,1fr)_130px_110px_90px_auto]'}`}>
+            <span aria-hidden="true" /><span>Produto</span>{BRAND.id !== 'pontox' && <span>Setor</span>}<span className="text-right">Preço</span><span>Status</span><span className="text-right">Ações</span>
           </div>
           <ul className="divide-y divide-line">
             {filteredProducts.slice(0, visible).map((product) => {
@@ -164,7 +164,7 @@ export const ProductCatalogManageView: React.FC = () => {
                   : `Qtd. no turno: ${shiftStock.current_quantity} un.`
                 : 'Qtd. não lançada no turno';
               return (
-                <li key={product.id} className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-3 p-3 md:gap-x-4 md:p-4 md:grid-cols-[56px_minmax(0,1fr)_130px_110px_90px_auto]">
+                <li key={product.id} className={`grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-3 p-3 md:gap-x-4 md:p-4 ${BRAND.id === 'pontox' ? 'md:grid-cols-[56px_minmax(0,1fr)_110px_90px_auto]' : 'md:grid-cols-[56px_minmax(0,1fr)_130px_110px_90px_auto]'}`}>
                   <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md border border-line bg-surface-muted text-ink-muted">
                     {product.image_url
                       ? <img src={product.image_url} alt="" className="h-full w-full object-cover" onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
@@ -182,7 +182,7 @@ export const ProductCatalogManageView: React.FC = () => {
                       {!product.active && <StatusTag kind="reserved">Pausado</StatusTag>}
                     </p>
                   </div>
-                  <span className="hidden text-sm text-ink-secondary md:block">{SECTOR_LABEL[product.sector] ?? product.sector}</span>
+                  {BRAND.id !== 'pontox' && <span className="hidden text-sm text-ink-secondary md:block">{SECTOR_LABEL[product.sector] ?? product.sector}</span>}
                   <span className="hidden text-right font-mono text-[15px] font-semibold text-ink md:block">{formatBRL(product.price)}</span>
                   {/* Só marca o que foge do normal (pausado); "Ativo" em toda linha era ruído */}
                   <span className="hidden md:block">{!product.active && <StatusTag kind="reserved">Pausado</StatusTag>}</span>

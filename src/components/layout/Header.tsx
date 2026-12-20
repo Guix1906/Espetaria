@@ -78,13 +78,13 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
             </div>
           )}
           <div className={overview ? 'hidden' : 'hidden lg:block'}>
-            <div className="flex items-center gap-2 text-sm"><span className="text-ink-muted">Espetaria</span><span className="text-ink-muted" aria-hidden="true">/</span><span className="font-semibold text-ink">{PAGE_TITLES[activeTab]}</span></div>
+            <div className="flex items-center gap-2 text-sm"><span className="text-ink-muted">{BRAND.id === 'pontox' ? BRAND.shortName : 'Espetaria'}</span><span className="text-ink-muted" aria-hidden="true">/</span><span className="font-semibold text-ink">{PAGE_TITLES[activeTab]}</span></div>
             <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</div>
           </div>
         </div>
 
         {/* Ações da Visão geral entram aqui (portal do MasterDashboardView) */}
-        {overview && <div id="overview-header-actions" className="ml-auto hidden flex-wrap items-center gap-2.5 lg:flex" />}
+        {overview && <div id="overview-header-actions" className="ml-auto hidden items-center gap-2 lg:flex lg:flex-nowrap" />}
         <div className={`hidden flex-wrap items-center gap-2 sm:flex ${overview ? 'lg:hidden' : ''}`}>
           <PrinterStatusWidget />
           {currentShift?.status === 'ABERTO' ? (

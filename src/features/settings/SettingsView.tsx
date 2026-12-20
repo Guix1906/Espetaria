@@ -689,7 +689,7 @@ export const SettingsView: React.FC = () => {
                 disabled
                 className={`${FIELD} w-24 bg-surface-muted text-ink-muted cursor-not-allowed`}
               />
-              <span className="text-xs text-ink-muted">A espetaria opera sem taxa de serviço (0%).</span>
+              <span className="text-xs text-ink-muted">0% = loja opera sem taxa de serviço.</span>
             </div>
           </div>
 

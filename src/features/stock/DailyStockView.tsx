@@ -13,6 +13,7 @@ import { generateId } from '../../lib/utils';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { useStockStore } from '../../stores/useStockStore';
+import { BRAND } from '../../lib/brand';
 import { DailyPrepStock, Product } from '../../types/domain';
 import { DailyFlavorsManager } from './DailyFlavorsManager';
 
@@ -150,7 +151,7 @@ export const DailyStockView: React.FC<DailyStockViewProps> = ({ onOpenShiftClick
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="filter-bar" aria-label="Setor do estoque">{(['ALL', 'GRILL', 'KITCHEN', 'BAR'] as const).map((sector) => <FilterChip key={sector} active={selectedSector === sector} onClick={() => setSelectedSector(sector)}>{sector === 'ALL' ? 'Todos os setores' : sector === 'KITCHEN' ? 'Cozinha e cubas' : SECTOR_LABEL[sector]}</FilterChip>)}</div>
-        <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto no estoque" placeholder="Buscar espeto, porção ou bebida" className="w-full lg:w-72" />
+        <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto no estoque" placeholder={BRAND.id === 'pontox' ? 'Buscar produto por nome' : 'Buscar espeto, porção ou bebida'} className="w-full lg:w-72" />
       </div>
 
       {filteredStock.length === 0 ? <EmptyState title="Nenhum produto encontrado" description="Tente outro nome ou selecione todos os setores." action={<button type="button" className="btn-secondary" onClick={() => { setSearchTerm(''); setSelectedSector('ALL'); }}>Limpar filtros</button>} /> : (

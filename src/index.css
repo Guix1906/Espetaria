@@ -309,27 +309,34 @@
   .app-fade-in, .pulse-attention, .skeleton-shimmer { animation: none !important; }
 }
 
-/* Ponto X: vermelho e preto da marca (só quando o site é gerado com VITE_BRAND=pontox) */
-html[data-brand="pontox"] {
-  --color-brand-50: 253 236 236; --color-brand-100: 250 213 213; --color-brand-200: 244 170 170;
-  --color-brand-300: 234 110 110; --color-brand-400: 222 60 60; --color-brand-500: 200 20 30;
-  --color-brand-600: 170 16 24; --color-brand-700: 140 12 20; --color-brand-800: 110 10 16;
-  --color-brand-900: 80 8 12; --color-brand-950: 28 24 24;
-}
-html[data-brand="pontox"] .menu-dark {
-  --color-canvas: 22 20 20; --color-surface: 14 13 13; --color-surface-soft: 22 20 20; --color-surface-muted: 30 27 27;
-  --color-line: 44 38 38; --color-line-strong: 70 60 60;
-  --color-brand-500: 214 28 36; --color-brand-600: 180 20 28; --color-brand-700: 255 255 255;
-}
-/* Ponto X: fonte Urbanist em toda a interface, com números em largura fixa (tabular-nums) */
+/* Sanduba do Del (pontox): paleta bordô profundo + dourado + creme quente (só quando VITE_BRAND=pontox) */
 html[data-brand="pontox"] {
   --font-app: 'Urbanist', 'Segoe UI', system-ui, sans-serif;
   --font-num: var(--font-app);
-  --color-canvas: 248 248 249; --color-surface: 255 255 255; --color-surface-soft: 255 255 255;
-  --color-surface-muted: 241 241 243; --color-ink: 24 24 27; --color-ink-secondary: 63 63 70;
-  --color-ink-muted: 100 100 110; --color-line: 230 230 234; --color-line-strong: 160 160 170;
+  /* Bordô da marca */
+  --color-brand-50: 251 241 241; --color-brand-100: 245 222 222; --color-brand-200: 232 188 189;
+  --color-brand-300: 210 138 140; --color-brand-400: 170 72 76; --color-brand-500: 110 20 24;
+  --color-brand-600: 88 15 19; --color-brand-700: 72 12 16; --color-brand-800: 54 9 12;
+  --color-brand-900: 38 7 9; --color-brand-950: 22 5 6;
+  /* Creme quente e neutros aconchegantes */
+  --color-canvas: 251 248 243; --color-surface: 255 255 255; --color-surface-soft: 248 243 235;
+  --color-surface-muted: 241 234 223; --color-ink: 38 24 22; --color-ink-secondary: 84 64 61;
+  --color-ink-muted: 122 101 95; --color-line: 232 223 206; --color-line-strong: 209 195 174;
+  --tinta-50: 252 250 247; --tinta-100: 245 240 232; --tinta-200: 232 223 206; --tinta-300: 212 198 178;
+  --tinta-400: 174 156 138; --tinta-500: 128 110 98; --tinta-600: 98 81 73; --tinta-700: 74 59 54;
+  --tinta-800: 52 39 36; --tinta-900: 34 23 21; --tinta-950: 20 12 11;
 }
-html[data-brand="pontox"] { --tinta-50: 250 250 250; --tinta-100: 244 244 245; --tinta-200: 228 228 231; --tinta-300: 212 212 216; --tinta-400: 161 161 170; --tinta-500: 113 113 122; --tinta-600: 82 82 91; --tinta-700: 63 63 70; --tinta-800: 39 39 42; --tinta-900: 24 24 27; --tinta-950: 9 9 11; }
+html[data-brand="pontox"] .menu-dark {
+  --color-canvas: 20 13 12; --color-surface: 28 19 17; --color-surface-soft: 36 25 22; --color-surface-muted: 46 33 29;
+  --color-line: 64 46 40; --color-line-strong: 94 69 58;
+  --color-brand-500: 140 26 32; --color-brand-600: 112 20 25; --color-brand-700: 232 182 74;
+}
+html[data-brand="pontox"] .menu-dark button:disabled {
+  opacity: 0.72;
+  color: rgb(206 192 178);
+  background-color: rgb(42 32 28);
+  border-color: rgb(74 58 50);
+}
 html[data-brand="pontox"],
 html[data-brand="pontox"] body,
 html[data-brand="pontox"] .font-sans { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
@@ -339,5 +346,36 @@ html[data-brand="pontox"] .stat-value,
 html[data-brand="pontox"] th,
 html[data-brand="pontox"] td,
 html[data-brand="pontox"] .apexcharts-canvas text { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
-html[data-brand="pontox"] body { background: #F8F8F9; }
-html[data-brand="pontox"] .app-sidebar { background: #141012; color: rgb(228 228 231); }
+html[data-brand="pontox"] body { background: #FBF8F3; }
+html[data-brand="pontox"] .app-sidebar {
+  background: linear-gradient(180deg, #320B0E 0%, #1C0708 62%, #130405 100%);
+  color: rgb(243 233 218);
+  border-right: 1px solid rgba(232, 182, 74, 0.16);
+}
+html[data-brand="pontox"] .page-layout {
+  animation: pontox-page-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+html[data-brand="pontox"] .btn-primary,
+html[data-brand="pontox"] .btn-secondary {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+html[data-brand="pontox"] .btn-primary:active:not(:disabled),
+html[data-brand="pontox"] .btn-secondary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+html[data-brand="pontox"] .surface-card {
+  box-shadow: 0 1px 2px rgba(56, 18, 20, 0.04), 0 8px 24px -18px rgba(56, 18, 20, 0.18);
+}
+@keyframes pontox-page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* Garante texto centralizado verticalmente em todos os <select> */
+select {
+  line-height: 1.25;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-brand="pontox"] .page-layout { animation: none !important; }
+}

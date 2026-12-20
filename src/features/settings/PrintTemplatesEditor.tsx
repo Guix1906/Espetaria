@@ -100,7 +100,7 @@ export function PrintTemplatesEditor() {
               <option value={1}>1 via</option><option value={2}>2 vias</option><option value={3}>3 vias</option>
             </select>
           </div>
-          <Toggle label="Nome da espetaria no topo" checked={tpl.show_restaurant_name} onChange={(v) => setTpl({ show_restaurant_name: v })} />
+          <Toggle label="Nome da loja no topo" checked={tpl.show_restaurant_name} onChange={(v) => setTpl({ show_restaurant_name: v })} />
           <Toggle label="Ponto da carne" checked={tpl.show_doneness} onChange={(v) => setTpl({ show_doneness: v })} />
           <Toggle label="Observações" checked={tpl.show_notes} onChange={(v) => setTpl({ show_notes: v })} />
           <Toggle label="Nome do garçom" checked={tpl.show_waiter} onChange={(v) => setTpl({ show_waiter: v })} />
