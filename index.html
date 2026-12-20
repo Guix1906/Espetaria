@@ -20,7 +20,7 @@
       // Splash inicial com a logo 3D girando no Sanduba do Del (inclusive antes do JS carregar)
       if ('%VITE_BRAND%' === 'pontox') {
         var onMenu = /^\/cardapio\/?$/.test(location.pathname);
-        var bg = onMenu ? '#0B1120' : '#FFFFFF';
+        var bg = onMenu ? '#0E0E0E' : '#FFFFFF';
         document.documentElement.style.background = bg;
         document.body.style.background = bg;
         var st = document.createElement('style');
@@ -30,7 +30,7 @@
       }
       // Cardápio: mostra a logo antes de qualquer script carregar
       if (/^\/cardapio\/?$/.test(location.pathname)) {
-        document.documentElement.style.background = '%VITE_BRAND%' === 'pontox' ? '#0B1120' : '#17120f';
+        document.documentElement.style.background = '%VITE_BRAND%' === 'pontox' ? '#0E0E0E' : '#17120f';
         var px = '%VITE_BRAND%' === 'pontox';
         if (!px) {
           document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:#17120f;display:flex;justify-content:center;padding-top:60px"><img src="/brand/logo-sabor-da-carne-288.webp" alt="" style="height:128px;width:128px;border-radius:50%;border:2px solid #e8b64a"></div>';
