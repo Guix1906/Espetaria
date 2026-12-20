@@ -11,18 +11,17 @@ export function TopTabs(_props: TopTabsProps) {
   return (
     <nav aria-label="Áreas do sistema" className="app-topbar">
       {isPontoX ? (
-        <div className="flex items-center gap-3 px-4 lg:w-[248px]">
+        <div className="flex items-center gap-3 px-4">
           <div className="shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.55)]">
-            <PanelLogo size={40} />
+            <PanelLogo size={38} />
           </div>
-          <div className="min-w-0 leading-tight">
-            <span className="block truncate text-[15px] font-semibold tracking-tight text-white">
-              {BRAND.shortName}
-            </span>
-            <span className="block truncate text-[11px] font-medium text-zinc-400">
-              {BRAND.tagline}
-            </span>
-          </div>
+          <img
+            src="/brand/wordmark-sanduba-do-del.webp"
+            alt={BRAND.shortName}
+            width={615}
+            height={120}
+            className="h-[30px] w-auto shrink-0 select-none object-contain drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]"
+          />
         </div>
       ) : (
         <div className="px-2 lg:pr-4 [&_*]:!text-white">
