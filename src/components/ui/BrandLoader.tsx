@@ -52,7 +52,7 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
               height={size}
               className="del-loader-face del-loader-front"
             />
-            {/* Borda dourada 3D intermediária */}
+            {/* Borda azul 3D intermediária */}
             <div className="del-loader-rim" aria-hidden="true" />
             {/* Face traseira */}
             <img
@@ -68,7 +68,7 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
         <div className={`del-loader-shadow ${dark ? 'del-loader-shadow-dark' : ''}`} aria-hidden="true" />
       </div>
       {label && (
-        <span className={`text-sm font-medium tracking-wide ${dark ? 'text-amber-300/90' : 'text-ink-muted'}`}>
+        <span className={`text-sm font-medium tracking-wide ${dark ? 'text-sky-300/90' : 'text-ink-muted'}`}>
           {label}
         </span>
       )}
