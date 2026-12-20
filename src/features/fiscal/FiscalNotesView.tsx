@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CircleSlash, Download, Eye, FileCheck2, FileClock, ListChecks, ReceiptText, RefreshCw, Search, Settings, Wallet, X } from 'lucide-react';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { BrandLoader } from '../../components/ui/BrandLoader';
 import { KpiCard } from '../../components/ui/KpiCard';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
@@ -111,7 +112,7 @@ export function FiscalNotesView({ onOpenSettings }: { onOpenSettings?: () => voi
         </div>
       )}
 
-      {!sales ? (loading && <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">Carregando vendas do período...</div>) : (
+      {!sales ? (loading && <div className="surface-card p-6"><BrandLoader size={76} label="Carregando vendas do período..." /></div>) : (
         <>
           <section aria-label="Resumo do período" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-4">
             <KpiCard label="Valor das vendas" value={formatBRL(totals.value)} icon={Wallet} tone="success" hint={`${totals.count} ${totals.count === 1 ? 'venda' : 'vendas'}, sem as canceladas`} />

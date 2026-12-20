@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Download } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { BrandLoader } from '../../components/ui/BrandLoader';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
 import { BRAND } from '../../lib/brand';
@@ -31,7 +32,7 @@ export function ReportsView() {
       <SectionTabs label="Relatórios" items={SECTIONS} value={section} onChange={setSection} />
       <PeriodPicker value={period} onChange={setPeriod} presets={['today', '7d', '30d', 'month', 'last', '12m', 'year']} />
       {error && <p role="alert" className="notice border-rose-200 bg-rose-50 text-rose-800">{error}</p>}
-      {!data ? <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">{loading ? 'Carregando relatório...' : 'Sem dados.'}</div> : (
+      {!data ? (loading ? <div className="surface-card p-6"><BrandLoader size={76} label="Carregando relatório..." /></div> : <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">Sem dados.</div>) : (
         <>
           {section === 'sales' && <Sales data={data} />}
           {section === 'products' && <Products data={data} />}

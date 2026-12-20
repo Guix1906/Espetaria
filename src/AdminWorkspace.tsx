@@ -7,6 +7,7 @@ import { PWAInstallBanner } from './components/pwa/PWAInstallBanner';
 import { ShiftOpenModal } from './features/shifts/ShiftOpenModal';
 import { TopTabs } from './components/layout/TopTabs';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { BrandLoader } from './components/ui/BrandLoader';
 import { lazyNamed } from './lib/lazyWithReload';
 import { useAuthStore } from './stores/useAuthStore';
 import { useDeliveryStore } from './stores/useDeliveryStore';
@@ -30,7 +31,7 @@ const DailyStockView = lazyNamed(() => import('./features/stock/DailyStockView')
 const WaiterModule = lazyNamed(() => import('./features/waiter/WaiterModule'), 'WaiterModule');
 const WhatsAppView = lazyNamed(() => import('./features/whatsapp/WhatsAppView'), 'WhatsAppView');
 
-const screenLoading = <p className="py-16 text-center text-sm text-ink-muted" role="status">Carregando...</p>;
+const screenLoading = <BrandLoader label="Carregando..." />;
 
 const TAB_HASH_MAP: Record<ActiveTab, string> = {
   master: '#/painel/visao-geral',

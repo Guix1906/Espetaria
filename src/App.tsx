@@ -5,6 +5,7 @@ import { lazyNamed } from './lib/lazyWithReload';
 import { RemoteErrorBanner } from './components/ui/RemoteErrorBanner';
 import { ConfirmDialogProvider } from './components/ui/ConfirmDialog';
 import { MenuSplash } from './features/delivery/MenuSplash';
+import { BrandLoader } from './components/ui/BrandLoader';
 import { useAuthStore } from './stores/useAuthStore';
 
 // Cada tela é baixada só quando abre: o sistema inicia bem mais rápido
@@ -15,7 +16,7 @@ const PublicMenuPage = lazyNamed(() => import('./features/delivery/PublicMenuPag
 const PublicOrderTrackingPage = lazyNamed(() => import('./features/delivery/PublicOrderTrackingPage'), 'PublicOrderTrackingPage');
 const TableOrderPage = lazyNamed(() => import('./features/delivery/TableOrderPage'), 'TableOrderPage');
 
-const screenLoading = <p className="py-16 text-center text-sm text-ink-muted" role="status">Carregando...</p>;
+const screenLoading = <BrandLoader fullScreen label="Carregando..." />;
 
 declare global {
   interface Window { pontoDesktop?: { showWhatsApp: (visible: boolean) => void } }

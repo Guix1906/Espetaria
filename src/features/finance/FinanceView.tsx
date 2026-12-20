@@ -5,6 +5,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { BrandLoader } from '../../components/ui/BrandLoader';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
 import { Chart, CHART_COLORS, baseOptions, donutOptions, hbarOptions } from '../../components/charts/Chart';
 import { formatBRL } from '../../lib/formatters';
@@ -45,7 +46,7 @@ export function FinanceView() {
         {loading && data && <span className="text-xs text-ink-muted" role="status">Atualizando...</span>}
       </div>
       {error && <p role="alert" className="notice border-rose-200 bg-rose-50 text-rose-800">{error}</p>}
-      {!data ? <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">{loading ? 'Carregando dados do período...' : 'Sem dados.'}</div> : (
+      {!data ? (loading ? <div className="surface-card p-6"><BrandLoader size={76} label="Carregando dados do período..." /></div> : <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">Sem dados.</div>) : (
         <>
           {tab === 'overview' && <Overview data={data} />}
           {tab === 'result' && <ProfitPanel data={data} />}

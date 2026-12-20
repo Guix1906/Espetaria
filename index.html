@@ -17,11 +17,24 @@
   <body class="antialiased min-h-screen">
     <div id="root"><div data-splash style="display:flex;align-items:center;justify-content:center;min-height:100vh;background:#F8F5EE;color:#B5502E;font-family:sans-serif;font-size:28px;font-weight:600">Ponto</div></div>
     <script>
+      // Splash inicial com a logo 3D girando no Sanduba do Del (inclusive antes do JS carregar)
+      if ('%VITE_BRAND%' === 'pontox') {
+        var onMenu = /^\/cardapio\/?$/.test(location.pathname);
+        var bg = onMenu ? '#0B1120' : '#FFFFFF';
+        document.documentElement.style.background = bg;
+        document.body.style.background = bg;
+        var st = document.createElement('style');
+        st.textContent = '@keyframes _ds{0%{transform:rotateY(0deg) rotateX(6deg)}50%{transform:rotateY(180deg) rotateX(-6deg)}100%{transform:rotateY(360deg) rotateX(6deg)}}@keyframes _df{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}';
+        document.head.appendChild(st);
+        document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:' + bg + ';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;perspective:720px"><div style="animation:_df 2.4s ease-in-out infinite"><img src="/brand/logo-sanduba-do-del-288.webp" alt="Sanduba do Del" width="108" height="108" style="width:108px;height:108px;object-fit:contain;animation:_ds 2.8s cubic-bezier(.45,.05,.55,.95) infinite;filter:drop-shadow(0 10px 22px rgba(15,23,42,.28))"></div></div>';
+      }
       // Cardápio: mostra a logo antes de qualquer script carregar
       if (/^\/cardapio\/?$/.test(location.pathname)) {
-        document.documentElement.style.background = '#17120f';
+        document.documentElement.style.background = '%VITE_BRAND%' === 'pontox' ? '#0B1120' : '#17120f';
         var px = '%VITE_BRAND%' === 'pontox';
-        document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:#17120f;display:flex;justify-content:center;padding-top:60px"><img src="' + (px ? '/brand/logo-sanduba-do-del.webp' : '/brand/logo-sabor-da-carne-288.webp') + '" alt="" style="' + (px ? 'width:148px;height:148px;object-fit:contain' : 'height:128px;width:128px;border-radius:50%;border:2px solid #e8b64a') + '"></div>';
+        if (!px) {
+          document.getElementById('root').innerHTML = '<div style="min-height:100vh;background:#17120f;display:flex;justify-content:center;padding-top:60px"><img src="/brand/logo-sabor-da-carne-288.webp" alt="" style="height:128px;width:128px;border-radius:50%;border:2px solid #e8b64a"></div>';
+        }
         // Já pede os produtos ao banco, sem esperar o JavaScript (veja takeMenuPreload)
         (function () {
           var url = '%VITE_SUPABASE_URL%', key = '%VITE_SUPABASE_ANON_KEY%';
