@@ -311,6 +311,7 @@
 
 /* Sanduba do Del (pontox): paleta Azul Marinho + Azul Royal + Branco puro (só quando VITE_BRAND=pontox) */
 html[data-brand="pontox"] {
+  --app-topbar-height: 68px;
   --font-app: 'Urbanist', 'Segoe UI', system-ui, sans-serif;
   --font-num: var(--font-app);
   /* Azul Marinho principal com contraste alto */
