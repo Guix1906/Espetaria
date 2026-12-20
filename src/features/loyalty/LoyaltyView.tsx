@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Gift, RefreshCw, Search, Settings, Users, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Gift, RefreshCw, Search, Settings, Users, Wallet, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -176,11 +176,8 @@ function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }: { card
 
   return (
     <Dialog label={`Fidelidade de ${card.name || maskPhone(card.phone)}`} onClose={onClose}>
-      <div className="dialog-panel max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto p-5">
-        <div>
-          <h2 className="text-lg font-semibold text-ink">{card.name || 'Sem nome'}</h2>
-          <p className="text-sm text-ink-muted">{maskPhone(card.phone)} · {card.orders} pedidos · {formatBRL(card.spent)} em produtos</p>
-        </div>
+      <Panel title={card.name || 'Sem nome'} subtitle={`${maskPhone(card.phone)} · ${card.orders} pedidos · ${formatBRL(card.spent)} em produtos`} onClose={onClose}
+        footer={<Button variant="secondary" onClick={onClose}>Fechar</Button>}>
         <div>
           <p className="text-sm text-ink">Cartão {card.cycleNo > 1 ? `(${card.cycleNo}ª volta) ` : ''}<span className="font-mono">{card.inCycle}/{cfg.cycle}</span>{card.next && ` · faltam ${card.next.missing} para ${card.next.label.toLowerCase()}`}</p>
           <div className="mt-2 flex flex-wrap gap-1" aria-hidden="true">
@@ -228,79 +225,139 @@ function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }: { card
             </ul>
           </section>
         )}
-        <div className="flex justify-end"><Button variant="ghost" onClick={onClose}>Fechar</Button></div>
-      </div>
+      </Panel>
     </Dialog>
   );
 }
 
+/** Moldura das janelas: título com X fixo em cima, conteúdo que rola e botões fixos embaixo. */
+function Panel({ title, subtitle, onClose, footer, children }: { title: string; subtitle?: string; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="dialog-panel flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden">
+      <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+        <div className="min-w-0"><h2 className="text-lg font-semibold text-ink">{title}</h2>{subtitle && <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p>}</div>
+        <button type="button" onClick={onClose} className="btn-ghost -mr-2 -mt-1 h-10 w-10 shrink-0 justify-center px-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">{children}</div>
+      {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+    </div>
+  );
+}
+
+const SECTION = 'mb-2 text-[15px] font-semibold text-ink';
+const FIELD_LABEL = 'mb-1 block text-sm text-ink-muted';
+const toText = (v: number) => String(v).replace('.', ',');
+const toNum = (v: string) => { const n = Number(v.replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : NaN; };
+
 function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: () => void; onSaved: () => Promise<void> }) {
-  const [draft, setDraft] = useState<LoyaltyConfig>(cfg);
+  const [enabled, setEnabled] = useState(cfg.enabled);
+  const [countPickup, setCountPickup] = useState(cfg.count_pickup);
+  const [days, setDays] = useState(cfg.double_weekdays);
+  const [chosen, setChosen] = useState(cfg.reward_products);
+  // Números ficam como texto enquanto se digita (aceita "1,5" sem pular o vírgula)
+  const [rewards, setRewards] = useState(cfg.rewards.map((r) => ({ at: String(r.at), label: r.label })));
+  const [nums, setNums] = useState({ cashback_pct: toText(cfg.cashback_pct), cashback_days: toText(cfg.cashback_days), cashback_min_use: toText(cfg.cashback_min_use), min_order: toText(cfg.min_order) });
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const products = useStockStore((s) => s.products);
-  const set = <K extends keyof LoyaltyConfig>(k: K, v: LoyaltyConfig[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const num = (v: string) => Math.max(0, Number(v.replace(',', '.')) || 0);
+  const shownProducts = products
+    .filter((p) => p.name.toLowerCase().includes(filter.trim().toLowerCase()))
+    .sort((a, b) => Number(chosen.includes(b.id)) - Number(chosen.includes(a.id)) || a.name.localeCompare(b.name));
+  const cycle = Math.max(...rewards.map((r) => Number(r.at) || 0), 1);
+
   const save = async () => {
+    const parsed = rewards.map((r) => ({ at: Math.round(Number(r.at)), label: r.label.trim() }));
+    if (parsed.some((r) => !(r.at > 0) || !r.label)) return setError('Cada meta precisa do número da compra e do prêmio.');
+    if (new Set(parsed.map((r) => r.at)).size !== parsed.length) return setError('Duas metas estão na mesma compra.');
+    const values = Object.fromEntries(Object.entries(nums).map(([k, v]) => [k, toNum(v)])) as Record<keyof typeof nums, number>;
+    if (Object.values(values).some(Number.isNaN)) return setError('Confira os números: só algarismos, com vírgula se precisar.');
+    if (values.cashback_days < 1) return setError('O cashback precisa valer pelo menos 1 dia.');
+    setError(null);
     setBusy(true);
-    const ok = await callRpc('save_loyalty_settings', { p_loyalty: normalizeLoyalty(draft) }, 'fidelidade');
+    const ok = await callRpc('save_loyalty_settings', {
+      p_loyalty: normalizeLoyalty({ ...cfg, ...values, enabled, count_pickup: countPickup, double_weekdays: days, reward_products: chosen, rewards: parsed, cycle: Math.max(...parsed.map((r) => r.at)) }),
+    }, 'fidelidade');
     setBusy(false);
     if (ok !== null) await onSaved();
   };
-  const shownProducts = products.filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()));
+
+  const numField = (key: keyof typeof nums, label: string, mode: 'decimal' | 'numeric' = 'decimal') => (
+    <label><span className={FIELD_LABEL}>{label}</span>
+      <input className={INPUT} inputMode={mode} value={nums[key]} onChange={(e) => setNums((n) => ({ ...n, [key]: e.target.value.replace(/[^\d,.]/g, '') }))} /></label>
+  );
 
   return (
     <Dialog label="Regras da fidelidade" onClose={onClose}>
-      <div className="dialog-panel max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto p-5">
-        <h2 className="text-lg font-semibold text-ink">Regras da fidelidade</h2>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-brand-600" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} />Programa ligado (o cliente vê o cartão no cardápio)</label>
+      <Panel title="Regras da fidelidade" subtitle="Valem para os pedidos do delivery e do cardápio." onClose={onClose}
+        footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Salvando...' : 'Salvar'}</Button></>}>
+        <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-md p-3 ${enabled ? 'bg-emerald-50' : 'bg-surface-muted'}`}>
+          <span><span className="block font-semibold text-ink">{enabled ? 'Programa ligado' : 'Programa desligado'}</span>
+            <span className="text-sm text-ink-muted">{enabled ? 'O cliente vê o cartão no cardápio.' : 'Ligue quando os lanches do prêmio estiverem marcados.'}</span></span>
+          <input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-600" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        </label>
 
-        <fieldset className="space-y-2">
-          <legend className="mb-1 font-medium text-ink">Metas do cartão ({draft.cycle} compras)</legend>
-          {draft.rewards.map((r, i) => (
-            <div key={i} className="flex gap-2">
-              <input className={`${INPUT.replace('w-full', '')} w-20 shrink-0`} inputMode="numeric" aria-label="Compra nº" value={r.at} onChange={(e) => set('rewards', draft.rewards.map((x, j) => (j === i ? { ...x, at: Math.round(num(e.target.value)) } : x)))} />
-              <input className={INPUT} aria-label="Prêmio" value={r.label} onChange={(e) => set('rewards', draft.rewards.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-            </div>
-          ))}
-        </fieldset>
+        <section>
+          <h3 className={SECTION}>Metas do cartão ({cycle} compras)</h3>
+          <div className="mb-1 grid grid-cols-[88px_1fr] gap-2 text-sm text-ink-muted"><span>Na compra</span><span>O cliente ganha</span></div>
+          <div className="space-y-2">
+            {rewards.map((r, i) => (
+              <div key={i} className="grid grid-cols-[88px_1fr] gap-2">
+                <input className={INPUT} inputMode="numeric" aria-label={`Meta ${i + 1}: número da compra`} value={r.at}
+                  onChange={(e) => setRewards((list) => list.map((x, j) => (j === i ? { ...x, at: e.target.value.replace(/\D/g, '') } : x)))} />
+                <input className={INPUT} aria-label={`Meta ${i + 1}: prêmio`} value={r.label}
+                  onChange={(e) => setRewards((list) => list.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+              </div>
+            ))}
+          </div>
+        </section>
 
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <label><span className="text-ink-muted">Cashback (%)</span><input className={INPUT} inputMode="decimal" value={draft.cashback_pct} onChange={(e) => set('cashback_pct', num(e.target.value))} /></label>
-          <label><span className="text-ink-muted">Cashback vale (dias)</span><input className={INPUT} inputMode="numeric" value={draft.cashback_days} onChange={(e) => set('cashback_days', Math.round(num(e.target.value)))} /></label>
-          <label><span className="text-ink-muted">Usar cashback a partir de (R$)</span><input className={INPUT} inputMode="decimal" value={draft.cashback_min_use} onChange={(e) => set('cashback_min_use', num(e.target.value))} /></label>
-          <label><span className="text-ink-muted">Pedido mínimo para contar (R$)</span><input className={INPUT} inputMode="decimal" value={draft.min_order} onChange={(e) => set('min_order', num(e.target.value))} /></label>
-        </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-brand-600" checked={draft.count_pickup} onChange={(e) => set('count_pickup', e.target.checked)} />Retirada na loja também conta</label>
+        <section>
+          <h3 className={SECTION}>Cashback e contagem</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {numField('cashback_pct', 'Cashback de cada compra (%)')}
+            {numField('cashback_days', 'Cashback vale por (dias)', 'numeric')}
+            {numField('cashback_min_use', 'Usar cashback a partir de (R$)')}
+            {numField('min_order', 'Pedido mínimo para contar (R$)')}
+          </div>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-ink">
+            <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={countPickup} onChange={(e) => setCountPickup(e.target.checked)} />Retirada na loja também conta
+          </label>
+        </section>
 
-        <fieldset>
-          <legend className="mb-1 font-medium text-ink">Dias em que a compra vale em dobro</legend>
+        <section>
+          <h3 className={SECTION}>Dias em que a compra vale em dobro</h3>
           <div className="flex flex-wrap gap-2">
             {WEEKDAY_NAMES.map((n, d) => (
-              <FilterChip key={d} active={draft.double_weekdays.includes(d)} onClick={() => set('double_weekdays', draft.double_weekdays.includes(d) ? draft.double_weekdays.filter((x) => x !== d) : [...draft.double_weekdays, d].sort())}>{n}</FilterChip>
+              <FilterChip key={d} active={days.includes(d)} onClick={() => setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d].sort()))}>{n}</FilterChip>
             ))}
           </div>
-        </fieldset>
+        </section>
 
-        <fieldset>
-          <legend className="mb-1 font-medium text-ink">Lanches do prêmio de {draft.cycle} compras ({draft.reward_products.length})</legend>
-          <input className={`${INPUT} mb-2`} placeholder="Buscar produto" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <div className="max-h-48 space-y-1 overflow-y-auto">
-            {shownProducts.map((p) => (
-              <label key={p.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={draft.reward_products.includes(p.id)}
-                  onChange={(e) => set('reward_products', e.target.checked ? [...draft.reward_products, p.id] : draft.reward_products.filter((x) => x !== p.id))} />
-                {p.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-          <Button disabled={busy} onClick={() => void save()}>Salvar</Button>
-        </div>
-      </div>
+        <section>
+          <h3 className={SECTION}>Lanches do prêmio de {cycle} compras <span className="font-normal text-ink-muted">({chosen.length} marcados)</span></h3>
+          <label className="relative mb-2 block">
+            <span className="sr-only">Buscar produto</span>
+            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-ink-muted" aria-hidden="true" />
+            <input className={`${INPUT} pl-9`} placeholder="Buscar produto" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          </label>
+          {shownProducts.length === 0 ? <p className="text-sm text-ink-muted">Nenhum produto com esse nome.</p> : (
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {shownProducts.map((p) => {
+                const on = chosen.includes(p.id);
+                return (
+                  <label key={p.id} className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md border px-3 text-sm ${on ? 'border-brand-600 bg-brand-50 text-ink' : 'border-line text-ink-secondary hover:bg-surface-muted'}`}>
+                    <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-600" checked={on}
+                      onChange={(e) => setChosen((cur) => (e.target.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id)))} />
+                    <span className="min-w-0 truncate">{p.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      </Panel>
     </Dialog>
   );
 }
