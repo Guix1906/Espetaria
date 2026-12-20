@@ -80,6 +80,6 @@ export const ROLE_TABS: Record<AppRole, ActiveTab[]> = {
 };
 
 export function tabsForRole(role: AppRole): ActiveTab[] {
-  // Notas fiscais: por enquanto só no Sanduba do Del
-  return (ROLE_TABS[role] ?? []).filter((tab) => tab !== 'fiscal' || BRAND.id === 'pontox');
+  // Sanduba do Del: tem Notas fiscais e não mostra Auditoria (pedido do dono, 19/12; os registros continuam sendo gravados)
+  return (ROLE_TABS[role] ?? []).filter((tab) => tab !== (BRAND.id === 'pontox' ? 'audit' : 'fiscal'));
 }
