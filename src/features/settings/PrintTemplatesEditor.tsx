@@ -1,6 +1,7 @@
 ﻿import { useState } from 'react';
 import { RotateCcw, Save } from 'lucide-react';
 import { FilterChip } from '../../components/ui/FilterChip';
+import { BRAND } from '../../lib/brand';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import {
   DEFAULT_PRINT_TEMPLATES,
@@ -14,7 +15,20 @@ import {
 
 type Target = 'GRILL' | 'KITCHEN' | 'EXPEDICAO';
 
-const SAMPLE_ITEMS = {
+const SAMPLE_ITEMS = BRAND.id === 'pontox' ? {
+  GRILL: [
+    { quantity: 2, name: 'Pizza Maria Bonita', notes: 'Sem cebola', price: 25 },
+    { quantity: 1, name: 'Hambúrguer Sucesso', price: 20 },
+  ],
+  KITCHEN: [
+    { quantity: 1, name: 'Batata M', notes: 'Bem sequinha', price: 15 },
+    { quantity: 2, name: 'Esfirra de Calabresa', price: 7 },
+  ],
+  EXPEDICAO: [
+    { quantity: 2, name: 'Pizza Maria Bonita', price: 25 },
+    { quantity: 1, name: 'Batata M', price: 15 },
+  ],
+} : {
   GRILL: [
     { quantity: 2, name: 'Espeto de picanha', doneness: 'AO PONTO', notes: 'Sem sal grosso', price: 12 },
     { quantity: 1, name: 'Espeto de frango com bacon', price: 10 },
@@ -63,15 +77,17 @@ export function PrintTemplatesEditor() {
         <div>
           <h2 className="text-lg font-bold">Modelos de impressão</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Pedidos do garçom e do delivery são divididos automaticamente: <strong>espetos</strong> vão para a impressora da
-            churrasqueira e <strong>acompanhamentos</strong> para a da cozinha (conforme o setor de cada produto). No delivery, cada
-            cupom sai com uma etiqueta do cliente para identificar a embalagem.
+            {BRAND.id === 'pontox' ? (
+              <>Pedidos do salão e do delivery são divididos automaticamente entre <strong>chapa/forno</strong> e <strong>cozinha/porções</strong> (conforme o setor de cada produto). No delivery, cada cupom sai com etiqueta do cliente.</>
+            ) : (
+              <>Pedidos do garçom e do delivery são divididos automaticamente: <strong>espetos</strong> vão para a impressora da churrasqueira e <strong>acompanhamentos</strong> para a da cozinha (conforme o setor de cada produto). No delivery, cada cupom sai com uma etiqueta do cliente para identificar a embalagem.</>
+            )}
           </p>
         </div>
 
         <div className="filter-bar" aria-label="Modelo">
-          <FilterChip active={target === 'GRILL'} onClick={() => setTarget('GRILL')}>Churrasqueira (espetos)</FilterChip>
-          <FilterChip active={target === 'KITCHEN'} onClick={() => setTarget('KITCHEN')}>Cozinha (acompanhamentos)</FilterChip>
+          <FilterChip active={target === 'GRILL'} onClick={() => setTarget('GRILL')}>{BRAND.id === 'pontox' ? 'Chapa / Forno' : 'Churrasqueira (espetos)'}</FilterChip>
+          <FilterChip active={target === 'KITCHEN'} onClick={() => setTarget('KITCHEN')}>{BRAND.id === 'pontox' ? 'Cozinha / Porções' : 'Cozinha (acompanhamentos)'}</FilterChip>
           <FilterChip active={target === 'EXPEDICAO'} onClick={() => { setTarget('EXPEDICAO'); setDeliveryPreview(true); }}>Expedição delivery (caixa)</FilterChip>
         </div>
 
@@ -81,7 +97,7 @@ export function PrintTemplatesEditor() {
             <select id="tpl-layout" className="mt-1 w-full rounded-xl border p-3" value={tpl.layout} onChange={(e) => setTpl({ layout: e.target.value as PrintLayout })}>
               {(Object.keys(LAYOUT_LABELS) as PrintLayout[]).filter((key) => target !== 'EXPEDICAO' || key !== 'ANOTA_PRODUCAO').map((key) => <option key={key} value={key}>{LAYOUT_LABELS[key]}</option>)}
             </select>
-            <p className="mt-1 text-xs text-ink-muted">Produção e Completo seguem os cupons que a loja já usava no Anota AI.</p>
+            {BRAND.id !== 'pontox' && <p className="mt-1 text-xs text-ink-muted">Produção e Completo seguem os cupons que a loja já usava no Anota AI.</p>}
           </div>
           <div className="sm:col-span-2">
             <label htmlFor="tpl-title">Título do cupom</label>

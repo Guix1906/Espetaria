@@ -201,11 +201,11 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
         title={activeSector === 'BAR' ? 'Bar' : isPontoX ? 'Cozinha' : 'Churrasqueira'}
         description={
           tickets.length === 0
-            ? (activeSector === 'BAR' ? 'Os pedidos de bebidas, vinhos e drinks chegam aqui.' : isPontoX ? 'Os pedidos da chapa, churrasqueira e tira-gosto chegam aqui.' : 'Os pedidos chegam aqui já na brasa.')
+            ? (activeSector === 'BAR' ? (isPontoX ? 'Os pedidos de bebidas, sucos e refrigerantes chegam aqui.' : 'Os pedidos de bebidas, vinhos e drinks chegam aqui.') : isPontoX ? 'Os pedidos da chapa, forno e montagem chegam aqui.' : 'Os pedidos chegam aqui já na brasa.')
             : `${tickets.length} ${tickets.length === 1 ? 'pedido' : 'pedidos'} em preparo · ${skewerCount} ${activeSector === 'BAR' ? (skewerCount === 1 ? 'bebida' : 'bebidas') : isPontoX ? (skewerCount === 1 ? 'item' : 'itens') : (skewerCount === 1 ? 'espeto' : 'espetos')}`
         }
         actions={<>
-          <button type="button" onClick={handleToggleAudio} className="icon-button" aria-pressed={audioEnabled} aria-label={audioEnabled ? 'Desativar alertas sonoros' : 'Ativar alertas sonoros'} title={audioEnabled ? 'Som ativado' : 'Som desativado'}>{audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
+          {!isPontoX && <button type="button" onClick={handleToggleAudio} className="icon-button" aria-pressed={audioEnabled} aria-label={audioEnabled ? 'Desativar alertas sonoros' : 'Ativar alertas sonoros'} title={audioEnabled ? 'Som ativado' : 'Som desativado'}>{audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>}
           {!isPontoX && <button type="button" onClick={() => setIsExhaustModalOpen(true)} className="btn-danger-soft"><AlertCircle className="h-4 w-4" aria-hidden="true" />Estoque{countExhausted > 0 && <span className="rounded-sm bg-rose-50 px-2 py-0.5 text-xs">{countExhausted}</span>}</button>}
         </>}
       />

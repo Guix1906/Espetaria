@@ -370,7 +370,51 @@ html[data-brand="pontox"] .app-sidebar button[aria-current="page"] svg {
   color: #111111;
 }
 html[data-brand="pontox"] .surface-card {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -18px rgba(15, 23, 42, 0.14);
+  border-radius: 14px;
+  border-color: rgb(228 228 231);
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.04), 0 8px 24px -18px rgba(17, 17, 17, 0.12);
+}
+html[data-brand="pontox"] .btn-primary,
+html[data-brand="pontox"] .btn-secondary,
+html[data-brand="pontox"] .btn-success,
+html[data-brand="pontox"] .btn-danger,
+html[data-brand="pontox"] .btn-danger-soft {
+  border-radius: 10px;
+}
+html[data-brand="pontox"] .filter-chip {
+  border-radius: 9999px;
+  border-color: rgb(228 228 231);
+  background: #FFFFFF;
+}
+html[data-brand="pontox"] .filter-chip:hover {
+  background: rgb(244 244 245);
+  border-color: rgb(212 212 216);
+}
+html[data-brand="pontox"] .filter-chip.is-active {
+  background: #18181B;
+  border-color: #18181B;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px -2px rgba(24, 24, 27, 0.28);
+}
+html[data-brand="pontox"] .filter-chip.is-active .filter-count {
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+html[data-brand="pontox"] .choice {
+  border-radius: 10px;
+  border-color: rgb(228 228 231);
+}
+html[data-brand="pontox"] .choice.is-selected,
+html[data-brand="pontox"] .choice[aria-pressed="true"] {
+  border-color: #18181B;
+  background: rgb(244 244 245);
+  color: #18181B;
+  box-shadow: none;
+}
+html[data-brand="pontox"] .status-badge {
+  border-radius: 9999px;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
 }
 html[data-brand="pontox"] .page-layout {
   animation: pontox-page-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
@@ -387,11 +431,10 @@ html[data-brand="pontox"] .btn-secondary:active:not(:disabled) {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
-/* Garante texto centralizado verticalmente em todos os <select> */
+/* Garante texto centralizado e sem corte em todos os <select> */
 select {
-  line-height: 1.25;
-  padding-top: 0;
-  padding-bottom: 0;
+  line-height: normal;
+  vertical-align: middle;
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-brand="pontox"] .page-layout { animation: none !important; }

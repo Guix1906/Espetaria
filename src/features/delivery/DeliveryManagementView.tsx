@@ -2,6 +2,7 @@ import {
   BadgeCheck,
   Bike,
   CheckCheck,
+  ChefHat,
   ChevronDown,
   Clock3,
   DollarSign,
@@ -16,6 +17,7 @@ import {
   Send,
   Trash2
 } from 'lucide-react';
+import { BRAND } from '../../lib/brand';
 import { isDeliveryManuallyClosed } from '../../lib/storeHours';
 import { etaMaxMinutes } from '../../lib/eta';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -259,7 +261,7 @@ export const DeliveryManagementView: React.FC = () => {
     const advance = () => void handleAdvanceStatus(order);
     switch (order.status) {
       case 'AWAITING_PAYMENT': return { label: 'Enviar link de pagamento', short: 'Link', icon: Send, tone: 'btn-secondary', run: () => resendPixLink(order) };
-      case 'CONFIRMED': return { label: 'Iniciar preparo', short: 'Preparar', icon: Flame, tone: 'btn-primary', run: advance };
+      case 'CONFIRMED': return { label: 'Iniciar preparo', short: 'Preparar', icon: BRAND.id === 'pontox' ? ChefHat : Flame, tone: 'btn-primary', run: advance };
       case 'PREPARING': return { label: 'Pedido pronto', short: 'Pronto', icon: PackageCheck, tone: 'btn-success', run: advance };
       case 'READY': return pickup ? { label: isDineInOrder(order) ? 'Concluir pedido' : 'Cliente retirou', short: isDineInOrder(order) ? 'Concluir' : 'Retirou', icon: CheckCheck, tone: 'btn-success', run: advance } : { label: 'Saiu para entrega', short: 'Saiu', icon: Bike, tone: 'btn-primary', run: advance };
       case 'OUT_FOR_DELIVERY': return { label: 'Confirmar entrega', short: 'Entregue', icon: CheckCheck, tone: 'btn-success', run: advance };
@@ -338,19 +340,19 @@ export const DeliveryManagementView: React.FC = () => {
           <p><strong>Devolver pagamento no Mercado Pago:</strong> {toRefund.map((o) => `#${o.order_number} ${o.customer_name} (${formatBRL(o.total)})`).join(', ')}. O pedido foi cancelado, mas o cliente pagou.</p>
         </div>
       )}
-      {/* Tipo do pedido e etapa na mesma faixa de filtros */}
-      <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
-      <div className="flex max-w-full gap-0.5 self-start overflow-x-auto rounded-md bg-surface-muted p-1" role="group" aria-label="Tipo de pedido">
+      {/* Tipo do pedido e etapa em faixas limpas sem barra horizontal */}
+      <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-1 self-start rounded-xl bg-surface-muted p-1" role="group" aria-label="Tipo de pedido">
         {([['ALL', 'Todos'], ['DELIVERY', 'Entrega'], ['PICKUP', 'Retirada'], ['DINE_IN', 'Consumir no local']] as const).map(([key, label]) => {
           const active = deliveryOrders.filter((o) => isOrderActiveInCurrentSession(o) && (isInProduction(o.status) || o.status === 'OUT_FOR_DELIVERY' || o.status === 'AWAITING_PAYMENT'));
           const count = key === 'ALL' ? active.filter((o) => orderKind(o) !== 'DINE_IN').length : active.filter((o) => orderKind(o) === key).length;
-          return <button key={key} type="button" aria-pressed={kindFilter === key} onClick={() => setKindFilter(key)} className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-sm px-3 text-sm font-medium ${kindFilter === key ? 'bg-surface font-semibold text-brand-800 shadow-sm ring-1 ring-brand-600' : 'text-ink-muted hover:text-ink'}`}>{label} <span className="font-mono">{count}</span></button>;
+          return <button key={key} type="button" aria-pressed={kindFilter === key} onClick={() => setKindFilter(key)} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-3.5 text-sm font-medium transition-colors ${kindFilter === key ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`}>{label} <span className="font-mono">{count}</span></button>;
         })}
       </div>
       {/* Etapa: a contagem fica no próprio filtro */}
       <div className="flex flex-wrap items-center gap-2">
         {([
-          ['ALL_ACTIVE', 'Em produção', countActive, Flame],
+          ['ALL_ACTIVE', 'Em produção', countActive, BRAND.id === 'pontox' ? ChefHat : Flame],
           ...(countAwaiting > 0 ? [['AWAITING_PAYMENT', 'Aguardando pagamento', countAwaiting, Clock3] as const] : []),
           ['READY', 'Prontos', countReady, PackageCheck],
           ['OUT_FOR_DELIVERY', 'Em entrega', countDispatched, Bike],

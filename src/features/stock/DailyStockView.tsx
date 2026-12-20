@@ -24,7 +24,7 @@ interface DailyStockViewProps {
 const DEFAULT_LOW_STOCK = 3;
 /** Limite de estoque baixo do produto (cadastro) ou o padrão de 5. */
 export const lowStockLimit = (product?: Pick<Product, 'low_stock_threshold'> | null) => product?.low_stock_threshold ?? DEFAULT_LOW_STOCK;
-const SECTOR_LABEL: Record<string, string> = { GRILL: 'Churrasqueira', KITCHEN: 'Cozinha', BAR: 'Bar' };
+const SECTOR_LABEL: Record<string, string> = BRAND.id === 'pontox' ? { GRILL: 'Chapa / Forno', KITCHEN: 'Cozinha / Porções', BAR: 'Bar' } : { GRILL: 'Churrasqueira', KITCHEN: 'Cozinha', BAR: 'Bar' };
 const COMBO_SUFFIX = /\s+com acompanhamento\s*$/i;
 const norm = (name: string) => name.trim().toLocaleLowerCase('pt-BR');
 
@@ -43,7 +43,7 @@ export const DailyStockView: React.FC<DailyStockViewProps> = ({ onOpenShiftClick
   const [newCount, setNewCount] = useState<number>(0);
 
   if (!currentShift || currentShift.status !== 'ABERTO') {
-    return <div className="page-layout"><PageHeader eyebrow="Controle de produção" title="Estoque diário" description="Acompanhe a disponibilidade dos produtos e a preparação do turno." icon={Flame} /><EmptyState title="Turno fechado" description="Informe os espetos, as bebidas e as cubas preparados para começar a acompanhar o estoque." icon={Clock} action={<button type="button" onClick={onOpenShiftClick} className="btn-primary">Abrir turno</button>} /></div>;
+    return <div className="page-layout"><PageHeader eyebrow="Controle de produção" title="Estoque diário" description="Acompanhe a disponibilidade dos produtos e a preparação do turno." icon={Flame} /><EmptyState title="Turno fechado" description={BRAND.id === 'pontox' ? 'Abra o turno e informe as quantidades disponíveis para acompanhar o estoque.' : 'Informe os espetos, as bebidas e as cubas preparados para começar a acompanhar o estoque.'} icon={Clock} action={<button type="button" onClick={onOpenShiftClick} className="btn-primary">Abrir turno</button>} /></div>;
   }
 
   const handleToggleExhaust = async (stock: DailyPrepStock) => {
@@ -150,7 +150,7 @@ export const DailyStockView: React.FC<DailyStockViewProps> = ({ onOpenShiftClick
       )}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="filter-bar" aria-label="Setor do estoque">{(['ALL', 'GRILL', 'KITCHEN', 'BAR'] as const).map((sector) => <FilterChip key={sector} active={selectedSector === sector} onClick={() => setSelectedSector(sector)}>{sector === 'ALL' ? 'Todos os setores' : sector === 'KITCHEN' ? 'Cozinha e cubas' : SECTOR_LABEL[sector]}</FilterChip>)}</div>
+        <div className="filter-bar" aria-label="Setor do estoque">{(['ALL', 'GRILL', 'KITCHEN', 'BAR'] as const).map((sector) => <FilterChip key={sector} active={selectedSector === sector} onClick={() => setSelectedSector(sector)}>{sector === 'ALL' ? 'Todos os setores' : (sector === 'KITCHEN' && BRAND.id !== 'pontox') ? 'Cozinha e cubas' : SECTOR_LABEL[sector]}</FilterChip>)}</div>
         <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto no estoque" placeholder={BRAND.id === 'pontox' ? 'Buscar produto por nome' : 'Buscar espeto, porção ou bebida'} className="w-full lg:w-72" />
       </div>
 
@@ -265,7 +265,7 @@ export const DailyStockView: React.FC<DailyStockViewProps> = ({ onOpenShiftClick
       )}
 
       {/* Sabores do dia (arroz e sucos) ficam depois da contagem, que é o que mais se usa nesta tela */}
-      <DailyFlavorsManager />
+      {BRAND.id !== 'pontox' && <DailyFlavorsManager />}
 
       {adjustModalItem && (
         <Dialog label="Contagem física" onClose={() => setAdjustModalItem(null)}>

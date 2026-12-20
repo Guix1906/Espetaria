@@ -8,6 +8,7 @@ import { ShiftOpenModal } from './features/shifts/ShiftOpenModal';
 import { TopTabs } from './components/layout/TopTabs';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { BrandLoader } from './components/ui/BrandLoader';
+import { BRAND } from './lib/brand';
 import { lazyNamed } from './lib/lazyWithReload';
 import { useAuthStore } from './stores/useAuthStore';
 import { useDeliveryStore } from './stores/useDeliveryStore';
@@ -128,7 +129,7 @@ export function AdminWorkspace() {
   }, [allowedTabs, requestedTab]);
 
   useEffect(() => {
-    document.title = `${PAGE_TITLES[activeTab]} | Ponto`;
+    document.title = `${PAGE_TITLES[activeTab]} | ${BRAND.id === 'pontox' ? BRAND.shortName : 'Ponto'}`;
     if (previousTab.current !== activeTab) {
       window.scrollTo({ top: 0 });
       mainRef.current?.focus({ preventScroll: true });

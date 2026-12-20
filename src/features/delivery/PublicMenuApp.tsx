@@ -637,10 +637,21 @@ export function PublicMenuApp() {
     const q = qtyInCart(p.id);
     return (
       <div className="min-w-0 space-y-2">
-        <button type="button" disabled={!isOpen || !isAvailable} onClick={() => pickProduct(p)} aria-label={`Adicionar ${p.name}, ${formatBRL(p.price)}`}
-          className={`block min-h-[56px] w-full rounded-[10px] border px-3 py-2 text-left disabled:cursor-not-allowed ${featured ? 'border-brand-500 bg-brand-50' : 'border-line-strong'}`}>
-          <span className={`block text-[13px] ${featured ? 'text-[#f0b9a8]' : 'text-ink-muted'}`}>{label}</span>
-          {soldOut ? <StatusTag kind="alert" className="mt-1 text-[13px] font-semibold">Esgotado</StatusTag> : <span className={`mt-0.5 block text-[17px] font-semibold tabular-nums ${featured ? 'text-[#ff6a55]' : ''}`}>{formatBRL(p.price)}</span>}
+        <button type="button" disabled={!isOpen || !isAvailable} onClick={() => pickProduct(p)} aria-label={`Adicionar ${p.name}, ${formatBRL(p.price).replace(/\s/g, ' ')}`}
+          className={BRAND.id === 'pontox'
+            ? `flex min-h-[42px] w-full items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left text-[14px] font-semibold transition-colors disabled:cursor-not-allowed ${featured ? 'border-brand-500 bg-brand-50 text-white' : 'border-line-strong hover:border-white/40 hover:bg-white/5'}`
+            : `block min-h-[56px] w-full rounded-[10px] border px-3 py-2 text-left disabled:cursor-not-allowed ${featured ? 'border-brand-500 bg-brand-50' : 'border-line-strong'}`}>
+          {BRAND.id === 'pontox' ? (
+            soldOut ? <StatusTag kind="alert" className="text-[13px] font-semibold">Esgotado</StatusTag> : <>
+              <span className="truncate">+ {label}</span>
+              <span className="shrink-0 tabular-nums">{formatBRL(p.price)}</span>
+            </>
+          ) : (
+            <>
+              <span className={`block text-[13px] ${featured ? 'text-[#f0b9a8]' : 'text-ink-muted'}`}>{label}</span>
+              {soldOut ? <StatusTag kind="alert" className="mt-1 text-[13px] font-semibold">Esgotado</StatusTag> : <span className={`mt-0.5 block text-[17px] font-semibold tabular-nums ${featured ? 'text-[#ff6a55]' : ''}`}>{formatBRL(p.price)}</span>}
+            </>
+          )}
         </button>
         {q > 0 && <div className="flex justify-center"><Stepper qty={q} label={p.name} onMinus={() => removeOne(p)} onPlus={() => pickProduct(p)} /></div>}
       </div>

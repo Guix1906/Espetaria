@@ -34,7 +34,7 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
-    const measure = () => document.documentElement.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height + 44}px`);
+    const measure = () => document.documentElement.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height + (BRAND.id === 'pontox' ? 68 : 44)}px`);
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     measure();
@@ -65,13 +65,13 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
 
   return (
     <header ref={headerRef} className="app-header">
-      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:gap-5 lg:py-4 xl:px-9' : ''}`}>
+      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:flex-nowrap lg:gap-3 lg:py-3.5 xl:px-8' : ''}`}>
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" aria-label="Abrir menu de navegação" aria-expanded={isMenuOpen} onClick={onMenuClick} className="icon-button lg:hidden"><Menu className="h-5 w-5" /></button>
           <p className="truncate text-sm font-semibold text-ink lg:hidden">{PAGE_TITLES[activeTab]}</p>
           {overview && (
-            <div className="hidden min-w-[220px] flex-col gap-1 lg:flex">
-              <p className="text-[22px] font-semibold leading-tight tracking-[-0.3px] text-ink">{todayLabel}</p>
+            <div className="hidden min-w-[175px] shrink-0 flex-col gap-0.5 lg:flex">
+              <p className="whitespace-nowrap text-[19px] font-semibold leading-tight tracking-[-0.3px] text-ink">{todayLabel}</p>
               {openedAt
                 ? <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-800"><span className="h-[7px] w-[7px] rounded-full bg-emerald-600" aria-hidden="true" />Aberto desde {openedAt}</p>
                 : <p className="flex items-center gap-1.5 text-sm font-medium text-ink-muted"><span className="h-[7px] w-[7px] rounded-full bg-line-strong" aria-hidden="true" />Turno fechado</p>}

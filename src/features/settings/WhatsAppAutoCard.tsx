@@ -1,6 +1,7 @@
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
+import { BRAND } from '../../lib/brand';
 import { Switch } from '../../components/ui/Switch';
 import {
   DEFAULT_WHATSAPP_TEMPLATES,
@@ -35,7 +36,9 @@ const SAMPLE_ORDER = {
   address_neighborhood: 'Centro',
   driver_name: 'Carlos',
   cancel_reason: 'Cliente pediu o cancelamento',
-  items: [{ quantity: 4, product_name: 'Espeto de picanha' }, { quantity: 2, product_name: 'Refrigerante lata' }],
+  items: BRAND.id === 'pontox'
+    ? [{ quantity: 2, product_name: 'Pizza Maria Bonita' }, { quantity: 1, product_name: 'Hambúrguer Sucesso' }]
+    : [{ quantity: 4, product_name: 'Espeto de picanha' }, { quantity: 2, product_name: 'Refrigerante lata' }],
 };
 
 /** Mensagens automáticas do delivery: liga/desliga geral, cada etapa e o texto de cada uma. */

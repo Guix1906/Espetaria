@@ -46,7 +46,7 @@ export function KpiCard({
         : 'border-brand-600'
     : '';
   return (
-    <div className={`surface-card flex items-start gap-3 p-4 sm:p-5 ${highlight ? `border-2 ${ring}` : ''}`}>
+    <div className={`surface-card flex h-full items-start gap-3 p-4 sm:p-5 ${highlight ? `border-2 ${ring}` : ''}`}>
       <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${ICON_TONES[tone]}`} aria-hidden="true">
         <Icon className="h-5 w-5" />
       </span>

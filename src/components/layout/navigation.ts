@@ -3,6 +3,7 @@ import { BRAND } from '../../lib/brand';
 import {
   BarChart3,
   Bike,
+  ChefHat,
   Flame,
   Landmark,
   LayoutDashboard,
@@ -45,7 +46,7 @@ export const NAVIGATION_GROUPS = [
       { id: 'master', icon: LayoutDashboard },
       { id: 'waiter', icon: Utensils },
       { id: 'delivery', icon: Bike },
-      { id: 'kds', icon: Flame },
+      { id: 'kds', icon: BRAND.id === 'pontox' ? ChefHat : Flame },
       { id: 'cashier', icon: Receipt },
       { id: 'stock', icon: PackageCheck },
     ],

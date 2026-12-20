@@ -138,7 +138,7 @@ export function FiscalNotesView({ onOpenSettings }: { onOpenSettings?: () => voi
             </select>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-              <input type="search" aria-label="Buscar venda" placeholder="Buscar número, cliente ou item" className={`${SELECT} !pl-9`} value={search} onChange={(e) => { setSearch(e.target.value); resetList(); }} />
+              <input type="search" aria-label="Buscar venda" placeholder="Buscar nº, cliente ou item" className={`${SELECT} !pl-9`} value={search} onChange={(e) => { setSearch(e.target.value); resetList(); }} />
             </div>
           </div>
 

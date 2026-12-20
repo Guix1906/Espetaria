@@ -112,7 +112,7 @@ export const ProductCatalogManageView: React.FC = () => {
         </>}
       />
 
-      {activeCategories.length > 1 && (
+      {activeCategories.length > 1 && BRAND.id !== 'pontox' && (
         <div className="filter-bar" aria-label="Filtrar por aba do cardápio">
           <FilterChip active={selectedCategoryId === 'ALL'} onClick={() => setSelectedCategoryId('ALL')} count={products.length}>
             Todas as abas
@@ -136,9 +136,24 @@ export const ProductCatalogManageView: React.FC = () => {
             {filters.map((f) => <FilterChip key={f.id} active={selectedSector === f.id} onClick={() => setSelectedSector(f.id)} count={counts[f.id as keyof typeof counts]}>{f.label}</FilterChip>)}
           </div>
         ) : (
-          <div className="hidden lg:block" />
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrar por categoria do cardápio"
+              value={selectedCategoryId}
+              onChange={(e) => setSelectedCategoryId(e.target.value)}
+              className="h-11 min-w-[220px] rounded-xl border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink focus:border-ink focus:outline-none"
+            >
+              <option value="ALL">Todas as categorias ({products.length})</option>
+              {activeCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name} ({products.filter((p) => p.category_id === cat.id).length})
+                </option>
+              ))}
+            </select>
+            <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto" placeholder="Buscar por nome ou ingrediente" className="w-full sm:w-80" />
+          </div>
         )}
-        <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto" placeholder="Buscar por nome ou ingrediente" className="w-full lg:w-72" />
+        {BRAND.id !== 'pontox' && <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto" placeholder="Buscar por nome ou ingrediente" className="w-full lg:w-72" />}
       </div>
 
       {filteredProducts.length === 0 ? (
@@ -185,7 +200,13 @@ export const ProductCatalogManageView: React.FC = () => {
                   {BRAND.id !== 'pontox' && <span className="hidden text-sm text-ink-secondary md:block">{SECTOR_LABEL[product.sector] ?? product.sector}</span>}
                   <span className="hidden text-right font-mono text-[15px] font-semibold text-ink md:block">{formatBRL(product.price)}</span>
                   {/* Só marca o que foge do normal (pausado); "Ativo" em toda linha era ruído */}
-                  <span className="hidden md:block">{!product.active && <StatusTag kind="reserved">Pausado</StatusTag>}</span>
+                  <span className="hidden md:block">
+                    {!product.active ? (
+                      <StatusTag kind="reserved">Pausado</StatusTag>
+                    ) : BRAND.id === 'pontox' ? (
+                      <StatusTag kind="ready">Ativo</StatusTag>
+                    ) : null}
+                  </span>
                   <div className="flex items-center justify-end gap-1">
                     {/* Editar à vista; pausar, reativar e excluir ficam no menu "..." */}
                     <button type="button" onClick={() => handleEdit(product)} className="btn-secondary hidden min-h-[40px] md:inline-flex">Editar</button>
