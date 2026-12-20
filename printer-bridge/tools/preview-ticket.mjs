@@ -1,0 +1,57 @@
+// Prévia em imagem de um cupom (como sai na térmica de 80 mm), sem imprimir.
+// Rodar na RAIZ do projeto (usa o sharp do site):
+//   node printer-bridge/tools/preview-ticket.mjs <saida.png>
+// Usa um pedido de delivery de exemplo e as configurações de cupom do Sanduba (LOGO_FILE).
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from '../src/config.js';
+import { buildTicket } from '../src/tickets.js';
+
+const sharp = createRequire(path.resolve('package.json'))('sharp');
+const out = process.argv[2] || 'cupom-previa.png';
+const here = path.dirname(fileURLToPath(import.meta.url));
+process.chdir(path.resolve(here, '..'));
+
+const cfg = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null };
+const now = new Date().toISOString();
+const job = {
+  kind: 'ORDER', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 64624, customer_name: 'Andreia Souza', created_at: now,
+  items: [
+    { name: 'X-Tudo', quantity: 2, notes: 'sem cebola' },
+    { name: 'X-Bacon', quantity: 1 },
+    { name: 'Batata frita grande', quantity: 1 },
+    { name: 'Coca-Cola 2L', quantity: 1 },
+  ],
+  payload: { order_type: 'DELIVERY' },
+  delivery: { customer_name: 'Andreia Souza', phone: '(34) 99146-2977', address_street: 'Rua José Vieira de Melo', address_number: '140',
+    address_complement: 'Casa azul', address_neighborhood: 'Centro', address_reference: 'Perto da padaria', notes: 'Tocar a campainha',
+    payment_method: 'DINHEIRO', cash_change_for: 100, paid_at: null, subtotal: 89.99, delivery_fee: 5, total: 94.99, created_at: now },
+};
+const receipt = buildTicket(job, cfg);
+
+// 80 mm = 576 pontos; fonte A = 12 x 24 pontos (48 colunas)
+const W = 576, CW = 12, CHH = 24, MARGIN = 16;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const svgParts = []; const images = []; let y = MARGIN;
+for (const l of receipt.styled) {
+  if (l.image) {
+    const bpr = l.image.readUInt16LE(0), h = l.image.readUInt16LE(2), w = bpr * 8;
+    const px = Buffer.alloc(w * h);
+    for (let yy = 0; yy < h; yy++) for (let x = 0; x < w; x++) px[yy * w + x] = (l.image[4 + yy * bpr + (x >> 3)] & (0x80 >> (x & 7))) ? 0 : 255;
+    images.push({ input: await sharp(px, { raw: { width: w, height: h, channels: 1 } }).png().toBuffer(), top: y, left: l.align === 'center' ? Math.round((W - w) / 2) : 0 });
+    y += h; continue;
+  }
+  const sx = l.size === 2 ? 2 : 1, sy = l.size === 2 || l.size === 3 ? 2 : 1;
+  const lh = CHH * sy;
+  const text = l.text ?? '';
+  const width = text.length * CW * sx;
+  const x = l.align === 'center' ? (W - width) / 2 : l.align === 'right' ? W - width : 0;
+  if (l.invert && text) svgParts.push(`<rect x="${x}" y="${y}" width="${width}" height="${lh}" fill="#111"/>`);
+  if (text) svgParts.push(`<text xml:space="preserve" transform="translate(${x} ${y + lh - 5 * sy}) scale(${sx} ${sy})" font-family="Consolas, 'Courier New', monospace" font-size="20" textLength="${text.length * CW}" lengthAdjust="spacingAndGlyphs" font-weight="${l.bold ? 700 : 400}" fill="${l.invert ? '#fff' : '#111'}">${esc(text)}</text>`);
+  y += lh;
+}
+const H = y + MARGIN;
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#fff"/>${svgParts.join('')}</svg>`;
+await sharp(Buffer.from(svg)).composite(images).extend({ top: 20, bottom: 20, left: 20, right: 20, background: '#e8e5df' }).png().toFile(path.resolve(here, '..', '..', out));
+console.log(`Prévia: ${out} (${W}x${H})`);

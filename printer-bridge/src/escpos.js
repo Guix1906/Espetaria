@@ -46,6 +46,7 @@ export class Receipt {
     this.columns = columns;
     this.bytes = [ESC, 0x40, ESC, 0x74, 0x02]; // init + CP850
     this.textLines = [];
+    this.styled = [];
     this.currentAlign = 'left';
     this.currentSize = 1;
   }
@@ -57,6 +58,7 @@ export class Receipt {
   }
 
   bold(on = true) {
+    this.isBold = on;
     this.bytes.push(ESC, 0x45, on ? 1 : 0);
     return this;
   }
@@ -71,6 +73,7 @@ export class Receipt {
 
   /** Inverte cores (texto branco em fundo preto) — destaque para cancelamentos. */
   invert(on = true) {
+    this.isInverted = on;
     this.bytes.push(GS, 0x42, on ? 1 : 0);
     return this;
   }
@@ -80,6 +83,8 @@ export class Receipt {
     for (const chunk of wrap(String(text), width)) {
       this.bytes.push(...encodeCp850(chunk), 0x0a);
       this.textLines.push(this.formatForText(chunk, width));
+      // Para a prévia em imagem (tools): como a linha sai no papel
+      this.styled.push({ text: chunk, size: this.currentSize, bold: Boolean(this.isBold), invert: Boolean(this.isInverted), align: this.currentAlign });
     }
     return this;
   }
@@ -111,6 +116,7 @@ export class Receipt {
     for (let i = 0; i < n; i++) {
       this.bytes.push(0x0a);
       this.textLines.push('');
+      this.styled.push({ text: '', size: 1 });
     }
     return this;
   }
@@ -132,6 +138,7 @@ export class Receipt {
       for (const b of raster.subarray(start, start + rows * bytesPerRow)) this.bytes.push(b);
     }
     this.textLines.push(this.formatForText('[ LOGO ]', this.columns));
+    this.styled.push({ image: raster, align: this.currentAlign });
     return this;
   }
 
