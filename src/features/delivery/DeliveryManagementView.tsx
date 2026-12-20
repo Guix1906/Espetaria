@@ -10,12 +10,16 @@ import {
   MapPin,
   MessageCircle,
   MoreHorizontal,
+  Navigation,
   PackageCheck,
   PauseCircle,
-  Phone,
   PlayCircle,
+  QrCode,
   Send,
-  Trash2
+  ShoppingBag,
+  Trash2,
+  Banknote,
+  CreditCard
 } from 'lucide-react';
 import { BRAND } from '../../lib/brand';
 import { isDeliveryManuallyClosed } from '../../lib/storeHours';
@@ -27,6 +31,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SectionTabs } from '../../components/ui/SectionTabs';
+import { StatusTag } from '../../components/ui/StatusTag';
 import { deliveryPaymentLabel, getDeliveryStatusConfig, hasGrillItems, isDineInOrder, isPickupOrder, clearOrderKindFocus, orderKind, peekOrderKindFocus, type OrderKind } from '../../lib/deliveryStatus';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
 import { buildWhatsAppLink } from '../../lib/whatsapp';
@@ -369,7 +374,7 @@ export const DeliveryManagementView: React.FC = () => {
       {filteredOrders.length === 0 ? (
         <EmptyState title="Nenhum pedido nesta etapa" description="Os pedidos do cardápio digital aparecerão aqui para acompanhamento." icon={Bike} />
       ) : (
-        <ul className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Pedidos">
+        <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 2xl:grid-cols-3" aria-label="Pedidos">
           {filteredOrders.map((order) => {
             const isPickup = isPickupOrder(order);
             const status = getDeliveryStatusConfig(order.status, order.order_type);
@@ -384,43 +389,68 @@ export const DeliveryManagementView: React.FC = () => {
             const isOpen = Boolean(openCards[order.id]);
 
             return (
-              <li key={order.id} className="flex flex-col rounded-xl border border-line bg-surface shadow-xs">
-                {/* Mesmo formato do cartão da Produção: fechado todos têm a mesma altura */}
-                <div className="flex min-h-14 items-center gap-2 px-3 py-1.5">
-                  <button type="button" onClick={() => toggleCard(order.id)} aria-expanded={isOpen} aria-label={`${isOpen ? 'Fechar' : 'Ver'} pedido #${order.order_number} de ${order.customer_name}`} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                    <span className="min-w-0 flex-1">
-                      <h4 className="truncate text-base font-bold leading-tight tracking-tight text-ink">{order.customer_name}</h4>
-                      <span className="mt-0.5 block truncate text-xs text-ink-muted tabular-nums">#{order.order_number} · {isPickup ? (isDineInOrder(order) ? 'No local' : 'Retirada') : order.address_neighborhood || 'Entrega'}</span>
+              <li key={order.id} className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3 shadow-xs">
+                {/* Tudo do pedido à vista: número e hora, cliente, endereço, pagamento e o próximo passo */}
+                <div className="flex items-center gap-2">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-muted text-ink-secondary" aria-hidden="true">
+                    {isPickup ? <ShoppingBag className="h-[18px] w-[18px]" /> : <Bike className="h-[18px] w-[18px]" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <h4 className="truncate text-base font-bold leading-tight text-ink">Pedido #{order.order_number}</h4>
+                    <span className="block truncate text-xs text-ink-muted">{isPickup ? (isDineInOrder(order) ? 'Consumir no local' : 'Retirada no balcão') : 'Entrega'} · {status.label}</span>
+                  </span>
+                  <span className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-mono text-sm font-semibold ${level === 'urgent' ? 'bg-rose-50 text-rose-700' : level === 'warning' ? 'bg-amber-50 text-amber-800' : 'bg-surface-muted text-ink-secondary'}`} title={isActive ? `${elapsed} min desde o pedido` : undefined}>
+                    <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{timeOf(order.created_at)}
+                  </span>
+                </div>
+
+                <div className="flex items-baseline justify-between gap-2 text-[15px]">
+                  <span className="min-w-0 truncate font-semibold text-ink">{order.customer_name}</span>
+                  <a href={`tel:${order.phone.replace(/\D/g, '')}`} className="shrink-0 font-mono text-sm text-ink-secondary hover:text-ink">{order.phone}</a>
+                </div>
+
+                {!isPickup && (
+                  <div className="flex items-center gap-2 rounded-md border border-line px-2.5 py-2">
+                    <MapPin className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 text-sm leading-snug text-ink">
+                      <strong className="font-semibold">{order.address_street}, {order.address_number}</strong>
+                      {order.address_neighborhood && ` · ${order.address_neighborhood}`}
+                      {order.address_complement && <span className="block text-ink-muted">{order.address_complement}</span>}
+                      {order.address_reference && <span className="block text-amber-800">Ref: {order.address_reference}</span>}
                     </span>
-                    <ChevronDown className={`h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-                  </button>
+                    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([`${order.address_street}, ${order.address_number}`, order.address_neighborhood, settings.address].filter(Boolean).join(', '))}`}
+                      target="_blank" rel="noreferrer" className="btn-secondary h-9 min-h-0 w-9 shrink-0 justify-center px-0" aria-label={`Abrir o endereço de ${order.customer_name} no mapa`} title="Abrir no mapa">
+                      <Navigation className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-ink-secondary">
+                    {order.payment_method === 'DINHEIRO' ? <Banknote className="h-4 w-4 shrink-0" aria-hidden="true" /> : order.payment_method === 'PIX' ? <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" /> : <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                    <span>{deliveryPaymentLabel(order.payment_method, order.order_type)}{order.cash_change_for ? ` · troco p/ ${formatBRL(order.cash_change_for)}` : ''}</span>
+                    {order.paid_at
+                      ? <StatusTag kind="ready">Pago</StatusTag>
+                      : order.status === 'AWAITING_PAYMENT' ? <StatusTag kind="preparing">Aguardando</StatusTag>
+                      : order.status !== 'CANCELLED' && <StatusTag kind="reserved">A receber</StatusTag>}
+                  </span>
+                  <span className="shrink-0 font-mono text-base font-bold text-ink">{formatBRL(order.total)}</span>
+                </div>
+
+                <div className="flex gap-2">
                   {action && (
-                    <button type="button" onClick={action.run} aria-label={action.label} title={action.label} className={`${action.tone} h-8 min-h-0 shrink-0 px-2 text-xs font-bold`}>
-                      <action.icon className="h-4 w-4" aria-hidden="true" />{action.short}
+                    <button type="button" onClick={action.run} className={`${action.tone} min-h-[44px] min-w-0 flex-1 whitespace-nowrap px-3 text-[15px] font-semibold`}>
+                      <action.icon className="h-4 w-4" aria-hidden="true" />{action.label}
                     </button>
                   )}
+                  <button type="button" onClick={() => toggleCard(order.id)} aria-expanded={isOpen} className={`btn-secondary min-h-[44px] shrink-0 whitespace-nowrap px-3 text-sm ${action ? '' : 'flex-1'}`}>
+                    {isOpen ? 'Fechar' : `${itemCount} ${itemCount === 1 ? 'item' : 'itens'}`}
+                    <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                  </button>
                 </div>
 
                 {isOpen && (
-                  <div className="space-y-3 border-t border-line px-3 py-3">
-                    <p className="flex items-center justify-between gap-2 text-[15px]">
-                      <span className="min-w-0 font-semibold text-ink-secondary">{isPickup ? (isDineInOrder(order) ? 'Consumir no local' : 'Retirada no balcão') : `Entrega · ${order.address_neighborhood || 'sem bairro'}`}</span>
-                      <span className="shrink-0 font-mono font-bold text-ink">{formatBRL(order.total)} · {timeOf(order.created_at)}</span>
-                    </p>
-                {/* Endereço e telefone */}
-                <div className="space-y-1 text-[15px] text-ink">
-                  {!isPickup && (
-                    <p className="flex items-start gap-2">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-                      <span>
-                        <strong>{order.address_street}, {order.address_number}</strong>
-                        {order.address_complement && ` · ${order.address_complement}`}
-                        {order.address_reference && <span className="block text-amber-800">Ref: {order.address_reference}</span>}
-                      </span>
-                    </p>
-                  )}
-                  <p className="flex items-center gap-2 text-ink-secondary"><Phone className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />{order.phone}</p>
-                </div>
+                  <div className="space-y-3 border-t border-line pt-3">
 
                   <div className="space-y-1.5 text-[15px]">
                     {order.items.map((item) => (
