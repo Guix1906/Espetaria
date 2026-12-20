@@ -1,9 +1,39 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { BrandMark } from './BrandMark';
 import { NAVIGATION_GROUPS, PAGE_TITLES, type ActiveTab } from './navigation';
 
 export type { ActiveTab } from './navigation';
+
+/** Barrinha do item aberto: escorrega de um item para o outro ao trocar de tela. */
+function NavIndicator({ activeTab }: { activeTab: ActiveTab }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  const [animate, setAnimate] = useState(false);
+
+  useLayoutEffect(() => {
+    const nav = ref.current?.parentElement;
+    const measure = () => {
+      const item = nav?.querySelector<HTMLElement>('.nav-item[aria-current="page"]');
+      setBox(item ? { top: item.offsetTop + 8, height: item.offsetHeight - 16 } : null);
+    };
+    measure();
+    // Primeira posição sem animação; depois, desliza
+    const frame = requestAnimationFrame(() => setAnimate(true));
+    window.addEventListener('resize', measure);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', measure); };
+  }, [activeTab]);
+
+  return (
+    <span
+      ref={ref}
+      aria-hidden="true"
+      className="nav-indicator"
+      style={{ transform: `translateY(${box?.top ?? 0}px)`, height: box?.height ?? 0, opacity: box ? 1 : 0, transition: animate ? undefined : 'none' }}
+    />
+  );
+}
 
 interface NavigationTabsProps {
   /** Telas liberadas para o papel do usuário logado. */
@@ -37,7 +67,8 @@ export function NavigationTabs({ allowed, activeTab, onChangeTab, openTablesCoun
           <button type="button" onClick={onCloseMobile} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-stone-300 hover:bg-white/10" aria-label="Fechar menu"><X className="h-5 w-5" /></button>
         </div>
       )}
-      <nav aria-label={mobile ? 'Menu principal' : 'Navegação principal'} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav aria-label={mobile ? 'Menu principal' : 'Navegação principal'} className="has-nav-indicator relative min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <NavIndicator activeTab={activeTab} />
         {NAVIGATION_GROUPS.map((group) => ({ ...group, items: group.items.filter(({ id }) => allowed.includes(id)) }))
           .filter((group) => group.items.length > 0)
           .map((group) => (
