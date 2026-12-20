@@ -1,5 +1,10 @@
 import 'dotenv/config';
 import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BRIDGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * Converte "192.168.0.50", "192.168.0.50:9100" ou "tcp://192.168.0.50:9100"
@@ -27,6 +32,13 @@ export function parsePrinterAddress(value) {
   const port = portText ? parseInt(portText, 10) : 9100;
   if (!host || Number.isNaN(port)) throw new Error(`Endereço de impressora inválido: "${value}"`);
   return { kind: 'tcp', host, port, label: `${host}:${port}` };
+}
+
+/** Lê a logo do cupom; caminho relativo é a partir da pasta do programa. Sem arquivo: sem logo. */
+export function loadLogo(file) {
+  if (!file || !file.trim()) return null;
+  const full = path.isAbsolute(file) ? file : path.join(BRIDGE_DIR, file.trim());
+  try { return fs.readFileSync(full); } catch { console.warn(`[config] Logo do cupom não encontrada: ${full}`); return null; }
 }
 
 export function loadConfig(env = process.env) {
@@ -60,6 +72,9 @@ export function loadConfig(env = process.env) {
     printTimeoutMs: parseInt(env.PRINT_TIMEOUT_MS || '5000', 10),
     paperColumns: parseInt(env.PAPER_COLUMNS || '48', 10),
     restaurantName: env.RESTAURANT_NAME || 'ESPETARIA SABOR DA CARNE',
+    // Logo no topo do cupom (arquivo de tools/make-logo.mjs), ex.: LOGO_FILE=assets/logo-sanduba.bin
+    logo: loadLogo(env.LOGO_FILE),
+    restaurantTagline: env.RESTAURANT_TAGLINE || '',
     outputDir: env.OUTPUT_DIR || './impressoes-simuladas',
     beepOnOrder: (env.BEEP_ON_ORDER || 'false').toLowerCase() === 'true',
     port: parseInt(env.PORT || '4021', 10),

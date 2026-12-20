@@ -115,6 +115,26 @@ export class Receipt {
     return this;
   }
 
+  /**
+   * Imagem em preto e branco (GS v 0), no formato gerado por tools/make-logo.mjs:
+   * 2 bytes = bytes por linha, 2 bytes = altura, depois os pontos (1 = preto).
+   * Vai em faixas de até 128 linhas para não estourar a memória de impressoras simples.
+   */
+  image(raster) {
+    if (!raster || raster.length < 4) return this;
+    const bytesPerRow = raster.readUInt16LE(0);
+    const height = raster.readUInt16LE(2);
+    if (!bytesPerRow || !height || raster.length < 4 + bytesPerRow * height) return this;
+    for (let y = 0; y < height; y += 128) {
+      const rows = Math.min(128, height - y);
+      const start = 4 + y * bytesPerRow;
+      this.bytes.push(GS, 0x76, 0x30, 0x00, bytesPerRow & 0xff, bytesPerRow >> 8, rows & 0xff, rows >> 8);
+      for (const b of raster.subarray(start, start + rows * bytesPerRow)) this.bytes.push(b);
+    }
+    this.textLines.push(this.formatForText('[ LOGO ]', this.columns));
+    return this;
+  }
+
   /** Bip da impressora (modelos Epson com buzzer: ESC ( A) */
   beep() {
     this.bytes.push(ESC, 0x28, 0x41, 0x04, 0x00, 0x30, 0x30, 0x03, 0x02);

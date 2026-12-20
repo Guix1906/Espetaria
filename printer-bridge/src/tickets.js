@@ -45,9 +45,25 @@ function formatTime(iso) {
   return date.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
+/**
+ * Topo com a marca da loja (LOGO_FILE, ex.: Sanduba do Del): logo impressa e o nome grande.
+ * Sem LOGO_FILE fica como sempre foi (Sabor da Carne: nome em negrito, tamanho normal).
+ */
+export function brandBlock(r, config, { logo = true } = {}) {
+  r.align('center');
+  if (config.logo && logo) r.image(config.logo).feed(1);
+  if (!config.restaurantName) return r;
+  if (config.logo) {
+    r.size(2).bold().line(String(config.restaurantName).toUpperCase()).bold(false).size(1);
+    if (config.restaurantTagline) r.line(config.restaurantTagline);
+    return r;
+  }
+  return r.bold().line(config.restaurantName).bold(false);
+}
+
 function header(r, job, config) {
   r.align('center');
-  if (config.restaurantName) r.bold().line(config.restaurantName).bold(false);
+  brandBlock(r, config, { logo: job.kind !== 'CANCEL' });
   if (job.is_reprint) {
     r.invert().bold().line(` 2ª VIA `).bold(false).invert(false);
     if (job.reprint_reason) r.line(job.reprint_reason);
@@ -165,6 +181,8 @@ export function compactDeliveryTicket(r, job, config, tpl) {
   const d = job.delivery || {};
   const payload = job.payload || {};
   const sector = SECTOR_TITLES[job.sector] || job.sector;
+  // Loja com logo (Sanduba): este cupom vai na sacola, então abre com a marca
+  if (config.logo) brandBlock(r, config).divider('=');
   if (job.is_reprint) r.align('center').bold().line('2ª VIA').bold(false);
   r.align('left').size(2).bold().line(remoteTitle(job)).bold(false).size(1);
   r.pair(sector, formatTime(d.created_at || job.created_at));
@@ -332,9 +350,11 @@ export function anotaTicket(r, job, config, tpl, { complete, data }) {
     r.align('center').invert().bold().line(' 2ª VIA ').bold(false).invert(false);
     if (job.reprint_reason) r.line(job.reprint_reason);
   }
+  // Via do cliente (completa) abre com a marca; a de produção fica enxuta
+  if (complete && config.logo && tpl.show_restaurant_name !== false) brandBlock(r, config).feed(1);
   r.align('center').divider('=').line(modality).divider('=');
   if (tpl.show_time !== false) r.line(formatDateFull(d.created_at || job.created_at));
-  if (tpl.show_restaurant_name !== false) r.line(config.restaurantName);
+  if (tpl.show_restaurant_name !== false && !(complete && config.logo)) r.line(config.restaurantName);
   r.divider('=');
   r.size(2).bold().line(`Pedido ${job.order_number}`).bold(false).size(1);
   if (job.origin !== 'DELIVERY') {
