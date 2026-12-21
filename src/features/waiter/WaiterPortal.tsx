@@ -1,4 +1,5 @@
 import { AccessTabs, AuthShell, ForgotPassword, PasswordField, authButton, authError, authInput, authLabel, friendlyAuthError, rememberEmail, rememberedEmail } from '../auth/AuthShell';
+import { BRAND } from '../../lib/brand';
 import { LightLogo } from '../../components/layout/BrandMark';
 import { ConnectionBanner, useConnectionProblem } from '../../components/layout/ConnectionBanner';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -85,7 +86,7 @@ export function WaiterPortal() {
   }, [setProfile]);
 
   useEffect(() => {
-    document.title = 'Garçom | Ponto';
+    document.title = `Garçom | ${BRAND.id === 'pontox' ? BRAND.shortName : 'Ponto'}`;
     const update = () => setOnline(navigator.onLine);
     window.addEventListener('online', update);
     window.addEventListener('offline', update);

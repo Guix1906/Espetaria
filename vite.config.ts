@@ -1,5 +1,5 @@
 /// <reference types="vitest" />
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
@@ -9,12 +9,26 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 const buildTime = new Date().toISOString();
 
 // O plugin da Cloudflare só entra no build de produção (atrapalha os testes e o modo demonstração)
-export default defineConfig(({ command, mode }) => ({
+export default defineConfig(({ command, mode }) => {
+  // Loja do build: "pontox" = Sanduba do Del (nome e ícone próprios); qualquer outro valor = Sabor da Carne
+  const isSanduba = loadEnv(mode, process.cwd(), 'VITE_').VITE_BRAND?.trim() === 'pontox';
+  return {
   define: {
     __APP_BUILD_TIME__: JSON.stringify(buildTime),
   },
   plugins: [
     react(),
+    ...(isSanduba ? [{
+      name: 'sanduba-index-html',
+      transformIndexHtml: {
+        order: 'pre' as const,
+        handler: (html: string) => html
+          .replace('type="image/svg+xml" href="/favicon.svg"', 'type="image/webp" href="/brand/logo-sanduba-do-del-288.webp"')
+          .replace('href="/apple-touch-icon.png"', 'href="/brand/sanduba-icone-apple-180.png"')
+          .replace('Gestão operacional da Espetaria Sabor da Carne', 'Gestão operacional do Sanduba do Del')
+          .replace('<title>Ponto</title>', '<title>Sanduba do Del</title>'),
+      },
+    }] : []),
     {
       name: 'build-version-generator',
       generateBundle() {
@@ -53,16 +67,20 @@ export default defineConfig(({ command, mode }) => ({
     },
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: isSanduba ? ['brand/sanduba-icone-apple-180.png', 'brand/logo-sanduba-do-del-288.webp'] : ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Ponto — Sabor da Carne',
-        short_name: 'Ponto',
-        description: 'Sistema Integrado de Gestão Operacional para Espetaria',
+        name: isSanduba ? 'Sanduba do Del' : 'Ponto — Sabor da Carne',
+        short_name: isSanduba ? 'Sanduba do Del' : 'Ponto',
+        description: isSanduba ? 'Sistema de gestão do Sanduba do Del' : 'Sistema Integrado de Gestão Operacional para Espetaria',
         theme_color: '#B5502E',
         background_color: '#F5EFE6',
         display: 'standalone',
         orientation: 'any',
-        icons: [
+        icons: isSanduba ? [
+          { src: '/brand/sanduba-icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/brand/sanduba-icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/brand/sanduba-icone-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ] : [
           { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
@@ -71,6 +89,8 @@ export default defineConfig(({ command, mode }) => ({
       // Nova versão assume imediatamente e limpa versões antigas
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
+        // Ícones do Sanduba não são baixados nos aparelhos da Sabor da Carne
+        ...(isSanduba ? {} : { globIgnores: ['**/node_modules/**/*', 'brand/sanduba-icone-*'] }),
         // Fotos dos produtos (Supabase Storage ou outro link): ficam guardadas no aparelho e abrem na hora
         runtimeCaching: [{
           urlPattern: ({ request }) => request.destination === 'image',
@@ -104,4 +124,5 @@ export default defineConfig(({ command, mode }) => ({
     port: 3002,
     strictPort: true,
   },
-}));
+  };
+});

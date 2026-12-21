@@ -12,7 +12,7 @@ where node >nul 2>&1
 if %errorlevel% neq 0 (
   if not exist "C:\Program Files\nodejs\node.exe" (
     echo [ERRO] O Node.js nao foi encontrado neste computador!
-    echo Por favor, instale o Node.js (https://nodejs.org) antes de continuar.
+    echo Por favor, instale o Node.js ^(https://nodejs.org^) antes de continuar.
     echo.
     pause
     exit /b 1
