@@ -8,6 +8,8 @@
 //  * Apenas MASTER ou GERENTE ativos podem usar.
 //  * GERENTE não cria, altera nem vê senha de MASTER, e não promove ninguém a MASTER.
 //  * Ninguém desativa ou rebaixa a si mesmo (evita ficar sem admin).
+//  * Cada loja só mexe na própria equipe: `loja` no corpo ('pontox' = Sanduba do Del; sem ela = Sabor da Carne)
+//    escolhe o schema, e quem chama precisa ser Master/Gerente NESSE schema.
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -74,11 +76,15 @@ async function handle(req: Request): Promise<Response> {
 
   try {
     const url = Deno.env.get('SUPABASE_URL')!;
+    const body = await req.json().catch(() => ({}));
+    const loja = body?.loja ?? 'public';
+    if (loja !== 'public' && loja !== 'pontox') throw new HttpError(400, 'Loja inválida.');
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+      db: { schema: loja },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-
-    const body = await req.json().catch(() => ({}));
+    // Sem `sistema` a trigger de auth.users cria o perfil na Sabor da Carne
+    const userMetadata = (name: string) => (loja === 'public' ? { name } : { name, sistema: loja });
     const action = body?.action as string;
 
     // 0. PRIMEIRO ACESSO: sem nenhum Master com login, permite cadastrar o primeiro
@@ -120,7 +126,7 @@ async function handle(req: Request): Promise<Response> {
         email,
         password,
         email_confirm: true,
-        user_metadata: { name },
+        user_metadata: userMetadata(name),
       });
       if (error) throw new HttpError(400, /already/i.test(error.message) ? 'Já existe um usuário com este e-mail.' : error.message);
 
@@ -222,20 +228,24 @@ async function handle(req: Request): Promise<Response> {
           email,
           password,
           email_confirm: true,
-          user_metadata: { name },
+          user_metadata: userMetadata(name),
         });
         if (error) {
           throw new HttpError(400, /already/i.test(error.message) ? 'Já existe um usuário com este e-mail.' : error.message);
         }
 
-        // A trigger on_auth_user_created criou/vinculou o perfil; definimos papel e ativamos.
-        const { data: profile, error: profileError } = await admin
-          .from('profiles')
-          .update({ name, role, is_active: true, updated_at: new Date().toISOString() })
-          .eq('id', created.user.id)
-          .select()
-          .single();
-        if (profileError) throw profileError;
+        // Sabor da Carne: a trigger on_auth_user_created criou/vinculou o perfil; definimos papel e ativamos.
+        // Outras lojas não têm trigger: o perfil é criado aqui.
+        const fields = { name, role, is_active: true, updated_at: new Date().toISOString() };
+        const { data: profile, error: profileError } = await (loja === 'public'
+          ? admin.from('profiles').update(fields).eq('id', created.user.id)
+          : admin.from('profiles').insert({ id: created.user.id, email, ...fields })
+        ).select().single();
+        if (profileError) {
+          // Não deixa um login sem perfil para trás (o e-mail ficaria preso)
+          if (loja !== 'public') await admin.auth.admin.deleteUser(created.user.id);
+          throw profileError;
+        }
 
         await audit('CRIAR_COLABORADOR', created.user.id, { email, name, role });
         return json({ staff: profile }, 201);

@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase, isSupabaseConfigured, DB_SCHEMA } from './supabase';
 import { generateId } from './utils';
 import { useAuthStore } from '../stores/useAuthStore';
 import type { Profile } from '../types/domain';
@@ -23,7 +23,10 @@ export type StaffChanges = Partial<Pick<Profile, 'name' | 'email' | 'role' | 'is
  * aqui vai apenas o token da sessão do usuário logado.
  */
 async function invoke<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('manage-staff', { body });
+  const { data, error } = await supabase.functions.invoke('manage-staff', {
+    // Diz de qual loja é a equipe (Sabor da Carne = padrão, não envia nada)
+    body: DB_SCHEMA === 'public' ? body : { ...body, loja: DB_SCHEMA },
+  });
   if (error) {
     // Extrai a mensagem amigável devolvida pela função
     const context = (error as { context?: Response }).context;
