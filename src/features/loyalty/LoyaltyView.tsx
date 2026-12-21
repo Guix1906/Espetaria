@@ -5,7 +5,6 @@ import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { KpiCard } from '../../components/ui/KpiCard';
-import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { BrandLoader } from '../../components/ui/BrandLoader';
 import { fetchAll } from '../../lib/financeData';
@@ -20,13 +19,14 @@ import {
 } from './loyalty';
 
 type Filter = 'ALL' | 'PRIZE' | 'CASHBACK' | 'AWAY';
-type Use = LoyaltyUse & { phone: string };
-const INPUT = 'h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base sm:text-sm text-ink';
-const maskPhone = (p: string) => (p.length === 11 ? `(${p.slice(0, 2)}) ${p.slice(2, 7)}-${p.slice(7)}` : p.length === 10 ? `(${p.slice(0, 2)}) ${p.slice(2, 6)}-${p.slice(6)}` : p);
-const dateOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+export type Use = LoyaltyUse & { phone: string };
+export const INPUT = 'h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base sm:text-sm text-ink';
+export const maskPhone = (p: string) => (p.length === 11 ? `(${p.slice(0, 2)}) ${p.slice(2, 7)}-${p.slice(7)}` : p.length === 10 ? `(${p.slice(0, 2)}) ${p.slice(2, 6)}-${p.slice(6)}` : p);
+export const dateOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 
-async function loadLoyalty() {
-  const since = new Date(Date.now() - 400 * 86_400_000).toISOString();
+/** `days`: até quando olhar para trás (o cartão usa 400 dias, igual ao cardápio). */
+export async function loadLoyalty(days = 400) {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
   type OrderRow = { phone: string; customer_name: string; created_at: string; subtotal: number; status: string; order_type: string; paid_at: string | null };
   type UseRow = { id: string; phone: string; kind: 'REWARD' | 'CASHBACK'; reward_at: number | null; cycle_no: number | null; amount: number; created_at: string };
   const [settings, orders, uses] = await Promise.all([
@@ -42,7 +42,7 @@ async function loadLoyalty() {
   };
 }
 
-/** Programa de fidelidade (Sanduba do Del): clientes pelo WhatsApp, prêmios e cashback. */
+/** Aba Fidelidade da tela Clientes (Sanduba do Del): cartão, prêmios e cashback. */
 export function LoyaltyView() {
   const role = useAuthStore((s) => s.currentProfile.role);
   const canEdit = role === 'MASTER' || role === 'GERENTE';
@@ -79,22 +79,20 @@ export function LoyaltyView() {
   const openCard = open ? cards.find((c) => c.phone === open.phone) ?? open : null;
 
   return (
-    <div className="page-layout">
-      <PageHeader
-        icon={Gift}
-        title="Fidelidade"
-        description={cfg.enabled
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 text-sm text-ink-muted">{cfg.enabled
           ? `Cartão de ${cfg.cycle} compras · ${cfg.rewards.map((r) => `${r.at}ª: ${r.label.toLowerCase()}`).join(' · ')} · cashback ${cfg.cashback_pct}%`
-          : 'Programa desligado: o cliente ainda não vê nada no cardápio.'}
-        actions={<>
+          : 'Programa desligado: o cliente ainda não vê nada no cardápio.'}</p>
+        <div className="flex gap-2">
           <Button variant="ghost" onClick={() => void reload()}><RefreshCw className="mr-1 inline h-4 w-4" />Atualizar</Button>
           {canEdit && <Button variant="secondary" onClick={() => setEditing(true)}><Settings className="mr-1 inline h-4 w-4" />Regras</Button>}
-        </>}
-      />
+        </div>
+      </div>
       {error && <p role="alert" className="rounded-md bg-danger-50 p-3 text-sm text-danger-700">{error}</p>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Clientes" value={cards.length} icon={Users} />
+        <KpiCard label="Com cartão" value={cards.length} icon={Users} />
         <KpiCard label="Com prêmio para usar" value={cards.filter((c) => c.available.length).length} icon={Gift} />
         <KpiCard label="Cashback em aberto" value={formatBRL(cards.reduce((s, c) => s + c.cashbackBalance, 0))} icon={Wallet} />
         <KpiCard label="Sumidos há 30 dias" value={cards.filter((c) => (daysSince(c.lastOrderAt) ?? 0) >= 30).length} icon={Users} />
@@ -151,7 +149,7 @@ export function LoyaltyView() {
   );
 }
 
-function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }: { card: LoyaltyCard; cfg: LoyaltyConfig; uses: Use[]; canVoid: boolean; onClose: () => void; onChanged: () => Promise<void> }) {
+export function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }: { card: LoyaltyCard; cfg: LoyaltyConfig; uses: Use[]; canVoid: boolean; onClose: () => void; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState('');
   const [ref, setRef] = useState('');
@@ -231,7 +229,7 @@ function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }: { card
 }
 
 /** Moldura das janelas: título com X fixo em cima, conteúdo que rola e botões fixos embaixo. */
-function Panel({ title, subtitle, onClose, footer, children }: { title: string; subtitle?: string; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
+export function Panel({ title, subtitle, onClose, footer, children }: { title: string; subtitle?: string; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
   return (
     <div className="dialog-panel flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden">
       <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">

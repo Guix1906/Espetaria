@@ -11,4 +11,9 @@ describe('Menu do Sanduba do Del', () => {
       expect(tabsForRole(role)).not.toContain('audit');
     }
   });
+
+  it('Clientes aparece para quem atende, não para o garçom', () => {
+    for (const role of ['MASTER', 'GERENTE', 'CAIXA'] as const) expect(tabsForRole(role)).toContain('customers');
+    expect(tabsForRole('GARCOM')).not.toContain('customers');
+  });
 });
