@@ -129,9 +129,6 @@ export class PrintWorker {
     if (!config.supabaseUrl || (!this.restricted && !config.serviceRoleKey)) {
       throw new Error('Defina no .env: SUPABASE_URL + SUPABASE_ANON_KEY + PRINTER_EMAIL + PRINTER_PASSWORD (recomendado) ou SUPABASE_SERVICE_ROLE_KEY.');
     }
-    if (config.dbSchema !== 'public' && this.restricted) {
-      throw new Error(`O acesso restrito (PRINTER_EMAIL) só existe na Sabor da Carne. Para DB_SCHEMA=${config.dbSchema} use SUPABASE_SERVICE_ROLE_KEY.`);
-    }
     this.config = config;
     this.supabase = createClient(config.supabaseUrl, this.restricted ? config.anonKey : config.serviceRoleKey, {
       // Qual loja: public = Sabor da Carne, pontox = Sanduba do Del
