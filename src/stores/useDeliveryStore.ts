@@ -82,6 +82,8 @@ interface DeliveryState {
   loadPublicMenu: () => Promise<void>;
   loadRemoteDeliveryOrders: () => Promise<void>;
   applyRemoteDeliveryOrder: (row: Record<string, unknown>) => Promise<void>;
+  /** Rede de segurança: traz pedido novo ou alterado cujo aviso em tempo real se perdeu. */
+  pollDeliveryOrders: () => Promise<void>;
   /** Envia o pedido: RPC pública no Supabase ou fluxo local na demonstração. */
   submitDeliveryOrder: (input: PlaceDeliveryOrderInput) => Promise<DeliveryOrder>;
   /** Cliente anônimo: consulta o status do pedido acompanhado (via telefone). */
@@ -228,10 +230,29 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     });
   },
 
+  pollDeliveryOrders: async () => {
+    if (!isSupabaseConfigured) return;
+    const since = new Date(Date.now() - 18 * 60 * 60 * 1000).toISOString();
+    // Consulta leve (só id e versão); o pedido inteiro só vem quando há novidade
+    const { data, error } = await supabase.from('delivery_orders').select('id, version').gte('created_at', since);
+    if (error || !data) return;
+    const versionOf = (id: string) => {
+      const local = get().deliveryOrders.find((o) => o.id === id) as (DeliveryOrder & { version?: number }) | undefined;
+      return local ? local.version ?? 0 : -1;
+    };
+    const changed = data.filter((r) => (r.version ?? 0) > versionOf(r.id as string)).map((r) => r.id as string);
+    if (!changed.length) return;
+    const { data: rows } = await supabase.from('delivery_orders').select('*, items:delivery_order_items(*)').in('id', changed.slice(0, 100));
+    for (const row of rows ?? []) {
+      // O tempo real pode ter chegado enquanto a consulta voltava
+      if ((row.version ?? 0) > versionOf(row.id as string)) await get().applyRemoteDeliveryOrder(row);
+    }
+  },
+
   applyRemoteDeliveryOrder: async (row) => {
     const id = row.id as string;
     const existing = get().deliveryOrders.find((o) => o.id === id);
-    let items = existing?.items ?? [];
+    let items = existing?.items?.length ? existing.items : ((row.items as DeliveryOrderItem[] | undefined) ?? []);
     if (items.length === 0) {
       // INSERT chega antes dos itens estarem visíveis? Busca na hora.
       const { data } = await supabase.from('delivery_order_items').select('*').eq('delivery_order_id', id);

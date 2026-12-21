@@ -1,11 +1,13 @@
 import { BRAND } from '../../lib/brand';
 import { isLocalTable, tableShortLabel } from '../../lib/localTables';
 import { focusOrderKind, hasGrillItems, isDineInOrder } from '../../lib/deliveryStatus';
-import { Beer, Bike, Clock, Flame, Search, UtensilsCrossed } from 'lucide-react';
+import { Beer, Bike, Clock, Flame, PackageCheck, Search, UtensilsCrossed } from 'lucide-react';
 import { useState } from 'react';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { formatElapsedMinutes } from '../../lib/formatters';
 import { isPendingProduction } from '../../lib/productionStatus';
+import { useFeedback } from '../../components/ui/FeedbackProvider';
+import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, OrderItem, RestaurantTable, Tab } from '../../types/domain';
 import { elapsedLevel, type ElapsedLevel } from '../kds/KDSElapsedTimer';
@@ -102,6 +104,8 @@ interface Card {
   items: string;
   status: string;
   onClick?: () => void;
+  /** Sanduba: marca o pedido do cardápio como pronto sem sair da Visão geral. */
+  onReady?: () => void;
 }
 
 interface LiveBoardProps {
@@ -117,6 +121,8 @@ interface LiveBoardProps {
 /** Quadro da operação em 3 colunas: o mais urgente sempre em cima. Sem valores em dinheiro. */
 export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, go, goTable }: LiveBoardProps) {
   const { tables, orders, orderItems } = useTableStore();
+  const updateDeliveryStatus = useDeliveryStore((s) => s.updateDeliveryStatus);
+  const { notify } = useFeedback();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Todos');
 
@@ -155,6 +161,10 @@ export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, g
       items: o.items.map((i) => `${i.quantity}× ${i.product_name}`).join(', '),
       status: stage ? (stage === 'READY' && pickup ? (dineIn ? 'Pronto no balcão' : 'Pronto, cliente vem buscar') : DELIVERY_STAGE[stage].charAt(0).toUpperCase() + DELIVERY_STAGE[stage].slice(1)) : '',
       onClick: go ? () => { if (pickup && dineIn) focusOrderKind('DINE_IN'); go('delivery'); } : undefined,
+      onReady: isPontoX && stage === 'IN_PRODUCTION' ? () => {
+        updateDeliveryStatus(o.id, 'READY');
+        notify(`Pedido #${o.order_number} marcado como pronto.`, 'success');
+      } : undefined,
     };
   };
 
@@ -256,6 +266,12 @@ export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, g
                           </span>
                         </div>
                       </button>
+                      {c.onReady && (
+                        <button type="button" onClick={c.onReady} className="btn-success mt-1.5 min-h-[44px] w-full px-3 text-sm font-semibold">
+                          <PackageCheck className="h-4 w-4" aria-hidden="true" />
+                          Pedido pronto
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

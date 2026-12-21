@@ -144,6 +144,29 @@ describe('eventos entre aparelhos', () => {
   });
 });
 
+describe('consulta de segurança dos pedidos do cardápio', () => {
+  const row = { id: 'd1', order_number: 1001, status: 'PREPARING', version: 1, created_at: new Date().toISOString(), delivery_fee: 0, subtotal: 20, total: 20, items: [{ id: 'x1', product_name: 'Maria Bonita', quantity: 1, unit_price: 20 }] };
+
+  it('pedido cujo aviso se perdeu aparece com os itens, sem recarregar a tela', async () => {
+    const { useDeliveryStore } = await import('../../stores/useDeliveryStore');
+    useDeliveryStore.setState({ deliveryOrders: [] });
+    db.tables = { delivery_orders: ok([row]) };
+    await syncService.pollDeliveries();
+    expect(useDeliveryStore.getState().deliveryOrders[0]).toMatchObject({ order_number: 1001, items: [{ product_name: 'Maria Bonita' }] });
+  });
+
+  it('não desfaz o "Pedido pronto" a caminho do banco, mas aceita versão mais nova', async () => {
+    const { useDeliveryStore } = await import('../../stores/useDeliveryStore');
+    useDeliveryStore.setState({ deliveryOrders: [{ ...row, status: 'READY' }] as never });
+    db.tables = { delivery_orders: ok([row]) };
+    await syncService.pollDeliveries();
+    expect(useDeliveryStore.getState().deliveryOrders[0]!.status).toBe('READY');
+    db.tables = { delivery_orders: ok([{ ...row, status: 'OUT_FOR_DELIVERY', version: 3 }]) };
+    await syncService.pollDeliveries();
+    expect(useDeliveryStore.getState().deliveryOrders[0]!.status).toBe('OUT_FOR_DELIVERY');
+  });
+});
+
 describe('consulta de segurança com tempo real caído', () => {
   it('mesa aberta em outro aparelho chega com os pedidos, sem "Sem pedido"', async () => {
     const { useShiftStore } = await import('../../stores/useShiftStore');

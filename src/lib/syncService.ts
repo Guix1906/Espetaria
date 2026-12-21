@@ -38,6 +38,8 @@ class SyncService {
   private isPolling = false;
   private isRefreshingStock = false;
   private pollTimer: number | null = null;
+  private deliveryTimer: number | null = null;
+  private isPollingDeliveries = false;
   private isSubscribed = false;
   private hadConnectionLoss = false;
   private removeResyncListeners: (() => void) | null = null;
@@ -535,11 +537,19 @@ class SyncService {
         }
       }, 10000);
       this.pollTimer = intervalId;
+      // Pedido do cardápio: se o aviso em tempo real se perder, aparece em até 5 s (Sanduba, 21/12)
+      this.deliveryTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') void this.pollDeliveries();
+      }, 5000);
 
       this.removeResyncListeners = () => {
         if (this.pollTimer) {
           window.clearInterval(this.pollTimer);
           this.pollTimer = null;
+        }
+        if (this.deliveryTimer) {
+          window.clearInterval(this.deliveryTimer);
+          this.deliveryTimer = null;
         }
         window.removeEventListener('online', resync);
         document.removeEventListener('visibilitychange', resync);
@@ -586,6 +596,20 @@ class SyncService {
       logger.warn({ context: 'SyncService', message: 'Falha ao atualizar estoque', error: err });
     } finally {
       this.isRefreshingStock = false;
+    }
+  }
+
+  /** Pedidos do cardápio: o garçom não acompanha delivery, então o celular dele não consulta. */
+  public async pollDeliveries(): Promise<void> {
+    if (!isSupabaseConfigured || this.isHydrating || this.isPollingDeliveries) return;
+    if (useAuthStore.getState().currentProfile?.role === 'GARCOM') return;
+    this.isPollingDeliveries = true;
+    try {
+      await useDeliveryStore.getState().pollDeliveryOrders();
+    } catch (err) {
+      logger.debug({ context: 'SyncService', message: 'Falha ao conferir pedidos do cardápio', error: err });
+    } finally {
+      this.isPollingDeliveries = false;
     }
   }
 
