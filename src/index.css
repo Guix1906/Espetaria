@@ -155,6 +155,12 @@
   .app-sidebar { background: rgb(43 33 28); color: rgb(228 218 203); }
   .nav-group-label { @apply mb-1.5 px-3 text-[13px] font-medium text-stone-300; }
   .nav-item { @apply relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-stone-300; min-height: 44px; transition: background-color 150ms ease, color 150ms ease; }
+  /* Menu do computador inteiro na tela, sem rolagem: o item encolhe conforme a altura (100px = titulos dos grupos e respiros) */
+  aside.app-sidebar nav { padding-top: 12px; padding-bottom: 12px; }
+  .nav-group + .nav-group { margin-top: 20px; }
+  aside.app-sidebar .nav-group + .nav-group { margin-top: 12px; }
+  aside.app-sidebar .nav-group-label { margin-bottom: 4px; line-height: 20px; }
+  aside.app-sidebar .nav-item { padding-top: 0; padding-bottom: 0; min-height: clamp(30px, calc((100dvh - var(--app-topbar-height) - 100px) / var(--nav-count, 14) - 2px), 44px); }
   .nav-item > svg { transition: transform 150ms ease; }
   .nav-item:hover { @apply bg-white/5 text-white; }
   .nav-item:hover > svg { transform: translateX(2px); }

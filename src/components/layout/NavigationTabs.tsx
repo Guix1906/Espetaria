@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { BrandMark } from './BrandMark';
@@ -67,12 +67,12 @@ export function NavigationTabs({ allowed, activeTab, onChangeTab, openTablesCoun
           <button type="button" onClick={onCloseMobile} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-stone-300 hover:bg-white/10" aria-label="Fechar menu"><X className="h-5 w-5" /></button>
         </div>
       )}
-      <nav aria-label={mobile ? 'Menu principal' : 'Navegação principal'} className="has-nav-indicator relative min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4 [scrollbar-width:thin]">
+      <nav aria-label={mobile ? 'Menu principal' : 'Navegação principal'} className="has-nav-indicator relative min-h-0 flex-1 overflow-y-auto px-2 py-4 [scrollbar-width:thin]" style={{ '--nav-count': NAVIGATION_GROUPS.reduce((n, g) => n + g.items.filter(({ id }) => allowed.includes(id)).length, 0) } as CSSProperties}>
         <NavIndicator activeTab={activeTab} />
         {NAVIGATION_GROUPS.map((group) => ({ ...group, items: group.items.filter(({ id }) => allowed.includes(id)) }))
           .filter((group) => group.items.length > 0)
           .map((group) => (
-          <div key={group.label}>
+          <div key={group.label} className="nav-group">
             <p className="nav-group-label">{group.label}</p>
             <div className="space-y-0.5">
               {group.items.map(({ id, icon: Icon }) => {
