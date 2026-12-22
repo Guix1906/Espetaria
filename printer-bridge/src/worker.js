@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { resolvePrinter } from './config.js';
-import { buildTicket } from './tickets.js';
+import { buildTicket, hasDrink } from './tickets.js';
 import { sendRaw, writeSimulated, probe } from './transport.js';
 
 const log = (...args) => console.log(new Date().toLocaleTimeString('pt-BR'), ...args);
@@ -95,7 +95,7 @@ export function deliveryPrintPlan(job, rows) {
   if (job.sector === main) {
     return {
       skip: false,
-      items: rows.map((row) => ({ name: row.product_name, quantity: row.quantity, unit_price: row.unit_price, doneness: row.doneness, notes: row.notes })),
+      items: rows.map((row) => ({ name: row.product_name, quantity: row.quantity, unit_price: row.unit_price, doneness: row.doneness, notes: row.notes, sector: row.sector })),
     };
   }
   return { skip: job.sector === 'BAR', items: job.items };
@@ -382,6 +382,26 @@ export class PrintWorker {
     return data ? { ...job, delivery: data } : job;
   }
 
+  /** Sanduba: previsão de entrega e combos que levam bebida. Falhou a leitura: o cupom sai sem esses dados. */
+  async brandExtras(job) {
+    if (!this.config.logo || job.origin !== 'DELIVERY') return {};
+    try {
+      const names = [...new Set((job.items || []).map((i) => i.name))];
+      const [settings, products] = await Promise.all([
+        this.supabase.from('restaurant_settings').select('delivery_eta, pickup_eta').limit(1).maybeSingle(),
+        this.supabase.from('products').select('name, description').in('name', names),
+      ]);
+      return {
+        deliveryEta: settings.data?.delivery_eta,
+        pickupEta: settings.data?.pickup_eta,
+        drinkNames: (products.data || []).filter((p) => hasDrink({ items: [{ name: p.description }] })).map((p) => p.name),
+      };
+    } catch (err) {
+      log('[bridge] Previsão/bebida indisponíveis, cupom sai sem elas:', err.message);
+      return {};
+    }
+  }
+
   async handle(job) {
     const label = `${job.kind} #${job.order_number} [${job.sector}]`;
     // ~15 min de tolerância (impressora sem energia/reiniciando) antes de desistir do cupom.
@@ -419,7 +439,9 @@ export class PrintWorker {
       }
       const templates = await this.loadTemplates();
       const printConfig = { ...this.config, templates, ...(this.paperColumns ? { paperColumns: this.paperColumns } : {}) };
-      const enriched = await this.enrich(job);
+      const { drinkNames, ...etas } = await this.brandExtras(job);
+      Object.assign(printConfig, etas);
+      const enriched = { ...(await this.enrich(job)), ...(drinkNames ? { drink_names: drinkNames } : {}) };
       const result = await printJob(enriched, printConfig);
       await this.complete(job.id, true, null, result.printer);
       this.stats.printed++;

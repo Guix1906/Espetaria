@@ -13,20 +13,20 @@ const out = process.argv[2] || 'cupom-previa.png';
 const here = path.dirname(fileURLToPath(import.meta.url));
 process.chdir(path.resolve(here, '..'));
 
-const cfg = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null };
+const cfg = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null, deliveryEta: '40–55 min' };
 const now = new Date().toISOString();
 const job = {
-  kind: 'ORDER', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 64624, customer_name: 'Andreia Souza', created_at: now,
+  kind: 'ORDER', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 64624, customer_name: 'Cliente Exemplo', created_at: now,
   items: [
-    { name: 'X-Tudo', quantity: 2, notes: 'sem cebola' },
-    { name: 'X-Bacon', quantity: 1 },
-    { name: 'Batata frita grande', quantity: 1 },
-    { name: 'Coca-Cola 2L', quantity: 1 },
+    { name: 'Combo Costela', quantity: 1, unit_price: 45, notes: 'sem cebola' },
+    { name: 'Maria Bonita', quantity: 1, unit_price: 25 },
   ],
+  drink_names: ['Combo Costela'],
   payload: { order_type: 'DELIVERY' },
-  delivery: { customer_name: 'Andreia Souza', phone: '(34) 99146-2977', address_street: 'Rua José Vieira de Melo', address_number: '140',
-    address_complement: 'Casa azul', address_neighborhood: 'Centro', address_reference: 'Perto da padaria', notes: 'Tocar a campainha',
-    payment_method: 'DINHEIRO', cash_change_for: 100, paid_at: null, subtotal: 89.99, delivery_fee: 5, total: 94.99, created_at: now },
+  delivery: { customer_name: 'Cliente Exemplo', phone: '99900000000', address_street: 'Rua Exemplo', address_number: '140',
+    address_complement: 'Casa azul', address_neighborhood: 'Centro', address_reference: 'Perto da padaria',
+    subtotal: 70, delivery_fee: 5, total: 75, created_at: now,
+    ...(process.argv[3] === 'dinheiro' ? { payment_method: 'DINHEIRO', cash_change_for: 100, paid_at: null } : { payment_method: 'PIX', paid_at: now }) },
 };
 const receipt = buildTicket(job, cfg);
 

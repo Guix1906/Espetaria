@@ -84,6 +84,14 @@ export function buildTicket(job, config) {
   const sectorTitle = SECTOR_TITLES[job.sector] || job.sector;
   const payload = job.payload || {};
 
+  // Sanduba: produção, conferência e via do motoboy saem no MESMO modelo (dois modelos confundiam o motoboy, 21/12)
+  if (config.logo && job.origin === 'DELIVERY' && ['ORDER', 'DELIVERY_SUMMARY', 'DRIVER'].includes(job.kind)) {
+    const tpl = resolveTemplates(config.templates)[job.sector === 'GRILL' ? 'GRILL' : 'KITCHEN'];
+    const copies = job.kind === 'ORDER' ? Math.min(Math.max(Number(tpl.copies) || 1, 1), 3) : 1;
+    for (let i = 0; i < copies; i++) brandedDeliveryTicket(r, job, config, tpl);
+    return r;
+  }
+
   // ORDER e expedição no layout Anota têm cabeçalho próprio
   const anotaSummary = job.kind === 'DELIVERY_SUMMARY' && resolveTemplates(config.templates).EXPEDICAO.layout === 'ANOTA_COMPLETO';
   if (job.kind !== 'ORDER' && !anotaSummary) header(r, job, config);
@@ -173,83 +181,120 @@ export function buildTicket(job, config) {
   return r;
 }
 
+const digits = (v) => String(v || '').replace(/\D/g, '');
+
+/** "99984733215" -> "(99) 9 8473-3215"; número fora do padrão sai como veio. */
+export function formatPhone(value) {
+  let d = digits(value);
+  if (d.length > 11 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d[2]} ${d.slice(3, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return String(value || '');
+}
+
+/** Previsão a partir do tempo de Configurações ("40–55 min"): "21:24 - 21:39". */
+export function etaRange(createdAt, eta) {
+  const m = String(eta || '').match(/(\d+)\D+(\d+)/);
+  const start = new Date(createdAt || NaN).getTime();
+  if (!m || Number.isNaN(start)) return '';
+  const at = (min) => new Date(start + min * 60000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+  return `${at(Number(m[1]))} - ${at(Number(m[2]))}`;
+}
+
+const DRINK = /\b(bebidas?|refri\w*|coca|guaran[aá]|fanta|sprite|pepsi|jesus|sucos?|[aá]gua|cervejas?|energ[eé]tico|ch[aá])(?![\p{L}])/iu;
+/** O pedido leva bebida? Pelo setor, pelo nome/observação ou pela descrição do combo (job.drink_names). */
+export function hasDrink(job) {
+  return (job.items || []).some((i) => i.sector === 'BAR' || DRINK.test(`${i.name || ''} ${i.notes || ''}`) || (job.drink_names || []).includes(i.name));
+}
+
+const ONLINE = { PIX: 'Pix', CARTAO_ONLINE: 'Cartão', CREDITO: 'Crédito', DEBITO: 'Débito' };
+const ON_DELIVERY = { PIX: 'Pix', DINHEIRO: 'Dinheiro', CARTAO_ENTREGA: 'Cartão', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Crédito', DEBITO: 'Débito' };
+
+/**
+ * Cupom de delivery das lojas com marca (LOGO_FILE, Sanduba do Del), no mesmo padrão do sistema
+ * que o motoboy já conhece (foto do dono, 21/12): PARA ENTREGA, previsão, Pedido grande, Itens com
+ * preço, Cliente, Pagamento com "Não cobrar"/"Cobrar do cliente" e totais. Tem bebida: faixa BEBIDA.
+ */
+export function brandedDeliveryTicket(r, job, config, tpl = {}) {
+  const payload = job.payload || {};
+  // Na produção os dados do cliente vêm de job.delivery; na conferência e na via do motoboy, do payload
+  const d = { ...payload, ...(job.delivery || {}) };
+  const pickup = isPickup(job);
+  const dineIn = isDineIn({ ...job, delivery: d });
+  const items = job.items || [];
+  const section = (title) => r.divider().size(3).line(title).size(1).feed(1);
+
+  if (job.is_reprint) r.align('center').invert().bold().line(' 2ª VIA ').bold(false).invert(false);
+  r.align('center').divider('=').size(3).line(dineIn ? 'CONSUMIR NO LOCAL' : pickup ? 'RETIRADA NO LOCAL' : 'PARA ENTREGA').size(1).divider('=');
+  const createdAt = d.created_at || job.created_at;
+  r.line(formatDateFull(createdAt));
+  const eta = etaRange(createdAt, pickup ? config.pickupEta : config.deliveryEta);
+  if (eta) r.line(`${pickup ? 'Pronto' : 'Entrega'} prevista: ${eta}`.replace('Pronto prevista', 'Previsão'));
+  r.line(config.restaurantName).divider('=');
+  r.size(2).line(`Pedido ${job.order_number}`).size(1);
+  if (d.driver_name) r.bold().line(`Motoboy: ${d.driver_name}`).bold(false);
+  r.align('left');
+
+  section('Itens');
+  items.forEach((item, index) => {
+    const price = item.unit_price != null ? brl(item.unit_price * item.quantity) : '';
+    const name = `(${item.quantity}) ${item.name}`;
+    r.bold();
+    if (price && name.length + price.length + 1 <= r.columns) r.pair(name, price);
+    else { r.line(name); if (price) r.pair('', price); }
+    r.bold(false);
+    if (tpl.show_doneness !== false && item.doneness) r.line(`   Ponto: ${DONENESS[item.doneness] || item.doneness}`);
+    if (tpl.show_notes !== false && item.notes) r.bold().line(`   Obs: ${String(item.notes).toUpperCase()}`).bold(false);
+    if (index < items.length - 1) r.align('center').line('--------').align('left');
+  });
+  const orderNotes = payload.order_notes || d.notes;
+  if (orderNotes && !dineIn) r.feed(1).size(3).bold().line(`OBS: ${String(orderNotes).toUpperCase()}`).bold(false).size(1);
+  // No lugar do carimbo vermelho: o motoboy não esquece a bebida
+  if (hasDrink(job)) r.feed(1).banner('BEBIDA', { size: 2 });
+
+  section('Cliente');
+  r.line(`Nome: ${d.customer_name || job.customer_name || 'Cliente'}`);
+  if (d.phone) r.line(`Telefone: ${formatPhone(d.phone)}`);
+  const hood = d.address_neighborhood || payload.neighborhood;
+  if (!pickup) {
+    const address = [
+      [d.address_street, d.address_number && `N ${d.address_number}`].filter(Boolean).join(', '),
+      d.address_complement,
+      d.address_reference && `Referência: ${d.address_reference}`,
+      hood && `Bairro: ${hood}`,
+    ].filter(Boolean).join(' - ');
+    if (address) r.line(`Entrega: ${address}`);
+  }
+
+  if (d.payment_method) {
+    section('Pagamento');
+    const method = d.payment_method;
+    r.line(`Forma de Pagamento: ${d.paid_at && ONLINE[method] ? `Online - ${ONLINE[method]}` : ON_DELIVERY[method] || method}`);
+    if (d.paid_at) r.line('Pagamento já realizado');
+    if (!d.paid_at && method === 'DINHEIRO' && d.cash_change_for) {
+      r.line(`Troco para: ${brl(d.cash_change_for)}`);
+      if (d.total != null) r.bold().line(`Levar de troco: ${brl(d.cash_change_for - d.total)}`).bold(false);
+    }
+    // PIX ainda sem confirmação não imprime aviso (pedido do dono, 03/11)
+    const notice = d.paid_at ? 'Não cobrar do cliente' : method === 'PIX' ? '' : `Cobrar do cliente${d.total != null ? `: ${brl(d.total)}` : ''}`;
+    if (notice) r.divider().align('center').size(3).bold().line(`* ${notice} *`).bold(false).size(1).align('left');
+  }
+  if (d.total != null) {
+    r.divider();
+    if (d.subtotal != null) r.pair('Subtotal:', brl(d.subtotal));
+    if (!pickup && d.delivery_fee != null) r.pair('Taxa de entrega:', brl(d.delivery_fee));
+    r.bold().pair('Total:', brl(d.total)).bold(false);
+  }
+  r.divider();
+  if (job.kind === 'ORDER' && (tpl.beep || config.beepOnOrder)) r.beep();
+  r.feed(2).cut();
+}
+
 /**
  * Delivery/retirada em UM cupom curto (economia de papel): itens + cliente,
  * endereço e pagamento juntos, sem etiqueta separada.
  */
-/**
- * Cupom de delivery das lojas com marca (LOGO_FILE, Sanduba do Del), no modelo aprovado
- * pelo dono em 20/12: logo pequena, faixas pretas, rótulos com valor grande, OBS em moldura,
- * "COBRAR DINHEIRO: R$ x" e agradecimento no rodapé.
- */
-export function brandedDeliveryTicket(r, job, config, tpl) {
-  const d = job.delivery || {};
-  const payload = job.payload || {};
-  const pickup = isPickup(job);
-  const half = Math.floor(r.columns / 2);
-
-  // Marca: logo pequena e "* SANDUBA DO DEL *"
-  r.align('center');
-  if (config.logo) r.image(config.logo);
-  r.size(2).bold().line(`* ${String(config.restaurantName || '').toUpperCase()} *`.slice(0, half)).bold(false).size(1);
-  if (job.is_reprint) r.invert().bold().line(' 2ª VIA ').bold(false).invert(false);
-  const kindTitle = isDineIn(job) ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA' : 'DELIVERY';
-  const head = `${kindTitle} #${job.order_number}`;
-  r.banner(head.length + 7 <= half ? `PEDIDO ${head}` : head, { size: 2 });
-  r.align('center').line(`Data: ${formatTime(d.created_at || job.created_at).replace(', ', ' - ')}`);
-  r.align('left').feed(1);
-
-  r.banner('=== ITENS DO PEDIDO ===');
-  for (const item of job.items || []) {
-    r.size(3).bold().line(`${item.quantity}x ${String(item.name).toUpperCase()}`).bold(false).size(1);
-    if (tpl.show_doneness !== false && item.doneness) r.bold().line(`   PONTO: ${DONENESS[item.doneness] || item.doneness}`).bold(false);
-    if (tpl.show_notes !== false && item.notes) r.bold().line(`   >> ${String(item.notes).toUpperCase()}`).bold(false);
-  }
-  const orderNotes = payload.order_notes || d.notes;
-  if (orderNotes && !isDineIn(job)) r.feed(1).boxed(`OBS: ${String(orderNotes).toUpperCase()}`);
-  r.feed(1);
-
-  r.banner(pickup ? '=== DADOS DE RETIRADA ===' : '=== DADOS DE ENTREGA ===');
-  r.labeled('CLIENTE: ', d.customer_name || job.customer_name || 'Cliente');
-  if (d.phone) r.line(`TELEFONE: ${d.phone}`);
-  if (pickup) {
-    r.bold().line(localLine(job)).bold(false);
-  } else {
-    const street = [d.address_street, d.address_number].filter(Boolean).join(', ');
-    if (street) r.labeled('ENDEREÇO: ', street);
-    if (d.address_complement) r.line(`COMPL.: ${d.address_complement}`);
-    const hood = d.address_neighborhood || payload.neighborhood;
-    if (hood) r.labeled('BAIRRO: ', hood);
-    if (d.address_reference) r.line(`REF: ${d.address_reference}`);
-  }
-  r.feed(1);
-
-  if (d.payment_method || d.total != null) {
-    r.banner('=== PAGAMENTO ===');
-    if (d.subtotal != null) r.pair('Subtotal (produtos):', brl(d.subtotal));
-    if (!pickup && d.delivery_fee != null) r.pair('Taxa de entrega:', brl(d.delivery_fee));
-    r.line('-'.repeat(r.columns));
-    if (d.total != null) {
-      const label = 'TOTAL:'; const value = brl(d.total);
-      r.size(2).bold().line(label + ' '.repeat(Math.max(1, half - label.length - value.length)) + value).bold(false).size(1);
-    }
-    r.line(`FORMA DE PAGAMENTO: ${payLabel(job, d.payment_method).toUpperCase()}`);
-    if (d.payment_method === 'DINHEIRO' && d.cash_change_for) {
-      r.line(`Troco para ${brl(d.cash_change_for)}${d.total != null ? ` (levar ${brl(d.cash_change_for - d.total)})` : ''}`);
-    }
-    const status = paymentStatus(job, d);
-    if (status) {
-      const text = status.startsWith('COBRAR') && d.total != null ? `[ ${status}: ${brl(d.total)} ]` : `[ ${status} ]`;
-      r.feed(1).align('center').size(3).invert().bold().line(` ${text} `).bold(false).invert(false).size(1);
-    }
-  }
-  r.feed(1).align('center').line('Agradecemos a preferência!').line('Volte sempre!').align('left');
-  if (tpl.beep || config.beepOnOrder) r.beep();
-  r.feed(2).cut();
-}
-
 export function compactDeliveryTicket(r, job, config, tpl) {
-  if (config.logo) return brandedDeliveryTicket(r, job, config, tpl);
   const d = job.delivery || {};
   const payload = job.payload || {};
   const sector = SECTOR_TITLES[job.sector] || job.sector;
