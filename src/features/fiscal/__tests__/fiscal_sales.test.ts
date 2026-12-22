@@ -30,7 +30,7 @@ describe('Vendas para nota fiscal', () => {
       saleFromDelivery(order, [item]), saleFromDelivery({ ...order, id: 'd2', order_number: 13, status: 'CANCELLED' }, [item]),
       saleFromDelivery({ ...order, id: 'd3', order_number: 14, order_type: 'PICKUP', payment_method: 'CARTAO_ENTREGA', customer_name: 'Bia' }, [item]),
     ] as FiscalSale[];
-    expect(fiscalTotals(list)).toEqual({ value: 90, count: 2, ready: 1, withIssues: 1, cancelled: 1 });
+    expect(fiscalTotals(list)).toEqual({ value: 90, count: 2, issued: 0, ready: 1, withIssues: 1, cancelled: 1 });
     const all = { channel: 'DELIVERY' as const, type: '', method: '', situation: 'ALL' as const, search: '' };
     expect(filterFiscalSales(list, { ...all, search: 'joao' })).toHaveLength(2);
     expect(filterFiscalSales(list, { ...all, type: 'Retirada' })).toHaveLength(1);

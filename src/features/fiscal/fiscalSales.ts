@@ -5,11 +5,12 @@ import { tabCustomerName, tableLabel } from '../../lib/localTables';
 import { useTableStore } from '../../stores/useTableStore';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
+import { canIssue, hasRealNote, noteLabel, type FiscalNote } from './fiscalNotes';
 
 // ============================================================================
 // Vendas para nota fiscal. Uma linha por VENDA (não por pagamento): a mesa paga
 // metade PIX, metade dinheiro é uma nota só com duas formas de pagamento.
-// A emissão ainda não existe: nenhuma venda aparece como emitida.
+// A nota de cada venda (fiscalNotes.ts) entra em `note`.
 // ============================================================================
 
 export type FiscalChannel = 'DELIVERY' | 'SALAO';
@@ -36,7 +37,12 @@ export interface FiscalSale {
   total: number;
   /** O que impede uma nota correta. Vazio = pronta. */
   issues: string[];
+  /** Nota atual desta venda, se já foi pedida. */
+  note?: FiscalNote;
 }
+
+/** Dá para pedir a nota desta venda agora? */
+export const isIssuable = (s: FiscalSale) => !s.cancelled && canIssue(s.note);
 
 const cents = (v: number) => Math.round(v * 100);
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -90,7 +96,7 @@ export function saleFromDelivery(order: DeliveryInput, items: FiscalItem[]): Fis
   return { ...base, issues: saleIssues(base, Boolean(order.paid_at) || order.status === 'DELIVERED') };
 }
 
-export type FiscalSituation = 'ALL' | 'READY' | 'ISSUES' | 'CANCELLED';
+export type FiscalSituation = 'ALL' | 'READY' | 'ISSUES' | 'ISSUED' | 'REJECTED' | 'CANCELLED';
 export interface FiscalFilters { channel: FiscalChannel; type: string; method: string; situation: FiscalSituation; search: string }
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -101,7 +107,9 @@ export function filterFiscalSales(sales: FiscalSale[], f: FiscalFilters): Fiscal
     if (s.channel !== f.channel) return false;
     if (f.type && s.type !== f.type) return false;
     if (f.method && !s.payments.some((p) => p.method === f.method)) return false;
-    if (f.situation === 'READY' && (s.cancelled || s.issues.length > 0)) return false;
+    if (f.situation === 'READY' && (!isIssuable(s) || s.issues.length > 0)) return false;
+    if (f.situation === 'ISSUED' && s.note?.status !== 'issued') return false;
+    if (f.situation === 'REJECTED' && s.note?.status !== 'error') return false;
     if (f.situation === 'ISSUES' && (s.cancelled || s.issues.length === 0)) return false;
     if (f.situation === 'CANCELLED' && !s.cancelled) return false;
     return !query || plain([s.code, s.customer ?? '', ...s.items.map((i) => i.name)].join(' ')).includes(query);
@@ -111,8 +119,9 @@ export function filterFiscalSales(sales: FiscalSale[], f: FiscalFilters): Fiscal
 /** Totais dos cartões: pedido cancelado não entra no valor. */
 export function fiscalTotals(sales: FiscalSale[]) {
   const valid = sales.filter((s) => !s.cancelled);
-  const withIssues = valid.filter((s) => s.issues.length > 0).length;
-  return { value: valid.reduce((sum, s) => sum + cents(s.total), 0) / 100, count: valid.length, ready: valid.length - withIssues, withIssues, cancelled: sales.length - valid.length };
+  const issued = valid.filter((s) => hasRealNote(s.note)).length;
+  const withIssues = valid.filter((s) => s.issues.length > 0 && !hasRealNote(s.note)).length;
+  return { value: valid.reduce((sum, s) => sum + cents(s.total), 0) / 100, count: valid.length, issued, ready: valid.filter((s) => isIssuable(s) && !s.issues.length).length, withIssues, cancelled: sales.length - valid.length };
 }
 
 /** Conferência antes de emitir: total, formas de pagamento e tudo que falta corrigir. */
@@ -133,7 +142,7 @@ export function reviewBatch(sales: FiscalSale[], productCategoryMap: Record<stri
 
 export const paymentText = (sale: FiscalSale) => sale.payments.map((p) => METHOD_LABELS[p.method] ?? p.method).join(' + ');
 
-export const FISCAL_CSV_HEADER = ['Venda', 'Tipo', 'Cliente', 'Data', 'Hora', 'Situação do pedido', 'Itens', 'Pagamento', 'Taxa de serviço', 'Taxa de entrega', 'Desconto', 'Valor', 'Nota fiscal', 'Pendências'];
+export const FISCAL_CSV_HEADER = ['Venda', 'Tipo', 'Cliente', 'Data', 'Hora', 'Situação do pedido', 'Itens', 'Pagamento', 'Taxa de serviço', 'Taxa de entrega', 'Desconto', 'Valor', 'Nota fiscal', 'Chave da nota', 'Pendências'];
 const money = (v: number) => v.toFixed(2).replace('.', ',');
 // Nome digitado pelo cliente começando com = + - @ viraria fórmula no Excel
 const safe = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
@@ -145,7 +154,7 @@ export function fiscalCsvRows(sales: FiscalSale[]): (string | number)[][] {
       s.code, s.type, safe(s.customer ?? ''), d.toLocaleDateString('pt-BR'), d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), s.status,
       safe(s.items.map((i) => `${i.quantity}x ${i.name} (${money(i.unitPrice)})`).join(', ')),
       s.payments.map((p) => `${METHOD_LABELS[p.method] ?? p.method} ${money(p.amount)}`).join(' + '),
-      s.serviceFee, s.deliveryFee, s.discount, s.total, s.cancelled ? 'Não se aplica' : 'Não emitida', s.issues.join(', '),
+      s.serviceFee, s.deliveryFee, s.discount, s.total, s.cancelled && !s.note ? 'Não se aplica' : noteLabel(s.note), s.note?.access_key ? `'${s.note.access_key}` : '', s.issues.join(', '),
     ];
   });
 }
