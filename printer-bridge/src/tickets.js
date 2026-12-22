@@ -211,9 +211,10 @@ const ONLINE = { PIX: 'Pix', CARTAO_ONLINE: 'Cartão', CREDITO: 'Crédito', DEBI
 const ON_DELIVERY = { PIX: 'Pix', DINHEIRO: 'Dinheiro', CARTAO_ENTREGA: 'Cartão', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Crédito', DEBITO: 'Débito' };
 
 /**
- * Cupom de delivery das lojas com marca (LOGO_FILE, Sanduba do Del), no mesmo padrão do sistema
- * que o motoboy já conhece (foto do dono, 21/12): PARA ENTREGA, previsão, Pedido grande, Itens com
- * preço, Cliente, Pagamento com "Não cobrar"/"Cobrar do cliente" e totais. Tem bebida: faixa BEBIDA.
+ * Cupom de delivery das lojas com marca (LOGO_FILE, Sanduba do Del). A ORDEM é a que o motoboy já
+ * conhece do sistema antigo (foto do dono, 21/12): PARA ENTREGA, previsão, Pedido grande, Itens com
+ * preço, Cliente, Pagamento com "Não cobrar"/"Cobrar do cliente" e totais. A CARA é da loja: logo,
+ * faixas pretas nos títulos e agradecimento (o dono não quer cópia). Tem bebida: aviso BEBIDA.
  */
 export function brandedDeliveryTicket(r, job, config, tpl = {}) {
   const payload = job.payload || {};
@@ -222,16 +223,20 @@ export function brandedDeliveryTicket(r, job, config, tpl = {}) {
   const pickup = isPickup(job);
   const dineIn = isDineIn({ ...job, delivery: d });
   const items = job.items || [];
-  const section = (title) => r.divider().size(3).line(title).size(1).feed(1);
+  // Letra base em altura dupla: a normal ficava pequena para ler na rua (pedido do dono, 21/12)
+  const BASE = 3;
+  const section = (title) => r.size(1).feed(1).banner(title.toUpperCase(), { size: BASE }).size(BASE);
 
   if (job.is_reprint) r.align('center').invert().bold().line(' 2ª VIA ').bold(false).invert(false);
-  r.align('center').divider('=').size(3).line(dineIn ? 'CONSUMIR NO LOCAL' : pickup ? 'RETIRADA NO LOCAL' : 'PARA ENTREGA').size(1).divider('=');
+  r.align('center');
+  if (config.logo) r.image(config.logo);
+  r.bold().line(`* ${String(config.restaurantName || '').toUpperCase()} *`).bold(false);
+  r.banner(dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA' : 'PARA ENTREGA', { size: 2 }).size(BASE);
   const createdAt = d.created_at || job.created_at;
   r.line(formatDateFull(createdAt));
   const eta = etaRange(createdAt, pickup ? config.pickupEta : config.deliveryEta);
   if (eta) r.line(`${pickup ? 'Pronto' : 'Entrega'} prevista: ${eta}`.replace('Pronto prevista', 'Previsão'));
-  r.line(config.restaurantName).divider('=');
-  r.size(2).line(`Pedido ${job.order_number}`).size(1);
+  r.size(2).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(BASE);
   if (d.driver_name) r.bold().line(`Motoboy: ${d.driver_name}`).bold(false);
   r.align('left');
 
@@ -245,12 +250,12 @@ export function brandedDeliveryTicket(r, job, config, tpl = {}) {
     r.bold(false);
     if (tpl.show_doneness !== false && item.doneness) r.line(`   Ponto: ${DONENESS[item.doneness] || item.doneness}`);
     if (tpl.show_notes !== false && item.notes) r.bold().line(`   Obs: ${String(item.notes).toUpperCase()}`).bold(false);
-    if (index < items.length - 1) r.align('center').line('--------').align('left');
+    if (index < items.length - 1) r.align('center').size(1).line('--------').size(BASE).align('left');
   });
   const orderNotes = payload.order_notes || d.notes;
-  if (orderNotes && !dineIn) r.feed(1).size(3).bold().line(`OBS: ${String(orderNotes).toUpperCase()}`).bold(false).size(1);
+  if (orderNotes && !dineIn) r.feed(1).size(3).bold().line(`OBS: ${String(orderNotes).toUpperCase()}`).bold(false).size(BASE);
   // No lugar do carimbo vermelho: o motoboy não esquece a bebida
-  if (hasDrink(job)) r.feed(1).banner('BEBIDA', { size: 2 });
+  if (hasDrink(job)) r.feed(1).align('center').size(2).bold().line('*** BEBIDA ***').bold(false).size(BASE).align('left');
 
   section('Cliente');
   r.line(`Nome: ${d.customer_name || job.customer_name || 'Cliente'}`);
@@ -277,15 +282,16 @@ export function brandedDeliveryTicket(r, job, config, tpl = {}) {
     }
     // PIX ainda sem confirmação não imprime aviso (pedido do dono, 03/11)
     const notice = d.paid_at ? 'Não cobrar do cliente' : method === 'PIX' ? '' : `Cobrar do cliente${d.total != null ? `: ${brl(d.total)}` : ''}`;
-    if (notice) r.divider().align('center').size(3).bold().line(`* ${notice} *`).bold(false).size(1).align('left');
+    if (notice) r.feed(1).align('center').size(3).invert().bold().line(` ${notice.toUpperCase()} `).bold(false).invert(false).size(1).align('left').feed(1).size(BASE);
   }
   if (d.total != null) {
-    r.divider();
+    if (!d.payment_method) r.divider();
     if (d.subtotal != null) r.pair('Subtotal:', brl(d.subtotal));
     if (!pickup && d.delivery_fee != null) r.pair('Taxa de entrega:', brl(d.delivery_fee));
-    r.bold().pair('Total:', brl(d.total)).bold(false);
+    const value = brl(d.total);
+    r.divider().size(2).bold().line('TOTAL:'.padEnd(Math.max(7, Math.floor(r.columns / 2) - value.length)) + value).bold(false).size(BASE);
   }
-  r.divider();
+  r.size(1).feed(1).align('center').line('Agradecemos a preferência!').line('Volte sempre!').align('left');
   if (job.kind === 'ORDER' && (tpl.beep || config.beepOnOrder)) r.beep();
   r.feed(2).cut();
 }

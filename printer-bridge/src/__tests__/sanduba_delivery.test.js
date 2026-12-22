@@ -12,11 +12,11 @@ const items = [{ name: 'Quarteirola', quantity: 1, unit_price: 34, notes: 'sem c
 const order = (extra = {}, type = 'DELIVERY') => ({ kind: 'ORDER', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 1002, items, payload: { order_type: type }, delivery: { ...customer, ...extra } });
 const text = (job) => buildTicket(job, sanduba).toText();
 
-describe('cupom de entrega do Sanduba no padrão da foto', () => {
+describe('cupom de entrega do Sanduba : ordem que o motoboy conhece, com a marca da loja', () => {
   it('traz tudo na ordem que o motoboy conhece', () => {
     const t = text(order());
-    const parts = ['PARA ENTREGA', '21/12/2026 20:44', 'Entrega prevista: 21:24 - 21:39', 'Sanduba do Del', 'Pedido 1002', 'Itens', '(1) Quarteirola', 'SEM CEBOLA', '(1) Jesus 350 ml', 'BEBIDA',
-      'Cliente', 'Nome: Cliente Teste', '(99) 9 0000-0000', 'Entrega: Rua A, N 98', 'Pagamento', 'Online - Pix', 'Pagamento já realizado', '* Não cobrar do cliente *', 'Subtotal:', 'Taxa de entrega:', 'Total:', 'R$ 44,00'];
+    const parts = ['[ LOGO ]', '* SANDUBA DO DEL *', 'PARA ENTREGA', '21/12/2026 20:44', 'Entrega prevista: 21:24 - 21:39', 'PEDIDO 1002', 'ITENS', '(1) Quarteirola', 'SEM CEBOLA', '(1) Jesus 350 ml', 'BEBIDA',
+      'CLIENTE', 'Nome: Cliente Teste', '(99) 9 0000-0000', 'Entrega: Rua A, N 98', 'PAGAMENTO', 'Online - Pix', 'Pagamento já realizado', 'NÃO COBRAR DO CLIENTE', 'Subtotal:', 'Taxa de entrega:', 'TOTAL:', 'R$ 44,00', 'Agradecemos a preferência!'];
     let at = -1;
     for (const part of parts) { const next = t.indexOf(part, at + 1); expect(next, part).toBeGreaterThan(at); at = next; }
   });
@@ -32,9 +32,9 @@ describe('cupom de entrega do Sanduba no padrão da foto', () => {
 
   it('dinheiro: mostra quanto cobrar e o troco', () => {
     const t = text(order({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 50 }));
-    expect(t).toContain('* Cobrar do cliente: R$ 44,00 *');
+    expect(t).toContain('COBRAR DO CLIENTE: R$ 44,00');
     expect(t).toContain('Levar de troco: R$ 6,00');
-    expect(t).not.toContain('Não cobrar');
+    expect(t).not.toContain('NÃO COBRAR');
   });
 
   it('PIX sem confirmação não diz que está pago', () => {
@@ -45,7 +45,7 @@ describe('cupom de entrega do Sanduba no padrão da foto', () => {
 
   it('retirada e consumo local não mostram endereço nem taxa', () => {
     const t = text(order({}, 'PICKUP'));
-    expect(t).toContain('RETIRADA NO LOCAL');
+    expect(t).toContain('RETIRADA');
     expect(t).toContain('Previsão: 21:14 - 21:24');
     expect(t).not.toMatch(/Rua A|Taxa de entrega/);
     expect(text(order({ notes: 'CONSUMIR NO LOCAL' }, 'PICKUP'))).not.toMatch(/OBS:|RETIRADA/);
