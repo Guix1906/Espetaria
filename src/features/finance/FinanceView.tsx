@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { BrandLoader } from '../../components/ui/BrandLoader';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
 import { Chart, CHART_COLORS, baseOptions, donutOptions, hbarOptions } from '../../components/charts/Chart';
+import { BRAND } from '../../lib/brand';
 import { formatBRL } from '../../lib/formatters';
 import { METHOD_LABELS, OWNER_WITHDRAWAL, SALE_METHODS, buildCashFlow, paidWithin, downloadCsv, financeEntriesApi, salesApi, sumBy, todayISO, type CashFlowGrouping, type FinanceDataset, type FinanceKind, type SaleRecord } from '../../lib/financeData';
 import { useFinanceData } from './useFinanceData';
@@ -263,13 +264,15 @@ export function CashFlow({ data, reload }: { data: FinanceDataset; reload: () =>
     }
   };
 
-  /** Estorna a venda: sai do faturamento (delivery volta para "a receber"). Fica na auditoria. */
+  /** Estorna a venda: sai do faturamento (delivery entregue é anulado; em andamento volta para "a receber"). Fica na auditoria. */
   const voidSale = async (sale: SaleRecord) => {
     const reason = await requestText({
       title: `Excluir venda de ${formatBRL(sale.amount)}`,
       message: sale.channel === 'SALAO'
         ? 'O pagamento será estornado e a venda sai do faturamento e dos relatórios. Fica registrado na auditoria com o motivo.'
-        : 'O recebimento será estornado: o pedido de delivery volta para "a receber". Para cancelar o pedido em si, use a tela Delivery.',
+        : BRAND.id === 'pontox' // só o banco do Sanduba anula pedido entregue (pontox/008)
+          ? 'A venda sai do faturamento e dos relatórios. Pedido já entregue fica como cancelado (o cliente não é avisado); pedido ainda em andamento volta para "a receber". Fica registrado na auditoria com o motivo.'
+          : 'O recebimento será estornado: o pedido de delivery volta para "a receber". Para cancelar o pedido em si, use a tela Delivery.',
       label: 'Motivo',
       initialValue: 'Lançamento de teste',
       confirmText: 'Excluir venda',

@@ -369,7 +369,7 @@ export const salesApi = {
   async void(sale: SaleRecord, reason: string): Promise<void> {
     if (!isSupabaseConfigured) {
       if (sale.channel === 'SALAO') useTableStore.setState({ payments: useTableStore.getState().payments.map((p) => (p.id === sale.id ? { ...p, status: 'CANCELLED' as const } : p)) });
-      else useDeliveryStore.setState({ deliveryOrders: useDeliveryStore.getState().deliveryOrders.map((d) => (d.id === sale.id ? { ...d, paid_at: undefined } : d)) });
+      else useDeliveryStore.setState({ deliveryOrders: useDeliveryStore.getState().deliveryOrders.map((d) => (d.id !== sale.id ? d : d.status === 'DELIVERED' ? { ...d, status: 'CANCELLED' as const, cancel_reason: `Venda excluída no Financeiro: ${reason}` } : { ...d, paid_at: undefined })) });
       return;
     }
     const { error } = await supabase.rpc('void_sale', { p_channel: sale.channel, p_id: sale.id, p_reason: reason });
