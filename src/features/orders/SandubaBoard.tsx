@@ -13,7 +13,7 @@ import type { DeliveryOrder, Tab } from '../../types/domain';
 import type { LiveBoardProps } from '../admin/LiveBoard';
 import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
-import { deadline, orderStage, tabStage } from './orderBoard';
+import { deadline, orderStage, sendLabel, tabStage } from './orderBoard';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700' },
@@ -125,9 +125,9 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
     const pickup = isPickupOrder(o);
     const stage = orderStage(o.status);
     const run = stage === 'production'
-      ? () => { void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }); notify(`Pedido #${o.order_number} foi para Prontos para entrega.`, 'success'); }
+      ? () => { void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }); notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); }
       : () => void advance(o);
-    const label = stage === 'production' ? 'Pedido pronto' : stage === 'out' ? 'Confirmar entrega' : pickup ? (isDineInOrder(o) ? 'Concluir pedido' : 'Cliente retirou') : 'Saiu para entrega';
+    const label = stage === 'production' ? sendLabel(o) : stage === 'out' ? 'Confirmar entrega' : pickup ? (isDineInOrder(o) ? 'Concluir pedido' : 'Cliente retirou') : 'Saiu para entrega';
     return (
       <OrderTicket
         key={o.id}
@@ -173,7 +173,7 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
           <StatusTag kind={bill ? 'bill' : info.ready > 0 ? 'ready' : 'occupied'}>{bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : r.items.length ? 'Consumindo' : 'Sem pedido'}</StatusTag>
           <span>aberta há {formatElapsedMinutes(r.tab.opened_at, now)}</span>
         </>}
-        action={cooking ? { label: 'Pedido pronto', run: () => {
+        action={cooking ? { label: 'Pronto para servir', run: () => {
           r.pending.forEach((i) => updateOrderItemStatus(i.id, 'READY'));
           notify(`${tableLabel(r.table)}: pedido pronto para levar.`, 'success');
         } } : undefined}
@@ -199,7 +199,7 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
         <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.'}>
           {production.map((p) => (p.order ? orderCard(p.order, 'production') : p.row && tabCard(p.row, 'production')))}
         </BoardColumn>
-        <BoardColumn title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Pedido pronto" na produção e o pedido vem para cá.'}>
+        <BoardColumn title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
           {ready.map((o) => orderCard(o, 'ready'))}
         </BoardColumn>
         <BoardColumn title="Mesas" icon={UtensilsCrossed} tone="neutral" count={tableRows.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhuma mesa servida ou esperando a conta.'}>

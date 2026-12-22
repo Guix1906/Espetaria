@@ -48,6 +48,7 @@ export function initAutoUpdate() {
   const currentBuildTime = typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : '';
   let registrationRef: ServiceWorkerRegistration | undefined;
 
+  const STUCK_MS = 40000;
   const RELOAD_COOLDOWN_MS = 60000;
   const MAX_RELOADS_IN_A_ROW = 3;
   const RELOAD_COUNT_RESET_MS = 10 * 60000;
@@ -64,7 +65,7 @@ export function initAutoUpdate() {
   };
 
   /**
-   * Plano B: a versão nova está no ar há mais de 90 s e a tela continua na antiga (o service worker
+   * Plano B: a versão nova está no ar há mais de 40 s e a tela continua na antiga (o service worker
    * não conseguiu baixar a versão nova, por exemplo por queda de internet no meio). Apaga o que está
    * guardado e recarrega direto do site. No máximo 1 vez a cada 5 min, para nunca virar recarga sem fim.
    */
@@ -155,7 +156,7 @@ export function initAutoUpdate() {
     });
   }
 
-  /** Guarda quando esta tela viu a versão nova pela primeira vez; true se já passou de 90 s sem entrar. */
+  /** Guarda quando esta tela viu a versão nova pela primeira vez; true se já passou de 40 s sem entrar. */
   const stuckOnOldVersion = (target: string) => {
     try {
       const raw = sessionStorage.getItem('ponto_update_target');
@@ -164,7 +165,7 @@ export function initAutoUpdate() {
         sessionStorage.setItem('ponto_update_target', JSON.stringify({ build: target, at: Date.now() }));
         return false;
       }
-      return Date.now() - seen.at > 90000;
+      return Date.now() - seen.at > STUCK_MS;
     } catch {
       return false;
     }
@@ -195,8 +196,12 @@ export function initAutoUpdate() {
               triggerReload(true);
               return;
             }
-            if (registrationRef) {
-              await registrationRef.update();
+            // Com a versão antiga guardada no aparelho, recarregar agora só traria ela de volta (21/12: a tela
+            // ficava presa). A troca acontece quando a nova termina de baixar (controllerchange); se não
+            // acontecer em 40 s, a próxima checagem busca direto do site.
+            if (registrationRef && navigator.serviceWorker?.controller) {
+              window.setTimeout(() => void checkForUpdates(), STUCK_MS + 1000);
+              return;
             }
             triggerReload();
           }

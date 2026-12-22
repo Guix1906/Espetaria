@@ -144,7 +144,7 @@ import { useCancelDeliveryOrder } from './useCancelDeliveryOrder';
 import { useAdvanceDelivery } from './useAdvanceDelivery';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { BoardColumn } from '../orders/BoardColumn';
-import { orderStage } from '../orders/orderBoard';
+import { orderStage, sendLabel } from '../orders/orderBoard';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { KDSElapsedTimer, LEVEL_STRIP, useNow } from '../kds/KDSElapsedTimer';
 
@@ -250,7 +250,7 @@ export const DeliveryManagementView: React.FC = () => {
     switch (order.status) {
       case 'AWAITING_PAYMENT': return { label: 'Enviar link de pagamento', short: 'Link', icon: Send, tone: 'btn-secondary', run: () => resendPixLink(order) };
       case 'CONFIRMED': return { label: 'Iniciar preparo', short: 'Preparar', icon: BRAND.id === 'pontox' ? ChefHat : Flame, tone: 'btn-primary', run: advance };
-      case 'PREPARING': return { label: 'Pedido pronto', short: 'Pronto', icon: PackageCheck, tone: 'btn-success', run: advance };
+      case 'PREPARING': return { label: hasBoard ? sendLabel(order) : 'Pedido pronto', short: 'Pronto', icon: PackageCheck, tone: 'btn-success', run: advance };
       case 'READY': return pickup ? { label: isDineInOrder(order) ? 'Concluir pedido' : 'Cliente retirou', short: isDineInOrder(order) ? 'Concluir' : 'Retirou', icon: CheckCheck, tone: 'btn-success', run: advance } : { label: 'Saiu para entrega', short: 'Saiu', icon: Bike, tone: 'btn-primary', run: advance };
       case 'OUT_FOR_DELIVERY': return { label: 'Confirmar entrega', short: 'Entregue', icon: CheckCheck, tone: 'btn-success', run: advance };
       default: return null;
@@ -514,7 +514,7 @@ export const DeliveryManagementView: React.FC = () => {
           <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={inStage('production').length} empty="Nenhum pedido em produção.">
             {inStage('production').map(renderCard)}
           </BoardColumn>
-          <BoardColumn title="Prontos para entrega" icon={PackageCheck} tone="ready" count={inStage('ready').length} empty="Quando a produção marcar como pronto, o pedido aparece aqui.">
+          <BoardColumn title="Prontos para entrega" icon={PackageCheck} tone="ready" count={inStage('ready').length} empty="Os pedidos mandados pela produção aparecem aqui.">
             {inStage('ready').map(renderCard)}
           </BoardColumn>
           <BoardColumn

@@ -1,3 +1,4 @@
+import { orderKind } from '../../lib/deliveryStatus';
 import { isPendingProduction } from '../../lib/productionStatus';
 import type { DeliveryOrder, OrderItem } from '../../types/domain';
 
@@ -17,6 +18,12 @@ export function orderStage(status: DeliveryOrder['status']): OrderStage | null {
     case 'OUT_FOR_DELIVERY': return 'out';
     default: return null;
   }
+}
+
+/** Botão da produção: diz para onde o pedido vai (quadro Prontos para entrega). */
+export function sendLabel(order: Pick<DeliveryOrder, 'order_type' | 'notes'>): string {
+  const kind = orderKind(order);
+  return kind === 'DELIVERY' ? 'Mandar para entrega' : kind === 'PICKUP' ? 'Mandar para retirada' : 'Pronto para servir';
 }
 
 /** Mesa com algo ainda por fazer fica na produção; o resto (servida, conta pedida) fica em Mesas. */
