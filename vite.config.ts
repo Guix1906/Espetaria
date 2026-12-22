@@ -95,7 +95,16 @@ export default defineConfig(({ command, mode }) => {
         runtimeCaching: [{
           urlPattern: ({ request }) => request.destination === 'image',
           handler: 'StaleWhileRevalidate',
-          options: { cacheName: 'product-images', expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30 }, cacheableResponse: { statuses: [0, 200] } },
+          options: {
+            // "-2": larga o que estava guardado antes. Foto que falta no site devolve a página inicial (200, HTML):
+            // sem a conferência do tipo, essa página ficava guardada no lugar da foto
+            cacheName: 'product-images-2',
+            expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            plugins: [{
+              cacheWillUpdate: async ({ response }) =>
+                (response.type === 'opaque' || (response.status === 200 && (response.headers.get('content-type') || '').startsWith('image/')) ? response : null),
+            }],
+          },
         }],
         skipWaiting: true,
         clientsClaim: true,

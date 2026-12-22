@@ -25,7 +25,7 @@ import { TabItemsPanel } from './TabItemsPanel';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { optimizeThumbnailUrl } from '../../lib/imageOptimization';
+import { ProductThumb } from './ProductThumb';
 import { syncService } from '../../lib/syncService';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
 import { canCloseTabs } from '../../lib/tabPermissions';
@@ -488,7 +488,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                   return (
                     <li key={product.id} className="rounded-2xl border border-line bg-surface px-3.5 py-3">
                       <div className="flex items-center gap-3">
-                        {showPhotos && product.image_url && <img src={optimizeThumbnailUrl(product.image_url, 112)} alt="" loading="lazy" decoding="async" width={48} height={48} className={`h-12 w-12 shrink-0 rounded-md object-cover ${level === 'out' ? 'opacity-50 grayscale' : ''}`} onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />}
+                        {showPhotos && <ProductThumb url={product.image_url} size={48} className={`h-12 w-12 ${level === 'out' ? 'opacity-50 grayscale' : ''}`} />}
                         <div className="min-w-0 flex-1">
                           <h3 className={`${nameCls} font-bold leading-tight text-ink`}>{product.name}</h3>
                           {pairTag && <p className={`mt-0.5 ${wide ? 'text-sm' : 'text-[17px]'} ${pairTag.cls}`}>{pairTag.text}</p>}
@@ -513,18 +513,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                     }}
                     className={`flex ${wide ? 'min-h-[72px]' : 'min-h-[76px]'} items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-2.5 transition select-none ${!blocked && !out ? 'cursor-pointer active:bg-surface-muted hover:border-line-strong' : ''}`}
                   >
-                    {showPhotos && product.image_url && (
-                      <img
-                        src={optimizeThumbnailUrl(product.image_url, 112)}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        width={56}
-                        height={56}
-                        className={`h-14 w-14 shrink-0 rounded-md object-cover pointer-events-none ${out && !inCart ? 'opacity-50 grayscale' : ''}`}
-                        onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
-                      />
-                    )}
+                    {showPhotos && <ProductThumb url={product.image_url} size={56} className={`h-14 w-14 ${out && !inCart ? 'opacity-50 grayscale' : ''}`} />}
                     <div className="min-w-0 flex-1">
                       <h3 className={`${nameCls} font-bold leading-tight text-ink`}>{product.name}</h3>
                       <p className={`mt-1 flex flex-wrap items-baseline gap-x-3 ${priceCls}`}>

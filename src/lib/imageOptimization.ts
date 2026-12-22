@@ -27,6 +27,11 @@ export function optimizeThumbnailUrl(url: string | null | undefined, size = 112)
   return trimmed;
 }
 
+/** Mesmo arquivo por um endereço ainda não guardado no aparelho (segunda tentativa de uma foto que falhou). */
+export function retryPhotoUrl(url: string, stamp = Date.now()): string {
+  return /^(data|blob):/i.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}r=${stamp}`;
+}
+
 /**
  * Foto no tamanho certo para o cardápio: fotos da loja usam a versão leve (scripts/optimize-photos.mjs);
  * Pexels redimensiona pelo endereço. Qualquer outro link segue como está.
