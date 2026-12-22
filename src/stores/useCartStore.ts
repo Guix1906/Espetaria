@@ -125,6 +125,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       const existingIndex = currentList.findIndex(
         (item) =>
           item.product.id === product.id &&
+          item.product.name === product.name && // pizza: tamanho e sabores ficam no nome
           item.doneness === doneness &&
           item.notes === (notes || null)
       );
@@ -197,7 +198,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       assertStock(target.product, others, quantity);
       const normalizedNotes = notes?.trim() || null;
       // Se ficou igual a outro item do rascunho (mesmo ponto e observação), junta os dois
-      const twin = others.find((item) => item.product.id === target.product.id && item.doneness === doneness && item.notes === normalizedNotes);
+      const twin = others.find((item) => item.product.id === target.product.id && item.product.name === target.product.name && item.doneness === doneness && item.notes === normalizedNotes);
       carts[tableId] = twin
         ? others.map((item) => (item.id === twin.id ? { ...item, quantity: item.quantity + quantity } : item))
         : currentList.map((item) => (item.id === draftItemId ? { ...item, quantity, doneness, notes: normalizedNotes } : item));

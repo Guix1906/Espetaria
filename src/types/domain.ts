@@ -51,6 +51,22 @@ export interface Category {
   created_at: string;
 }
 
+export interface PizzaChoice {
+  size: string;
+  /** Ids dos sabores, na ordem escolhida. */
+  flavors: string[];
+}
+
+/** Tamanho de pizza (restaurant_settings.pizza_sizes, só Sanduba do Del). */
+export interface PizzaSize {
+  id: string;
+  label: string;
+  max_flavors: number;
+  active: boolean;
+  /** Preço por grupo (id da categoria). null = usa o preço do próprio produto. */
+  prices: Record<string, number | null> | null;
+}
+
 export interface Product {
   id: string;
   category_id: string;
@@ -70,6 +86,8 @@ export interface Product {
   allows_doneness: boolean;
   allows_notes: boolean;
   display_order: number;
+  /** Só na sacola: pizza montada (tamanho e sabores). Nome e preço do produto já são os dela. */
+  pizza?: PizzaChoice;
   created_at: string;
   updated_at: string;
 }
@@ -359,6 +377,8 @@ export interface RestaurantSettings {
   saved_rice_flavors?: string[];
   /** Sabores de suco do dia cadastrados pelo proprietário. */
   daily_juice_flavors?: string[];
+  /** Tamanhos de pizza e preços (Sanduba do Del, 005_pizza_tamanhos.sql). */
+  pizza_sizes?: PizzaSize[] | null;
   updated_at: string;
 }
 

@@ -8,9 +8,12 @@ import { useStockStore } from '../../stores/useStockStore';
 import type { MeatDoneness } from '../../types/enums';
 import type { Product } from '../../types/domain';
 import { DONENESS, categoryOf, groupOrder } from './PublicMenuApp';
+import { PizzaSheet } from '../pizza/PizzaSheet';
+import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 
 interface TableInfo { table_number: number; waiting_bill: boolean; is_open: boolean }
-interface Line { key: string; product: Product; quantity: number; doneness: MeatDoneness | null }
+interface Line { key: string; product: Product; quantity: number; doneness: MeatDoneness | null; notes?: string }
 
 const newKey = () => crypto.randomUUID();
 
@@ -23,6 +26,8 @@ export function TableOrderPage({ token }: { token: string }) {
   const [info, setInfo] = useState<TableInfo | null | undefined>(undefined);
   const [lines, setLines] = useState<Line[]>([]);
   const [choosing, setChoosing] = useState<Product | null>(null);
+  const [pizza, setPizza] = useState<Product | null>(null);
+  const pizzaSizes = useSettingsStore((s) => s.settings.pizza_sizes);
   const [reviewing, setReviewing] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +39,7 @@ export function TableOrderPage({ token }: { token: string }) {
     if (!isSupabaseConfigured) { setInfo(null); return; }
     const { data, error: rpcError } = await supabase.rpc('get_table_qr_info', { p_token: token });
     setInfo(rpcError ? null : (data as TableInfo | null));
+    await useSettingsStore.getState().loadRemoteSettings();
     await loadPublicMenu().catch(() => setError('Não foi possível atualizar o cardápio.'));
   };
   useEffect(() => {
@@ -60,12 +66,12 @@ export function TableOrderPage({ token }: { token: string }) {
     return left === null ? Infinity : left + except;
   };
 
-  const add = (product: Product, doneness: MeatDoneness | null) => {
-    if (remaining(product) <= 0) return;
-    const key = `${product.id}:${doneness ?? ''}`;
+  const add = (product: Product, doneness: MeatDoneness | null, count = 1, notes = '') => {
+    if (remaining(product) < count) return;
+    const key = `${product.id}:${doneness ?? ''}${product.pizza ? `:${product.name}:${notes}` : ''}`;
     setLines((cur) => cur.some((l) => l.key === key)
-      ? cur.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l))
-      : [...cur, { key, product, quantity: 1, doneness }]);
+      ? cur.map((l) => (l.key === key ? { ...l, quantity: l.quantity + count } : l))
+      : [...cur, { key, product, quantity: count, doneness, notes }]);
     setChoosing(null);
   };
   const change = (key: string, delta: number) =>
@@ -85,7 +91,7 @@ export function TableOrderPage({ token }: { token: string }) {
     const { data, error: rpcError } = await supabase.rpc('create_table_qr_order', {
       p_token: token,
       p_idempotency_key: orderKey.current,
-      p_items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, doneness: l.doneness })),
+      p_items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, doneness: l.doneness, notes: l.notes || null, pizza: l.product.pizza })),
     });
     setSending(false);
     if (rpcError) {
@@ -139,14 +145,15 @@ export function TableOrderPage({ token }: { token: string }) {
             <ul className="space-y-2">
               {group.items.map((p) => {
                 const soldOut = remaining(p) <= 0;
+                const sizes = pizzaSizesFor(p, categories, pizzaSizes);
                 return (
                   <li key={p.id} className="flex items-center gap-3 rounded-md border border-line bg-surface p-3">
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{p.name}</p>
                       {p.description && <p className="text-[13px] text-ink-muted">{p.description}</p>}
-                      <p className="mt-0.5 font-mono text-sm">{formatBRL(p.price)}</p>
+                      <p className="mt-0.5 font-mono text-sm">{sizes.length > 1 && 'desde '}{formatBRL(sizes.length ? minPizzaPrice(p, sizes) : p.price)}</p>
                     </div>
-                    <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
+                    <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (sizes.length ? setPizza(p) : p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
                       {soldOut ? 'Limite' : <Plus className="h-4 w-4" aria-hidden="true" />}
                     </button>
                   </li>
@@ -161,6 +168,11 @@ export function TableOrderPage({ token }: { token: string }) {
         <div className="fixed inset-x-0 bottom-0 border-t border-line bg-surface p-3">
           <button type="button" className="btn-primary min-h-[48px] w-full justify-center" onClick={() => setReviewing(true)}>Ver pedido · {count} {count === 1 ? 'item' : 'itens'} · {formatBRL(total)}</button>
         </div>
+      )}
+
+      {pizza && (
+        <PizzaSheet publicMenu product={pizza} onClose={() => setPizza(null)}
+          onAdd={(item, count, notes) => { if (remaining(item) < count) return 'Não há essa quantidade disponível.'; add(item, null, count, notes); return null; }} />
       )}
 
       {choosing && (
@@ -184,6 +196,7 @@ export function TableOrderPage({ token }: { token: string }) {
                 <li key={l.key} className="flex items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{l.product.name}</p>
+                    {l.notes && <p className="text-[13px] text-ink-muted">“{l.notes}”</p>}
                     {l.doneness && <p className="text-[13px] text-ink-muted">{DONENESS.find((d) => d.id === l.doneness)?.label}</p>}
                   </div>
                   <button type="button" className="icon-button h-11 w-11" aria-label={`Tirar um ${l.product.name}`} onClick={() => change(l.key, -1)}><Minus className="h-4 w-4" aria-hidden="true" /></button>

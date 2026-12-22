@@ -22,6 +22,9 @@ import { WaiterViewTab } from './WaiterViewTab';
 import { TableSettlementModal } from '../cashier/TableSettlementModal';
 import { TableTransferModal } from './TableTransferModal';
 import { TabItemsPanel } from './TabItemsPanel';
+import { PizzaSheet } from '../pizza/PizzaSheet';
+import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import { optimizeThumbnailUrl } from '../../lib/imageOptimization';
 import { syncService } from '../../lib/syncService';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
@@ -84,6 +87,10 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   const [beverageSubFilter, setBeverageSubFilter] = useState<BeverageSubFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [modalProduct, setModalProduct] = useState<Product | null>(null);
+  // Pizza: tamanho e sabores numa folha própria
+  const [pizzaProduct, setPizzaProduct] = useState<Product | null>(null);
+  const pizzaSizes = useSettingsStore((s) => s.settings.pizza_sizes);
+  const sizesOf = (product: Product) => pizzaSizesFor(product, storeCategories, pizzaSizes);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [isViewTabOpen, setIsViewTabOpen] = useState(false);
@@ -129,6 +136,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           quantity: item.quantity,
           doneness: item.doneness,
           notes: item.notes || undefined,
+          pizza: item.product.pizza,
         })),
         currentProfile.id,
         undefined,
@@ -245,10 +253,13 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
     }
   };
   // Espeto com ponto, Completo (arroz do dia), suco: cada unidade passa pela folha de escolhas
-  const needsChoices = (product: Product) => product.allows_doneness || /acompanhamento|arroz|suco|refresco|jarra/i.test(product.name) || productFlavors(product.description).length > 0;
+  const needsChoices = (product: Product) => product.allows_doneness || /acompanhamento|arroz|suco|refresco|jarra/i.test(product.name) || productFlavors(product.description).length > 0 || sizesOf(product).length > 0;
   const handleAdd = (product: Product) => {
     setOrderSent(false);
-    if (needsChoices(product)) {
+    if (sizesOf(product).length) {
+      triggerHaptic(25);
+      setPizzaProduct(product);
+    } else if (needsChoices(product)) {
       triggerHaptic(25);
       setModalProduct(product);
     } else {
@@ -517,7 +528,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                     <div className="min-w-0 flex-1">
                       <h3 className={`${nameCls} font-bold leading-tight text-ink`}>{product.name}</h3>
                       <p className={`mt-1 flex flex-wrap items-baseline gap-x-3 ${priceCls}`}>
-                        <span className={`font-mono font-semibold text-ink ${out && !inCart ? 'opacity-50' : ''}`}>{formatBRL(product.price)}</span>
+                        <span className={`font-mono font-semibold text-ink ${out && !inCart ? 'opacity-50' : ''}`}>{sizesOf(product).length > 1 && <span className="font-sans text-[14px] font-normal text-ink-muted">desde </span>}{formatBRL(sizesOf(product).length ? minPizzaPrice(product, sizesOf(product)) : product.price)}</span>
                         {tag && (out && !inCart ? <StatusTag kind="alert" className="font-semibold">{tag.text}</StatusTag> : <span className={tag.cls}>{tag.text}</span>)}
                       </p>
                     </div>
@@ -645,6 +656,13 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
             </button>
           </div>
         </div>
+      )}
+      {pizzaProduct && (
+        <PizzaSheet product={pizzaProduct} onClose={() => setPizzaProduct(null)}
+          onAdd={(pizza, quantity, notes) => {
+            try { addItem(table.id, pizza, quantity, null, notes); triggerHaptic(40); return null; }
+            catch (error: unknown) { return error instanceof Error ? error.message : 'Não foi possível adicionar a pizza.'; }
+          }} />
       )}
       <WaiterDonenessModal product={modalProduct} isOpen={!!modalProduct} onClose={() => setModalProduct(null)} onConfirm={handleDonenessConfirm} maxQuantity={(() => { if (!modalProduct) return undefined; const left = remainingFor(modalProduct, products, dailyPrepStock, cart); return left === null ? undefined : Math.max(1, left); })()} />
       <WaiterCartDrawer table={table} isOpen={isCartDrawerOpen} onClose={() => setIsCartDrawerOpen(false)} onSuccess={() => setOrderSent(true)} />

@@ -1,3 +1,6 @@
+import { resolvePizza } from '../lib/pizza';
+import type { PizzaChoice } from '../types/domain';
+import { useSettingsStore } from './useSettingsStore';
 import { tableShortLabel } from '../lib/localTables';
 import { create } from 'zustand';
 import { RestaurantTable, Tab, Order, OrderItem, Payment } from '../types/domain';
@@ -56,6 +59,8 @@ interface OrderItemInput {
   quantity: number;
   doneness?: MeatDoneness | null;
   notes?: string;
+  /** Pizza montada: tamanho e sabores. */
+  pizza?: PizzaChoice;
 }
 
 interface TableState {
@@ -275,13 +280,18 @@ export const useTableStore = create<TableState>((set, get) => ({
     const now = new Date().toISOString();
     const orderId = generateId();
 
+    const pizzaSizes = useSettingsStore.getState().settings.pizza_sizes;
+    if (items.some((i) => i.pizza && !resolvePizza(i.pizza, products, pizzaSizes))) {
+      throw new Error('Um tamanho ou sabor de pizza saiu do cardápio. Monte a pizza de novo.');
+    }
+
     // EXECUTA BAIXA ATÔMICA NO ESTOQUE (Se faltar 1 item, falha tudo e não cria pedido!)
     useStockStore.getState().consumeStockAtomic(shiftId, itemsToConsume, userId, orderId);
 
     // Cria os OrderItems
     let orderSubtotalCents = 0;
     const newItems: OrderItem[] = items.map((i) => {
-      const prod = products.find((p) => p.id === i.productId)!;
+      const prod = i.pizza ? resolvePizza(i.pizza, products, pizzaSizes)! : products.find((p) => p.id === i.productId)!;
       orderSubtotalCents += toCents(prod.price) * i.quantity;
 
       return {
@@ -354,12 +364,13 @@ export const useTableStore = create<TableState>((set, get) => ({
       p_order_id: newOrder.id,
       p_shift_id: shiftId,
       p_tab_id: tab.id,
-      p_items: newItems.map((item) => ({
+      p_items: newItems.map((item, index) => ({
         id: item.id,
         product_id: item.product_id,
         quantity: item.quantity,
         doneness: item.doneness,
         notes: item.notes,
+        pizza: items[index]!.pizza,
       })),
       p_idempotency_key: newOrder.idempotency_key,
       p_notes: newOrder.notes,

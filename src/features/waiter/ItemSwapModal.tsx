@@ -12,6 +12,7 @@ import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { OrderItem, Product, RestaurantTable, MeatDoneness } from '../../types/domain';
 import { NO_RICE } from './WaiterDonenessModal';
+import { pizzaSizesFor } from '../../lib/pizza';
 
 interface ItemSwapModalProps {
   isOpen: boolean;
@@ -269,6 +270,10 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
                   Alterar produto
                 </button>
               </div>
+
+              {pizzaSizesFor(selectedProduct, categories, settings.pizza_sizes).length > 0 && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">A troca lança 1 sabor pelo preço da fatia. Para escolher tamanho e sabores, cancele o item e peça a pizza de novo.</p>
+              )}
 
               {/* Ponto da Carne */}
               {selectedProduct.allows_doneness && (

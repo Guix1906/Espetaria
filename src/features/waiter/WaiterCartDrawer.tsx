@@ -13,11 +13,12 @@ import { DONENESS_OPTIONS, WaiterDonenessModal } from './WaiterDonenessModal';
 import { useTableStore } from '../../stores/useTableStore';
 import type { RestaurantTable } from '../../types/domain';
 import { WaiterSheet } from './WaiterSheet';
+import { PizzaSheet } from '../pizza/PizzaSheet';
 
 interface WaiterCartDrawerProps { table: RestaurantTable; isOpen: boolean; onClose: () => void; onSuccess: () => void; }
 
 export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCartDrawerProps) {
-  const { getCart, clearCart, getCartTotal, updateQuantity, removeItem, updateItem } = useCartStore();
+  const { getCart, clearCart, getCartTotal, updateQuantity, removeItem, updateItem, addItem } = useCartStore();
   const { addOrderAtomic, getTabByTableId } = useTableStore();
   const { currentShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
@@ -75,7 +76,7 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
       // Comanda sumiu deste celular: busca no banco ou abre outra, em vez de travar o garçom
       const tab = activeTab ?? await useTableStore.getState().ensureOpenTab(table.id, currentProfile.id, currentShift.id);
       if (!tab) throw new Error('Não foi possível abrir a comanda desta mesa. Tente de novo.');
-      addOrderAtomic(currentShift.id, tab.id, items.map((item) => ({ productId: item.product.id, quantity: item.quantity, doneness: item.doneness, notes: item.notes || undefined })), currentProfile.id, undefined, () => useCartStore.getState().restoreItems(table.id, items));
+      addOrderAtomic(currentShift.id, tab.id, items.map((item) => ({ productId: item.product.id, quantity: item.quantity, doneness: item.doneness, notes: item.notes || undefined, pizza: item.product.pizza })), currentProfile.id, undefined, () => useCartStore.getState().restoreItems(table.id, items));
       clearCart(table.id);
       onSuccess();
       onClose();
@@ -112,9 +113,9 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
               </div>
             )}
             {item.notes && <p className="mt-2 text-base text-ink-secondary">Obs.: {item.notes}</p>}
-            {item.product.allows_notes && (
+            {(item.product.allows_notes || item.product.pizza) && (
               <button type="button" onClick={() => { setErrorMessage(null); setEditingId(item.id); }} className="mt-1.5 flex min-h-[40px] items-center gap-1.5 text-base font-medium text-brand-700 underline underline-offset-2">
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />{item.notes ? 'Alterar observação' : 'Adicionar observação'}
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />{item.product.pizza ? 'Alterar pizza' : item.notes ? 'Alterar observação' : 'Adicionar observação'}
               </button>
             )}
             <div className="mt-2 flex items-center justify-between gap-3">
@@ -135,9 +136,21 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
           <p className="text-center text-base text-ink-secondary">Imprime em: {sectorSummary}</p>
         </div>
       )}
+      {editing?.product.pizza && (
+        <PizzaSheet key={editing.id} product={editing.product} initial={{ quantity: editing.quantity, notes: editing.notes }} onClose={() => setEditingId(null)}
+          onAdd={(pizza, quantity, notes) => {
+            // Troca o item inteiro (tamanho e sabores mudam o preço); se não der, o rascunho volta como estava
+            removeItem(table.id, editing.id);
+            try { addItem(table.id, pizza, quantity, null, notes); return null; }
+            catch (error: unknown) {
+              useCartStore.getState().restoreItems(table.id, [editing]);
+              return error instanceof Error ? error.message : 'Não foi possível alterar a pizza.';
+            }
+          }} />
+      )}
       <WaiterDonenessModal
         product={editing?.product ?? null}
-        isOpen={!!editing}
+        isOpen={!!editing && !editing.product.pizza}
         onClose={() => setEditingId(null)}
         maxQuantity={editMax}
         initial={editing ? { doneness: editing.doneness, notes: editing.notes, quantity: editing.quantity } : undefined}

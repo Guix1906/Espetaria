@@ -15,6 +15,8 @@ import { usePrintStore } from './usePrintStore';
 import { appStorage } from '../lib/storage';
 import { loadCartDraft, reconcileCart, saveCartDraft } from '../lib/menuDraft';
 import { remainingFor, limitingName } from '../lib/comboStock';
+import { resolvePizza } from '../lib/pizza';
+import { useSettingsStore } from './useSettingsStore';
 
 export interface DeliveryCartItem {
   id: string;
@@ -210,7 +212,20 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
 
     // Sacola guardada: preço atual e sem o que saiu do cardápio
-    if (get().cart.length) set({ cart: reconcileCart(get().cart, useStockStore.getState().products.filter((p) => p.active)) });
+    if (get().cart.length) {
+      const active = useStockStore.getState().products.filter((p) => p.active);
+      const sizes = useSettingsStore.getState().settings.pizza_sizes;
+      const pizzas = new Map(get().cart.filter((item) => item.product.pizza).map((item) => [item.id, item.product]));
+      set({
+        cart: reconcileCart(get().cart, active).flatMap((item) => {
+          const pizza = pizzas.get(item.id);
+          if (!pizza) return [item];
+          // Tamanhos ainda não carregados: mantém a pizza como estava (o banco confere ao enviar)
+          const product = sizes ? resolvePizza(pizza.pizza!, active, sizes) : pizza;
+          return product ? [{ ...item, product }] : [];
+        }),
+      });
+    }
   },
 
   loadRemoteDeliveryOrders: async () => {
@@ -292,7 +307,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
         cash_change_for: input.cashChangeFor ?? null,
         notes: input.notes ?? null,
         idempotency_key: get().checkoutKey,
-        items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null })),
+        items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza })),
       },
     });
     if (error) {
@@ -370,7 +385,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     const normNotes = notes?.trim() || undefined;
 
     const existingIndex = get().cart.findIndex(
-      (item) => item.productId === product.id && item.doneness === normDoneness && (item.notes || undefined) === normNotes
+      (item) => item.productId === product.id && item.product.name === product.name && item.doneness === normDoneness && (item.notes || undefined) === normNotes
     );
 
     if (existingIndex !== -1) {

@@ -25,6 +25,8 @@ import { DeliveryPixPanel } from './DeliveryTrackingModal';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { generateId } from '../../lib/utils';
 import { LoyaltyNotice } from '../loyalty/LoyaltyNotice';
+import { PizzaSheet } from '../pizza/PizzaSheet';
+import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 
 /*
  * Cardápio digital do cliente (/cardapio). Celular: telas por etapa
@@ -514,6 +516,7 @@ export function PublicMenuApp() {
     return null;
   };
   const juiceFlavors = settings.daily_juice_flavors ?? [];
+  const sizesOf = (p: Product) => pizzaSizesFor(p, categories, settings.pizza_sizes);
   const onPlus = (p: Product) => {
     setMenuError(null);
     if (p.allows_doneness) { setSheetProduct(p); return; }
@@ -560,7 +563,7 @@ export function PublicMenuApp() {
       if (isDineIn && dineInTables) {
         const { checkoutKey } = useDeliveryStore.getState();
         const { data, error } = await supabase.rpc('create_local_order', {
-          p_items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null })),
+          p_items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza })),
           p_idempotency_key: checkoutKey,
           p_customer_name: customer.name.trim(),
           p_phone: customer.phone.trim(),
@@ -624,7 +627,7 @@ export function PublicMenuApp() {
     </label>
   );
 
-  const pickProduct = (p: Product) => (p.allows_doneness || COMBO_SUFFIX.test(p.name) || menuFlavors(p, juiceFlavors).length ? setSheetProduct(p) : onPlus(p));
+  const pickProduct = (p: Product) => (sizesOf(p).length || p.allows_doneness || COMBO_SUFFIX.test(p.name) || menuFlavors(p, juiceFlavors).length ? setSheetProduct(p) : onPlus(p));
   /** Tira a última linha do item na sacola. */
   const removeOne = (p: Product) => {
     const line = [...cart].reverse().find((c) => c.productId === p.id);
@@ -636,16 +639,18 @@ export function PublicMenuApp() {
     const { isAvailable } = stockOf(p);
     const soldOut = isOpen && !isAvailable;
     const q = qtyInCart(p.id);
+    const sizes = sizesOf(p);
+    const price = sizes.length ? minPizzaPrice(p, sizes) : p.price;
     return (
       <div className="min-w-0 space-y-2">
-        <button type="button" disabled={!isOpen || !isAvailable} onClick={() => pickProduct(p)} aria-label={`Adicionar ${p.name}, ${formatBRL(p.price).replace(/\s/g, ' ')}`}
+        <button type="button" disabled={!isOpen || !isAvailable} onClick={() => pickProduct(p)} aria-label={`Adicionar ${p.name}, ${sizes.length > 1 ? 'a partir de ' : ''}${formatBRL(price).replace(/\s/g, ' ')}`}
           className={BRAND.id === 'pontox'
             ? `flex min-h-[42px] w-full items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-left text-[14px] font-semibold transition-colors disabled:cursor-not-allowed ${featured ? 'border-brand-500 bg-brand-50 text-white' : 'border-line-strong hover:border-white/40 hover:bg-white/5'}`
             : `block min-h-[56px] w-full rounded-[10px] border px-3 py-2 text-left disabled:cursor-not-allowed ${featured ? 'border-brand-500 bg-brand-50' : 'border-line-strong'}`}>
           {BRAND.id === 'pontox' ? (
             soldOut ? <StatusTag kind="alert" className="text-[13px] font-semibold">Esgotado</StatusTag> : <>
-              <span className="truncate">+ {label}</span>
-              <span className="shrink-0 tabular-nums">{formatBRL(p.price)}</span>
+              <span className="truncate">{sizes.length > 1 ? 'Escolher' : `+ ${label}`}</span>
+              <span className="shrink-0 tabular-nums">{sizes.length > 1 && <span className="font-normal text-ink-muted">desde </span>}{formatBRL(price)}</span>
             </>
           ) : (
             <>
@@ -896,7 +901,7 @@ export function PublicMenuApp() {
                     <h3 className="text-[17px] font-semibold leading-snug">{item.product.name}</h3>
                     {(item.doneness || item.notes) && <p className="mt-1 text-[14px] text-ink-muted">{[item.doneness && formatDoneness(item.doneness), item.notes && `“${item.notes}”`].filter(Boolean).join(' · ')}</p>}
                   </div>
-                  <p className="whitespace-nowrap text-[16px] font-semibold tabular-nums">{formatBRL(item.product.price * item.quantity)}</p>
+                  <p className="shrink-0 whitespace-nowrap text-[16px] font-semibold tabular-nums">{formatBRL(item.product.price * item.quantity)}</p>
                 </div>
                 <div className="mt-3.5 flex items-center justify-between border-t border-line pt-3">
                   <button type="button" onClick={() => setEditingItem(item)} className="min-h-[44px] text-[14px] text-ink-muted underline">Editar item</button>
@@ -1137,7 +1142,15 @@ export function PublicMenuApp() {
       {screen}
       {/* Erro ao adicionar: fica à vista em qualquer ponto da rolagem */}
       {menuError && step === 'menu' && <div className="fixed inset-x-4 bottom-[88px] z-40 mx-auto max-w-md lg:bottom-6"><Alert>{menuError}</Alert></div>}
-      {editingItem && (
+      {editingItem?.product.pizza && (
+        <PizzaSheet key={editingItem.id} publicMenu product={editingItem.product} initial={{ quantity: editingItem.quantity, notes: editingItem.notes ?? null }} onClose={() => setEditingItem(null)}
+          onAdd={(pizza, quantity, notes) => {
+            const before = useDeliveryStore.getState().cart;
+            updateCartQuantity(editingItem.id, -editingItem.quantity);
+            return addLines(pizza, [{ qty: quantity, doneness: null, notes }], before);
+          }} />
+      )}
+      {editingItem && !editingItem.product.pizza && (
         <ProductSheet key={editingItem.id} product={editingItem.product} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} initial={{ qty: editingItem.quantity, doneness: editingItem.doneness ?? null, notes: editingItem.notes || '' }} onClose={() => setEditingItem(null)}
           onAdd={(lines) => {
             // Troca o item: se o estoque recusar, a sacola volta como estava
@@ -1148,7 +1161,10 @@ export function PublicMenuApp() {
             return e;
           }} />
       )}
-      {sheetProduct && (
+      {sheetProduct && sizesOf(sheetProduct).length > 0 && (
+        <PizzaSheet publicMenu product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart)} />
+      )}
+      {sheetProduct && !sizesOf(sheetProduct).length && (
         <ProductSheet product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines) => { const e = addLines(sheetProduct, lines, useDeliveryStore.getState().cart); if (!e) setSheetProduct(null); return e; }} />
       )}
     </div>

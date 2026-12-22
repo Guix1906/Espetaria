@@ -1,3 +1,5 @@
+import { isPizzaItemName, pizzaChoiceFromName } from '../../lib/pizza';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isLocalTable } from '../../lib/localTables';
 import { VoidTabButton } from '../tables/VoidTabButton';
 import { ArrowLeftRight, ChevronDown, Plus, Printer, Trash2 } from 'lucide-react';
@@ -58,6 +60,12 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
       notify('Produto não encontrado no cardápio.', 'error');
       return;
     }
+    // Pizza: repete com o mesmo tamanho e sabores (senão sairia como fatia)
+    const pizza = isPizzaItemName(item.product_name) ? pizzaChoiceFromName(item.product_name, products, useSettingsStore.getState().settings.pizza_sizes) : null;
+    if (isPizzaItemName(item.product_name) && !pizza) {
+      notify('Esta pizza mudou no cardápio. Peça de novo pela lista de pizzas.', 'error');
+      return;
+    }
     if (!prod.available) {
       notify(`${item.product_name} está esgotado no momento.`, 'error');
       return;
@@ -72,6 +80,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
           quantity: 1,
           doneness: item.doneness || undefined,
           notes: item.notes || undefined,
+          pizza: pizza ?? undefined,
         }],
         currentProfile.id
       );

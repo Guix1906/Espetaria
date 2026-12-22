@@ -72,10 +72,37 @@ function header(r, job, config) {
 
 function productionItems(r, items) {
   for (const item of items || []) {
-    r.size(3).bold().line(`${item.quantity}x ${String(item.name).toUpperCase()}`).bold(false).size(1);
+    r.size(3).bold().line(`${item.quantity}x ${pizzaParts(item.name).title.toUpperCase()}`).bold(false).size(1);
+    flavorLines(r, item, { size: 3 });
     if (item.doneness) r.bold().line(`   PONTO: [ ${DONENESS[item.doneness] || item.doneness} ]`).bold(false);
     if (item.notes) r.size(3).bold().line(`   *** OBS: ${String(item.notes).toUpperCase()} ***`).bold(false).size(1);
   }
+}
+
+/**
+ * Pizza montada: "Pizza Família: Maria Bonita + Lampião" vira o tamanho na linha do item e
+ * um sabor por linha com a fração (1/2, 1/3). Os demais itens saem como sempre.
+ */
+export function pizzaParts(name) {
+  const m = /^Pizza (.+?): (.+)$/.exec(String(name || ''));
+  if (!m) return { title: String(name ?? ''), flavors: [] };
+  const list = m[2].split(' + ');
+  return {
+    title: `Pizza ${m[1]}${list.length > 1 ? ` (${list.length} sabores)` : ''}`,
+    flavors: list.map((f) => (list.length > 1 ? `1/${list.length} ${f}` : `Sabor: ${f}`)),
+  };
+}
+
+/** Sabores abaixo do item; size 3 = altura dupla (produção). */
+function flavorLines(r, item, { size, upper = true } = {}) {
+  const { flavors } = pizzaParts(item.name);
+  if (!flavors.length) return;
+  const before = r.currentSize;
+  if (size) r.size(size);
+  r.bold();
+  for (const f of flavors) r.line(`   ${upper ? f.toUpperCase() : f}`);
+  r.bold(false);
+  if (size) r.size(before);
 }
 
 /** Monta o cupom completo a partir de um registro da tabela print_queue. */
@@ -153,7 +180,8 @@ export function buildTicket(job, config) {
     }
     r.divider();
     for (const item of job.items || []) {
-      r.pair(`${item.quantity}x ${item.name}`.slice(0, config.paperColumns - 12), brl(item.unit_price * item.quantity));
+      r.pair(`${item.quantity}x ${pizzaParts(item.name).title}`.slice(0, config.paperColumns - 12), brl(item.unit_price * item.quantity));
+      flavorLines(r, item);
       if (item.doneness) r.bold().line(`   PONTO: [ ${DONENESS[item.doneness] || item.doneness} ]`).bold(false);
       if (item.notes) r.bold().line(`   *** OBS: ${String(item.notes).toUpperCase()} ***`).bold(false);
     }
@@ -243,11 +271,12 @@ export function brandedDeliveryTicket(r, job, config, tpl = {}) {
   section('Itens');
   items.forEach((item, index) => {
     const price = item.unit_price != null ? brl(item.unit_price * item.quantity) : '';
-    const name = `(${item.quantity}) ${item.name}`;
+    const name = `(${item.quantity}) ${pizzaParts(item.name).title}`;
     r.bold();
     if (price && name.length + price.length + 1 <= r.columns) r.pair(name, price);
     else { r.line(name); if (price) r.pair('', price); }
     r.bold(false);
+    flavorLines(r, item);
     if (tpl.show_doneness !== false && item.doneness) r.line(`   Ponto: ${DONENESS[item.doneness] || item.doneness}`);
     if (tpl.show_notes !== false && item.notes) r.bold().line(`   Obs: ${String(item.notes).toUpperCase()}`).bold(false);
     if (index < items.length - 1) r.align('center').size(1).line('--------').size(BASE).align('left');
@@ -309,7 +338,8 @@ export function compactDeliveryTicket(r, job, config, tpl) {
   r.pair(sector, formatTime(d.created_at || job.created_at));
   r.divider();
   for (const item of job.items || []) {
-    r.bold().line(`(${item.quantity}) ${item.name}`).bold(false);
+    r.bold().line(`(${item.quantity}) ${pizzaParts(item.name).title}`).bold(false);
+    flavorLines(r, item);
     if (tpl.show_doneness !== false && item.doneness) r.bold().line(`  Ponto: [ ${DONENESS[item.doneness] || item.doneness} ]`).bold(false);
     if (tpl.show_notes !== false && item.notes) r.bold().line(`  *** OBS: ${String(item.notes).toUpperCase()} ***`).bold(false);
   }
@@ -368,7 +398,8 @@ function productionTicket(r, job, config, tpl, label) {
   if (tpl.show_time) r.line(formatTime(job.created_at));
   r.divider();
   for (const item of job.items || []) {
-    r.size(Number(tpl.item_size) || 3).bold().line(`${item.quantity}x ${String(item.name).toUpperCase()}`).bold(false).size(1);
+    r.size(Number(tpl.item_size) || 3).bold().line(`${item.quantity}x ${pizzaParts(item.name).title.toUpperCase()}`).bold(false).size(1);
+    flavorLines(r, item, { size: 3 });
     if (tpl.show_doneness !== false && item.doneness) r.bold().line(`   PONTO: [ ${DONENESS[item.doneness] || item.doneness} ]`).bold(false);
     if (tpl.show_notes !== false && item.notes) r.size(3).bold().line(`   *** OBS: ${String(item.notes).toUpperCase()} ***`).bold(false).size(1);
   }
@@ -397,7 +428,8 @@ export function billTicket(r, job, config) {
   r.divider();
   for (const item of job.items || []) {
     const price = brl(num(item.unit_price) * num(item.quantity));
-    r.pair(`${item.quantity}x ${item.name}`.slice(0, config.paperColumns - price.length - 1), price);
+    r.pair(`${item.quantity}x ${pizzaParts(item.name).title}`.slice(0, config.paperColumns - price.length - 1), price);
+    flavorLines(r, item, { upper: false });
     if (num(item.quantity) > 1) r.line(`   (${brl(item.unit_price)} cada)`);
     if (item.notes) r.line(`   (Obs: ${item.notes})`);
   }
@@ -435,7 +467,8 @@ export function driverTicket(r, job, config) {
   r.divider();
   for (const item of job.items || []) {
     const price = brl(Number(item.unit_price || 0) * Number(item.quantity || 0));
-    r.pair(`${item.quantity}x ${item.name}`.slice(0, config.paperColumns - price.length - 1), price);
+    r.pair(`${item.quantity}x ${pizzaParts(item.name).title}`.slice(0, config.paperColumns - price.length - 1), price);
+    flavorLines(r, item, { upper: false });
     if (item.notes) r.bold().line(`   *** OBS: ${String(item.notes).toUpperCase()} ***`).bold(false);
   }
   if (o.notes) r.divider('=').bold().line(`OBS DO PEDIDO: ${String(o.notes).toUpperCase()}`).bold(false).divider('=');
@@ -488,11 +521,12 @@ export function anotaTicket(r, job, config, tpl, { complete, data }) {
   r.size(complete ? 1 : 3).line('Itens').size(1).feed(1);
   const items = job.items || [];
   items.forEach((item, index) => {
-    const name = `(${item.quantity}) ${item.name}`;
+    const name = `(${item.quantity}) ${pizzaParts(item.name).title}`;
     const price = complete && item.unit_price != null ? brl(item.unit_price * item.quantity) : '';
     if (Number(tpl.item_size) === 3 && !complete) r.size(3).bold().line(name).bold(false).size(1);
     else if (price) r.pair(name.slice(0, config.paperColumns - price.length - 1), price);
     else r.line(name);
+    flavorLines(r, item, complete ? {} : { size: 3 });
     if (tpl.show_doneness !== false && item.doneness) r.bold().line(`    Ponto: [ ${DONENESS[item.doneness] || item.doneness} ]`).bold(false);
     if (tpl.show_notes !== false && item.notes) {
       if (!complete) {

@@ -1,3 +1,6 @@
+import { PizzaSheet } from '../pizza/PizzaSheet';
+import { pizzaSizesFor } from '../../lib/pizza';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isLocalTable, tableShortLabel } from '../../lib/localTables';
 import { getServiceFeeRate } from '../../lib/utils';
 import {
@@ -74,6 +77,9 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   } = useTableStore();
   const { currentShift } = useShiftStore();
   const products = useStockStore((state) => state.products);
+  const categories = useStockStore((state) => state.categories);
+  const pizzaSizes = useSettingsStore((state) => state.settings.pizza_sizes);
+  const [pizzaProduct, setPizzaProduct] = useState<Product | null>(null);
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [itemSearch, setItemSearch] = useState('');
   const { currentProfile } = useAuthStore();
@@ -241,10 +247,10 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   ])).slice(0, 3);
 
   // Complementa a conta com um item do cardápio (vai para a produção como um pedido normal)
-  const handleAddItem = (product: Product) => {
+  const handleAddItem = (product: Product, quantity = 1, notes = '') => {
     if (!currentShift) { notify('Abra um turno antes de adicionar itens.', 'error'); return; }
     try {
-      addOrderAtomic(currentShift.id, currentTab.id, [{ productId: product.id, quantity: 1 }], currentProfile.id);
+      addOrderAtomic(currentShift.id, currentTab.id, [{ productId: product.id, quantity, notes: notes || undefined, pizza: product.pizza }], currentProfile.id);
       notify(`${product.name} adicionado à conta.`, 'success');
     } catch (err) {
       notify((err as Error).message, 'error');
@@ -768,7 +774,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
                     {menuMatches.length === 0 && <li className="py-3 text-center text-sm text-ink-muted">Nenhum item encontrado.</li>}
                     {menuMatches.map((product) => (
                       <li key={product.id}>
-                        <button type="button" onClick={() => handleAddItem(product)} aria-label={`Adicionar ${product.name}`} className="flex min-h-[44px] w-full items-center gap-2 px-1 text-left hover:bg-surface-muted">
+                        <button type="button" onClick={() => (pizzaSizesFor(product, categories, pizzaSizes).length ? setPizzaProduct(product) : handleAddItem(product))} aria-label={`Adicionar ${product.name}`} className="flex min-h-[44px] w-full items-center gap-2 px-1 text-left hover:bg-surface-muted">
                           <span className="min-w-0 flex-1 truncate text-base font-medium text-ink">{product.name}</span>
                           <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{formatBRL(product.price)}</span>
                           <Plus className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
@@ -834,6 +840,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       </Dialog>
 
       {pixModal}
+      {pizzaProduct && <PizzaSheet product={pizzaProduct} onClose={() => setPizzaProduct(null)} onAdd={(pizza, quantity, notes) => { handleAddItem(pizza, quantity, notes); return null; }} />}
     </>
   );
 };

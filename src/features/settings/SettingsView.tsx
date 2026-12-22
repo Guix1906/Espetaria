@@ -8,6 +8,7 @@ import {
   Flame,
   MapPin,
   MessageCircle,
+  Pizza,
   Printer,
   QrCode,
   ReceiptText,
@@ -42,14 +43,15 @@ import { TableManagementView } from './TableManagementView';
 import { DeliveryZonesView } from './DeliveryZonesView';
 import { FiscalNoteSettingsView } from './FiscalNoteSettingsView';
 import { OnlinePaymentCard } from './OnlinePaymentCard';
+import { PizzaSizesCard } from './PizzaSizesCard';
 import { BRAND } from '../../lib/brand';
 
-type SettingsTab = 'pix' | 'printers' | 'templates' | 'queue' | 'store' | 'tables' | 'zones' | 'whatsapp' | 'fiscal';
+type SettingsTab = 'pix' | 'printers' | 'templates' | 'queue' | 'store' | 'tables' | 'zones' | 'whatsapp' | 'fiscal' | 'pizzas';
 type SettingsGroup = 'loja' | 'pagamentos' | 'fiscal' | 'delivery' | 'impressao';
 
 /** Abas agrupadas por assunto: o grupo aparece em cima, as abas dele logo abaixo. */
 const GROUPS: { id: SettingsGroup; label: string; icon: typeof Store; tabs: { id: SettingsTab; label: string; icon: typeof Store }[] }[] = [
-  { id: 'loja', label: 'Loja', icon: Store, tabs: [{ id: 'store', label: 'Dados da loja', icon: Store }, { id: 'tables', label: 'Mesas', icon: Building2 }] },
+  { id: 'loja', label: 'Loja', icon: Store, tabs: [{ id: 'store', label: 'Dados da loja', icon: Store }, { id: 'tables', label: 'Mesas', icon: Building2 }, ...(BRAND.id === 'pontox' ? [{ id: 'pizzas' as const, label: 'Pizzas', icon: Pizza }] : [])] },
   { id: 'pagamentos', label: 'Pagamentos', icon: QrCode, tabs: [{ id: 'pix', label: 'PIX', icon: QrCode }] },
   { id: 'fiscal', label: 'Notas fiscais', icon: ReceiptText, tabs: [{ id: 'fiscal', label: 'Nota fiscal (NFC-e)', icon: ReceiptText }] },
   { id: 'delivery', label: 'Delivery', icon: MapPin, tabs: [{ id: 'zones', label: 'Bairros e taxas', icon: MapPin }, { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }] },
@@ -273,6 +275,7 @@ export const SettingsView: React.FC = () => {
       {activeTab === 'templates' && <PrintTemplatesEditor />}
       {activeTab === 'tables' && <TableManagementView />}
       {activeTab === 'zones' && <DeliveryZonesView />}
+      {activeTab === 'pizzas' && <PizzaSizesCard />}
       {activeTab === 'fiscal' && <FiscalNoteSettingsView />}
 
       {/* ABA 1: CONTA PIX & PAGAMENTO */}
