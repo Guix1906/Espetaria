@@ -47,13 +47,9 @@ const BOT_CANNED_REPLIES = [
 ];
 
 /** Funcionamento da espetaria agora. Valores em dinheiro ficam em Financeiro e Relatórios. */
-/** Ícone dos 4 números: neutro na espetaria; colorido no Ponto X (layout pedido pelo dono, 13/12). */
-const STAT_TONES: Record<string, string> = {
-  users: 'bg-[#EAF2FE] text-[#2F6FD6]', flame: 'bg-[#FFEDE3] text-[#E2602A]',
-  check: 'bg-[#F1EBFD] text-[#7A4FD6]', bike: 'bg-[#E6F6EE] text-[#2E9E62]',
-};
-const statChip = (kind: string) =>
-  `flex h-8 w-8 items-center justify-center rounded-md ${BRAND.id === 'pontox' ? STAT_TONES[kind] : 'bg-surface-muted text-ink-secondary'}`;
+const STAT_CHIP = 'flex h-8 w-8 items-center justify-center rounded-md bg-surface-muted text-ink-secondary';
+/** Sanduba: sem os 4 números; o quadro de pedidos ocupa a largura toda (pedido do dono, 21/12). */
+const wideBoard = BRAND.id === 'pontox';
 export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavigateTab, onOpenShiftClick }) => {
   const { currentShift } = useShiftStore();
   const { tables, tabs, orders, orderItems, payments } = useTableStore();
@@ -226,7 +222,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
       )}
 
       {/* 4 NÚMEROS DA OPERAÇÃO (COMMAND CENTER) */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo do turno">
+      {!wideBoard && <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo do turno">
         {/* 1. Mesas em atendimento */}
         <button
           type="button"
@@ -236,7 +232,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Mesas abertas</span>
-            <span className={statChip('users')}>
+            <span className={STAT_CHIP}>
               <Users className="h-4 w-4" />
             </span>
           </div>
@@ -264,7 +260,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Produção agora</span>
-            <span className={statChip('flame')}>
+            <span className={STAT_CHIP}>
               <Flame className="h-4 w-4" />
             </span>
           </div>
@@ -296,7 +292,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Prontos para servir</span>
-            <span className={statChip('check')}>
+            <span className={STAT_CHIP}>
               <CheckCircle2 className="h-4 w-4" />
             </span>
           </div>
@@ -321,7 +317,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink-secondary">Delivery e retirada</span>
-            <span className={statChip('bike')}>
+            <span className={STAT_CHIP}>
               <Bike className="h-4 w-4" />
             </span>
           </div>
@@ -339,14 +335,14 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
             )}
           </p>
         </button>
-      </section>
+      </section>}
 
       {/* COCKPIT 70/30: QUADRO OPERACIONAL AO VIVO + PAINEL LATERAL INTEGRADO */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
         {/* ÁREA PRINCIPAL (8 COLUNAS NO DESKTOP): QUADRO DE PEDIDOS AO VIVO */}
-        <div className="xl:col-span-8 space-y-3" aria-label="Mesas em atendimento">
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+        <div className={`${wideBoard ? 'xl:col-span-12' : 'xl:col-span-8'} space-y-3`} aria-label="Mesas em atendimento">
+          <div className={wideBoard ? '' : 'rounded-2xl border border-line bg-surface p-4 shadow-sm'}>
+            <div className={wideBoard ? 'hidden' : 'mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5'}>
               <div>
                 <h2 className="text-base font-semibold text-ink">Quadro ao vivo</h2>
                 <p className="text-xs text-ink-muted">O que espera há mais tempo fica em cima. A cor do relógio muda com a espera.</p>
@@ -365,7 +361,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         </div>
 
         {/* PAINEL LATERAL (4 COLUNAS NO DESKTOP): ATALHOS + ESTOQUE + FEED */}
-        <div className="xl:col-span-4 space-y-4">
+        <div className={wideBoard ? 'grid items-start gap-4 md:grid-cols-2 xl:col-span-12 xl:grid-cols-3' : 'space-y-4 xl:col-span-4'}>
           {/* Os atalhos (garçom, cardápio, estoque) saíram: já estão no menu e no topo. Testar impressora fica no aviso de impressora. */}
 
           {/* ESTOQUE DO TURNO / MISE EN PLACE */}

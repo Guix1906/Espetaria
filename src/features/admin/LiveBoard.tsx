@@ -1,16 +1,15 @@
 import { BRAND } from '../../lib/brand';
 import { isLocalTable, tableShortLabel } from '../../lib/localTables';
 import { focusOrderKind, hasGrillItems, isDineInOrder } from '../../lib/deliveryStatus';
-import { Beer, Bike, Clock, Flame, PackageCheck, Search, UtensilsCrossed } from 'lucide-react';
+import { Bike, Clock, Flame, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { formatElapsedMinutes } from '../../lib/formatters';
 import { isPendingProduction } from '../../lib/productionStatus';
-import { useFeedback } from '../../components/ui/FeedbackProvider';
-import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, OrderItem, RestaurantTable, Tab } from '../../types/domain';
 import { elapsedLevel, type ElapsedLevel } from '../kds/KDSElapsedTimer';
+import { SandubaBoard } from '../orders/SandubaBoard';
 import { stageOf, type DeliveryStage } from './dashboardMetrics';
 
 const RANK: Record<ElapsedLevel, number> = { urgent: 0, warning: 1, ok: 2 };
@@ -24,7 +23,6 @@ const DELIVERY_STAGE: Record<DeliveryStage, string> = {
 export type BoardColumn = 'preparing' | 'grill' | 'delivery';
 export type BoardChannel = 'Salão' | 'Delivery' | 'Consumir no local' | 'Retirada';
 const FILTERS = ['Todos', 'Salão', 'Delivery', 'Consumir no local', 'Retirada'] as const;
-const isPontoX = BRAND.id === 'pontox';
 const COLUMNS: {
   id: BoardColumn;
   title: string;
@@ -39,10 +37,10 @@ const COLUMNS: {
 }[] = [
   {
     id: 'preparing',
-    title: isPontoX ? 'Cozinha e salão' : 'Em preparo',
-    empty: isPontoX ? 'Nada na cozinha' : 'Nada em preparo',
-    emptySub: isPontoX ? 'Mesas abertas e pratos em preparo na cozinha' : 'Pedidos aguardando início de produção',
-    icon: isPontoX ? UtensilsCrossed : Clock,
+    title: 'Em preparo',
+    empty: 'Nada em preparo',
+    emptySub: 'Pedidos aguardando início de produção',
+    icon: Clock,
     borderColor: 'border-t-4 border-t-amber-500',
     headerBg: 'bg-amber-50/80',
     headerText: 'text-amber-950',
@@ -51,10 +49,10 @@ const COLUMNS: {
   },
   {
     id: 'grill',
-    title: isPontoX ? 'Bar e prontos' : 'Na brasa',
-    empty: isPontoX ? 'Nada no bar ou pronto' : 'Nada na brasa',
-    emptySub: isPontoX ? 'Drinks pendentes e itens prontos para servir' : 'Grelha livre e pronta para novos espetos',
-    icon: isPontoX ? Beer : Flame,
+    title: 'Na brasa',
+    empty: 'Nada na brasa',
+    emptySub: 'Grelha livre e pronta para novos espetos',
+    icon: Flame,
     borderColor: 'border-t-4 border-t-brand-600',
     headerBg: 'bg-brand-50/80',
     headerText: 'text-brand-950',
@@ -75,21 +73,14 @@ const COLUMNS: {
   },
 ];
 
-/** Espeto pendente vai para Na brasa; a mesa sem espeto fica em Em preparo. No Ponto X, Bar/Prontos vão na 2ª coluna. */
+/** Espeto pendente vai para Na brasa; a mesa sem espeto fica em Em preparo. */
 export function tabColumn(items: Pick<OrderItem, 'sector' | 'status'>[]): BoardColumn {
-  if (BRAND.id === 'pontox') {
-    const hasKitchen = items.some((i) => (i.sector === 'KITCHEN' || i.sector === 'GRILL') && isPendingProduction(i));
-    if (hasKitchen) return 'preparing';
-    const hasBarOrReady = items.some((i) => (i.sector === 'BAR' && isPendingProduction(i)) || i.status === 'READY');
-    return hasBarOrReady ? 'grill' : 'preparing';
-  }
   return items.some((i) => i.sector === 'GRILL' && isPendingProduction(i)) ? 'grill' : 'preparing';
 }
 
 /** Consumir no local segue as colunas do salão; entrega e retirada ficam em Delivery. */
 export function deliveryColumn(o: Pick<DeliveryOrder, 'order_type' | 'notes' | 'status' | 'items'>): BoardColumn {
   if (o.order_type !== 'PICKUP' || !isDineInOrder(o)) return 'delivery';
-  if (BRAND.id === 'pontox') return o.status === 'READY' ? 'grill' : 'preparing';
   return o.status !== 'READY' && hasGrillItems(o) ? 'grill' : 'preparing';
 }
 
@@ -104,11 +95,9 @@ interface Card {
   items: string;
   status: string;
   onClick?: () => void;
-  /** Sanduba: marca o pedido do cardápio como pronto sem sair da Visão geral. */
-  onReady?: () => void;
 }
 
-interface LiveBoardProps {
+export interface LiveBoardProps {
   now: number;
   openTabs: Tab[];
   tabInfo: (tab: Tab) => { ready: number; preparing: number; itemCount: number };
@@ -118,11 +107,14 @@ interface LiveBoardProps {
   goTable?: (tableId: string, tab: ActiveTab) => void;
 }
 
+/** Cada loja tem o seu quadro na Visão geral. */
+export function LiveBoard(props: LiveBoardProps) {
+  return BRAND.id === 'pontox' ? <SandubaBoard {...props} /> : <EspetariaBoard {...props} />;
+}
+
 /** Quadro da operação em 3 colunas: o mais urgente sempre em cima. Sem valores em dinheiro. */
-export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, go, goTable }: LiveBoardProps) {
+function EspetariaBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, go, goTable }: LiveBoardProps) {
   const { tables, orders, orderItems } = useTableStore();
-  const updateDeliveryStatus = useDeliveryStore((s) => s.updateDeliveryStatus);
-  const { notify } = useFeedback();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Todos');
 
@@ -141,7 +133,7 @@ export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, g
       time: formatElapsedMinutes(tab.opened_at, now),
       since: tab.opened_at,
       items: (items.some(isPendingProduction) ? items.filter(isPendingProduction) : items).map((i) => `${i.quantity}× ${i.product_name}`).join(', ') || 'Sem pedido',
-      status: bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} pronto${info.ready > 1 ? 's' : ''} para levar` : info.preparing > 0 ? `${info.preparing} ${isPontoX ? 'em preparo' : tabColumn(items) === 'grill' ? 'na brasa' : 'em preparo'}` : info.itemCount ? 'Consumindo' : 'Sem pedido',
+      status: bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} pronto${info.ready > 1 ? 's' : ''} para levar` : info.preparing > 0 ? `${info.preparing} ${tabColumn(items) === 'grill' ? 'na brasa' : 'em preparo'}` : info.itemCount ? 'Consumindo' : 'Sem pedido',
       onClick: table && goTable ? () => goTable(table.id, bill ? 'cashier' : 'waiter') : undefined,
     };
   };
@@ -161,10 +153,6 @@ export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, g
       items: o.items.map((i) => `${i.quantity}× ${i.product_name}`).join(', '),
       status: stage ? (stage === 'READY' && pickup ? (dineIn ? 'Pronto no balcão' : 'Pronto, cliente vem buscar') : DELIVERY_STAGE[stage].charAt(0).toUpperCase() + DELIVERY_STAGE[stage].slice(1)) : '',
       onClick: go ? () => { if (pickup && dineIn) focusOrderKind('DINE_IN'); go('delivery'); } : undefined,
-      onReady: isPontoX && stage === 'IN_PRODUCTION' ? () => {
-        updateDeliveryStatus(o.id, 'READY');
-        notify(`Pedido #${o.order_number} marcado como pronto.`, 'success');
-      } : undefined,
     };
   };
 
@@ -266,12 +254,6 @@ export function LiveBoard({ now, openTabs, tabInfo, activeDeliveries, lateIds, g
                           </span>
                         </div>
                       </button>
-                      {c.onReady && (
-                        <button type="button" onClick={c.onReady} className="btn-success mt-1.5 min-h-[44px] w-full px-3 text-sm font-semibold">
-                          <PackageCheck className="h-4 w-4" aria-hidden="true" />
-                          Pedido pronto
-                        </button>
-                      )}
                     </li>
                   ))}
                 </ul>

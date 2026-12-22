@@ -1,0 +1,38 @@
+import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+/** Cores dos quadros do Sanduba: petróleo, roxo e grafite (vermelho fica só para atraso). */
+export const BOARD_TONES = {
+  production: { header: 'bg-[#0F6672]', body: 'bg-[#E3F0F1]', accent: 'border-l-[#0F6672]', button: 'bg-[#0F6672] hover:bg-[#0B4F59]' },
+  ready: { header: 'bg-[#6A3BB5]', body: 'bg-[#EFE8F9]', accent: 'border-l-[#6A3BB5]', button: 'bg-[#6A3BB5] hover:bg-[#542C93]' },
+  neutral: { header: 'bg-[#3F3F46]', body: 'bg-[#EDEDEF]', accent: 'border-l-[#3F3F46]', button: 'bg-[#3F3F46] hover:bg-[#27272A]' },
+} as const;
+export type BoardTone = keyof typeof BOARD_TONES;
+
+interface BoardColumnProps {
+  title: string;
+  icon: LucideIcon;
+  tone: BoardTone;
+  count: number;
+  empty: string;
+  action?: ReactNode;
+  children: ReactNode;
+}
+
+/** Um quadro: cabeçalho colorido com a contagem e a lista rolando dentro dele. */
+export function BoardColumn({ title, icon: Icon, tone, count, empty, action, children }: BoardColumnProps) {
+  const colors = BOARD_TONES[tone];
+  return (
+    <section aria-label={title} className={`flex min-h-[12rem] min-w-0 flex-col overflow-hidden rounded-xl ${colors.body} lg:h-[calc(100vh-15rem)] lg:min-h-[30rem]`}>
+      <header className={`flex min-h-[56px] items-center gap-2.5 px-4 py-2 text-white ${colors.header}`}>
+        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+        <h3 className="min-w-0 flex-1 text-lg font-bold leading-tight text-white">{title}</h3>
+        {action}
+        <span className="shrink-0 rounded-md bg-white/20 px-2.5 py-0.5 font-mono text-lg font-bold">{count}</span>
+      </header>
+      {count === 0
+        ? <p className="m-auto max-w-[16rem] p-6 text-center text-sm text-ink-secondary">{empty}</p>
+        : <ul className="flex-1 space-y-3 overflow-y-auto p-3">{children}</ul>}
+    </section>
+  );
+}

@@ -1,0 +1,37 @@
+import { useFeedback } from '../../components/ui/FeedbackProvider';
+import { isPickupOrder } from '../../lib/deliveryStatus';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { useDeliveryStore } from '../../stores/useDeliveryStore';
+import type { DeliveryOrder } from '../../types/domain';
+
+/** Leva o pedido para a próxima etapa. Na saída para entrega pergunta quem leva. */
+export function useAdvanceDelivery() {
+  const { requestText, notify } = useFeedback();
+  const updateDeliveryStatus = useDeliveryStore((s) => s.updateDeliveryStatus);
+  const currentProfile = useAuthStore((s) => s.currentProfile);
+
+  return async (order: DeliveryOrder) => {
+    try {
+      if (order.status === 'CONFIRMED') {
+        updateDeliveryStatus(order.id, 'PREPARING');
+      } else if (order.status === 'PREPARING') {
+        updateDeliveryStatus(order.id, 'READY');
+      } else if (order.status === 'READY' && isPickupOrder(order)) {
+        updateDeliveryStatus(order.id, 'DELIVERED');
+      } else if (order.status === 'READY') {
+        // Entregador: um toque só, com o próprio nome. Caixa/gerente informam quem levou.
+        const driverName = currentProfile.role === 'ENTREGADOR'
+          ? currentProfile.name
+          : await requestText({ title: 'Saiu para entrega', label: 'Nome do entregador', confirmText: 'Confirmar saída', multiline: false, message: 'Quem está levando o pedido? O cliente recebe o aviso no WhatsApp.', initialValue: order.driver_name ?? '' });
+        if (driverName) {
+          updateDeliveryStatus(order.id, 'OUT_FOR_DELIVERY', driverName);
+          notify(`Pedido #${order.order_number} saiu para entrega. Cliente avisado.`, 'success');
+        }
+      } else if (order.status === 'OUT_FOR_DELIVERY') {
+        updateDeliveryStatus(order.id, 'DELIVERED');
+      }
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Não foi possível concluir a operação. Tente novamente.', 'error');
+    }
+  };
+}
