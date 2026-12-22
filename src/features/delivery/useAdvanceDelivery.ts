@@ -1,10 +1,11 @@
 import { useFeedback } from '../../components/ui/FeedbackProvider';
+import { BRAND } from '../../lib/brand';
 import { isPickupOrder } from '../../lib/deliveryStatus';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import type { DeliveryOrder } from '../../types/domain';
 
-/** Leva o pedido para a próxima etapa. Na saída para entrega pergunta quem leva. */
+/** Leva o pedido para a próxima etapa. Na saída para entrega pergunta quem leva (no Sanduba sai direto, pedido do dono, 21/12). */
 export function useAdvanceDelivery() {
   const { requestText, notify } = useFeedback();
   const updateDeliveryStatus = useDeliveryStore((s) => s.updateDeliveryStatus);
@@ -18,6 +19,9 @@ export function useAdvanceDelivery() {
         updateDeliveryStatus(order.id, 'READY');
       } else if (order.status === 'READY' && isPickupOrder(order)) {
         updateDeliveryStatus(order.id, 'DELIVERED');
+      } else if (order.status === 'READY' && BRAND.id === 'pontox' && currentProfile.role !== 'ENTREGADOR') {
+        updateDeliveryStatus(order.id, 'OUT_FOR_DELIVERY');
+        notify(`Pedido #${order.order_number} saiu para entrega.`, 'success');
       } else if (order.status === 'READY') {
         // Entregador: um toque só, com o próprio nome. Caixa/gerente informam quem levou.
         const driverName = currentProfile.role === 'ENTREGADOR'
