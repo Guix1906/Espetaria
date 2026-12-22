@@ -4,11 +4,13 @@ import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchField } from '../../components/ui/SearchField';
+import { BRAND } from '../../lib/brand';
 import { formatDateTime, formatRole } from '../../lib/formatters';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { staffApi, type StaffMember } from '../../lib/staffApi';
 import { useAuthStore } from '../../stores/useAuthStore';
 import type { AppRole } from '../../types/enums';
+import { isRemovedStaff, withoutRemoved } from './visibleStaff';
 
 const ALL_ROLES: AppRole[] = ['MASTER', 'GERENTE', 'GARCOM', 'CHURRASQUEIRA', 'COZINHA', 'BAR', 'CAIXA', 'ENTREGADOR'];
 
@@ -69,7 +71,9 @@ export function TeamManagementView() {
   }
 
   const query = search.trim().toLocaleLowerCase('pt-BR');
-  const filtered = staff.filter((m) => `${m.name} ${m.email} ${formatRole(m.role)}`.toLocaleLowerCase('pt-BR').includes(query));
+  // Sanduba: excluído não aparece mais na lista (pedido do dono)
+  const listed = BRAND.id === 'pontox' && isSupabaseConfigured ? withoutRemoved(staff, loading) : staff;
+  const filtered = listed.filter((m) => `${m.name} ${m.email} ${formatRole(m.role)}`.toLocaleLowerCase('pt-BR').includes(query));
 
   const toggleActive = async (member: StaffMember) => {
     setError(null);
@@ -301,7 +305,7 @@ function displayEmail(email: string) {
 
 /** Perfil sem login e inativo: excluído, mantido só pelo histórico. */
 function isRemoved(member: StaffMember) {
-  return isSupabaseConfigured && !member.is_active && member.has_login === false;
+  return isSupabaseConfigured && isRemovedStaff(member);
 }
 
 function DeleteModal({ member, onClose, onConfirm }: { member: StaffMember; onClose: () => void; onConfirm: () => Promise<void> }) {
