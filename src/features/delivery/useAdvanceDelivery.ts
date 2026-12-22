@@ -4,6 +4,9 @@ import { isPickupOrder } from '../../lib/deliveryStatus';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import type { DeliveryOrder } from '../../types/domain';
+import { createTapGuard } from '../orders/orderBoard';
+
+const allowTap = createTapGuard();
 
 /** Leva o pedido para a próxima etapa. Na saída para entrega pergunta quem leva (no Sanduba sai direto, pedido do dono, 21/12). */
 export function useAdvanceDelivery() {
@@ -11,7 +14,9 @@ export function useAdvanceDelivery() {
   const updateDeliveryStatus = useDeliveryStore((s) => s.updateDeliveryStatus);
   const currentProfile = useAuthStore((s) => s.currentProfile);
 
-  return async (order: DeliveryOrder) => {
+  /** Devolve false quando o clique foi ignorado (repetido) ou falhou. */
+  return async (order: DeliveryOrder): Promise<boolean> => {
+    if (BRAND.id === 'pontox' && !allowTap(order, Date.now())) return false;
     try {
       if (order.status === 'CONFIRMED') {
         updateDeliveryStatus(order.id, 'PREPARING');
@@ -21,7 +26,7 @@ export function useAdvanceDelivery() {
         updateDeliveryStatus(order.id, 'DELIVERED');
       } else if (order.status === 'READY' && BRAND.id === 'pontox' && currentProfile.role !== 'ENTREGADOR') {
         updateDeliveryStatus(order.id, 'OUT_FOR_DELIVERY');
-        notify(`Pedido #${order.order_number} saiu para entrega.`, 'success');
+        notify(`Pedido #${order.order_number} saiu para entrega. Confirme quando for entregue.`, 'success');
       } else if (order.status === 'READY') {
         // Entregador: um toque só, com o próprio nome. Caixa/gerente informam quem levou.
         const driverName = currentProfile.role === 'ENTREGADOR'
@@ -36,6 +41,8 @@ export function useAdvanceDelivery() {
       }
     } catch (error: unknown) {
       notify(error instanceof Error ? error.message : 'Não foi possível concluir a operação. Tente novamente.', 'error');
+      return false;
     }
+    return true;
   };
 }

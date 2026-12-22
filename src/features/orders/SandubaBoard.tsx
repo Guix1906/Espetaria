@@ -1,5 +1,6 @@
 import { ArrowRight, Bike, ChefHat, Clock3, MapPin, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { deliveryPaymentLabel, focusOrderKind, isDineInOrder, isPickupOrder, localOrderLabel } from '../../lib/deliveryStatus';
@@ -13,7 +14,7 @@ import type { DeliveryOrder, Tab } from '../../types/domain';
 import type { LiveBoardProps } from '../admin/LiveBoard';
 import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
-import { deadline, orderStage, sendLabel, tabStage } from './orderBoard';
+import { byReadyTime, deadline, isReadyColumn, orderStage, sendLabel, tabStage } from './orderBoard';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700' },
@@ -21,6 +22,9 @@ const LEVEL = {
   late: { bar: 'bg-rose-600', text: 'text-rose-700' },
 };
 const hour = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+/** Os quadros vão até o fim da tela: desconta só a barra do topo (e a linha da busca em tela menor). */
+const HEIGHT = 'lg:h-[calc(100vh_-_var(--app-topbar-height)_-_8.75rem)] 2xl:h-[calc(100vh_-_var(--app-topbar-height)_-_5.5rem)]';
 
 interface CardProps {
   tone: BoardTone;
@@ -34,11 +38,13 @@ interface CardProps {
   /** Barra do prazo (só na produção). */
   limit?: { minutes: number; now: number };
   footer?: ReactNode;
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void; done?: boolean };
+  /** Faixa de aviso acima do botão (pedido que já saiu). */
+  notice?: string;
 }
 
 /** Cartão em forma de comanda: cabeçalho, picote, itens, prazo e o próximo passo. */
-function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, children, limit, footer, action }: CardProps) {
+function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, children, limit, footer, action, notice }: CardProps) {
   const time = limit ? deadline(since, limit.minutes, limit.now) : null;
   return (
     <li className={`overflow-hidden rounded-lg border-l-[6px] bg-surface shadow-card ${BOARD_TONES[tone].accent}`}>
@@ -72,9 +78,10 @@ function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, 
           </span>
         )}
       </button>
+      {notice && <p className="mx-3 mb-2 flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800"><Bike className="h-4 w-4 shrink-0" aria-hidden="true" />{notice}</p>}
       {action && (
         <div className="px-3 pb-3">
-          <button type="button" onClick={action.run} className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md px-3 text-base font-bold text-white transition-colors ${BOARD_TONES[tone].button}`}>
+          <button type="button" onClick={action.run} className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md px-3 text-base font-bold text-white transition-colors ${action.done ? 'bg-emerald-700 hover:bg-emerald-800' : BOARD_TONES[tone].button}`}>
             {action.label}<ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
@@ -90,6 +97,8 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
   const { notify } = useFeedback();
   const advance = useAdvanceDelivery();
   const [search, setSearch] = useState('');
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSearchSlot(document.getElementById('overview-header-search')); }, []);
   const term = search.trim().toLowerCase();
   const matches = (...parts: (string | null | undefined)[]) => !term || parts.join(' ').toLowerCase().includes(term);
 
@@ -110,8 +119,8 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
   const inStage = (stage: string) => deliveries.filter((o) => orderStage(o.status) === stage);
   const awaiting = inStage('awaiting');
-  // Quem ainda não saiu fica em cima; os que estão na rua, embaixo
-  const ready = [...inStage('ready'), ...inStage('out')];
+  // Quem saiu não muda de lugar: se mudasse, outro botão pararia embaixo do dedo
+  const ready = deliveries.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
   const tableRows = tabRows.filter((r) => r.stage === 'tables');
   const production = [
     ...inStage('production').map((order) => ({ since: order.created_at, order, row: null })),
@@ -125,7 +134,7 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
     const pickup = isPickupOrder(o);
     const stage = orderStage(o.status);
     const run = stage === 'production'
-      ? () => { void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }); notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); }
+      ? () => void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }).then((ok) => { if (ok) notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); })
       : () => void advance(o);
     const label = stage === 'production' ? sendLabel(o) : stage === 'out' ? 'Confirmar entrega' : pickup ? (isDineInOrder(o) ? 'Concluir pedido' : 'Cliente retirou') : 'Saiu para entrega';
     return (
@@ -142,9 +151,9 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
         footer={<>
           <span>{deliveryPaymentLabel(o.payment_method, o.order_type)}</span>
           <StatusTag kind={o.paid_at ? 'ready' : 'reserved'}>{o.paid_at ? 'Pago' : 'A receber'}</StatusTag>
-          {stage === 'out' && <strong className="font-semibold text-ink">Saiu{o.driver_name ? ` com ${o.driver_name}` : ''}</strong>}
         </>}
-        action={{ label, run }}
+        action={{ label, run, done: stage === 'out' }}
+        notice={stage === 'out' ? `Saiu para entrega${o.dispatched_at ? ` às ${hour(o.dispatched_at)}` : ''}${o.driver_name ? ` com ${o.driver_name}` : ''}` : undefined}
       >
         <span className="mt-2.5 flex items-start gap-1.5 text-sm text-ink-secondary">
           <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -181,28 +190,33 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
     );
   };
 
+  const searchField = (
+    <label className="relative block min-w-0">
+      <span className="sr-only">Buscar mesa, cliente ou pedido</span>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pedido, cliente ou mesa" className="min-h-[40px] w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none" />
+    </label>
+  );
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="relative min-w-0 flex-1 sm:max-w-sm">
-          <span className="sr-only">Buscar mesa, cliente ou pedido</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pedido, cliente ou mesa" className="min-h-[44px] w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none" />
-        </label>
+      {searchSlot && createPortal(searchField, searchSlot)}
+      <div className={`flex flex-wrap items-center gap-3 ${awaiting.length > 0 ? '' : '2xl:hidden'}`}>
+        <div className={`min-w-0 flex-1 sm:max-w-sm ${searchSlot ? '2xl:hidden' : ''}`}>{searchField}</div>
         {awaiting.length > 0 && (
-          <button type="button" onClick={go ? () => go('delivery') : undefined} className="min-h-[44px] rounded-md bg-amber-50 px-3 text-sm font-semibold text-amber-900">
+          <button type="button" onClick={go ? () => go('delivery') : undefined} className="min-h-[40px] rounded-md bg-amber-50 px-3 text-sm font-semibold text-amber-900">
             {awaiting.length} aguardando pagamento: {awaiting.map((o) => `#${o.order_number}`).join(', ')}
           </button>
         )}
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.'}>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <BoardColumn height={HEIGHT} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.'}>
           {production.map((p) => (p.order ? orderCard(p.order, 'production') : p.row && tabCard(p.row, 'production')))}
         </BoardColumn>
-        <BoardColumn title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
+        <BoardColumn height={HEIGHT} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
           {ready.map((o) => orderCard(o, 'ready'))}
         </BoardColumn>
-        <BoardColumn title="Mesas" icon={UtensilsCrossed} tone="neutral" count={tableRows.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhuma mesa servida ou esperando a conta.'}>
+        <BoardColumn height={HEIGHT} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={tableRows.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhuma mesa servida ou esperando a conta.'}>
           {tableRows.map((r) => tabCard(r, 'neutral'))}
         </BoardColumn>
       </div>

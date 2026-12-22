@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/brand', () => ({ BRAND: { id: 'pontox', name: 'Sanduba do Del' } }));
 
-const { deadline, orderStage, sendLabel, tabStage } = await import('../orderBoard');
+const { createTapGuard, deadline, isReadyColumn, orderStage, sendLabel, tabStage } = await import('../orderBoard');
 
 describe('quadro de pedidos do Sanduba', () => {
   it('o pedido sai da produção para os prontos e some quando termina', () => {
@@ -17,6 +17,23 @@ describe('quadro de pedidos do Sanduba', () => {
     expect(sendLabel({ order_type: 'DELIVERY', notes: null })).toBe('Mandar para entrega');
     expect(sendLabel({ order_type: 'PICKUP', notes: null })).toBe('Mandar para retirada');
     expect(sendLabel({ order_type: 'PICKUP', notes: 'CONSUMIR NO LOCAL' })).toBe('Pronto para servir');
+  });
+
+  it('quem saiu para entrega continua no quadro roxo até confirmar', () => {
+    expect(isReadyColumn('READY')).toBe(true);
+    expect(isReadyColumn('OUT_FOR_DELIVERY')).toBe(true);
+    expect(isReadyColumn('DELIVERED')).toBe(false);
+    expect(isReadyColumn('PREPARING')).toBe(false);
+  });
+
+  it('clique repetido não confirma a entrega sem querer', () => {
+    const allow = createTapGuard();
+    expect(allow({ id: 'a', status: 'READY' }, 10_000)).toBe(true);
+    expect(allow({ id: 'a', status: 'OUT_FOR_DELIVERY' }, 10_200)).toBe(false); // clique duplo
+    expect(allow({ id: 'b', status: 'READY' }, 10_300)).toBe(false); // outro cartão embaixo do dedo
+    expect(allow({ id: 'a', status: 'OUT_FOR_DELIVERY' }, 11_500)).toBe(false);
+    expect(allow({ id: 'b', status: 'READY' }, 11_600)).toBe(true);
+    expect(allow({ id: 'a', status: 'OUT_FOR_DELIVERY' }, 13_100)).toBe(true);
   });
 
   it('pedido sem pagamento confirmado não vai para a produção', () => {

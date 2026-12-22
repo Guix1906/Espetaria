@@ -75,7 +75,7 @@ function manualEvent(order: DeliveryOrder): WhatsAppEvent {
   return MANUAL_EVENT[order.status] ?? 'CONFIRMED';
 }
 
-/** Sanduba: a primeira aba é o quadro com produção, prontos e saíram lado a lado. */
+/** Sanduba: a primeira aba é o quadro com produção e prontos lado a lado; quem saiu fica nos prontos até confirmar a entrega. */
 const hasBoard = BRAND.id === 'pontox';
 const isInProduction = (status: DeliveryOrder['status']) => status === 'CONFIRMED' || status === 'PREPARING' || status === 'READY' || (hasBoard && status === 'OUT_FOR_DELIVERY');
 
@@ -144,7 +144,7 @@ import { useCancelDeliveryOrder } from './useCancelDeliveryOrder';
 import { useAdvanceDelivery } from './useAdvanceDelivery';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { BoardColumn } from '../orders/BoardColumn';
-import { orderStage, sendLabel } from '../orders/orderBoard';
+import { byReadyTime, isReadyColumn, orderStage, sendLabel } from '../orders/orderBoard';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { KDSElapsedTimer, LEVEL_STRIP, useNow } from '../kds/KDSElapsedTimer';
 
@@ -413,6 +413,7 @@ export const DeliveryManagementView: React.FC = () => {
 
   const boardOrders = [...filteredOrders].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const inStage = (stage: string) => boardOrders.filter((o) => orderStage(o.status) === stage);
+  const readyOrders = boardOrders.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
   const finishAll = async () => {
     const out = inStage('out');
     const ok = await confirm({ title: 'Finalizar entregas', message: `Marcar como entregues os pedidos que já saíram: ${out.map((o) => `#${o.order_number}`).join(', ')}?`, confirmText: 'Finalizar' });
@@ -422,7 +423,7 @@ export const DeliveryManagementView: React.FC = () => {
   };
 
   return (
-    <div className="page-layout">
+    <div className={`page-layout ${hasBoard ? '!max-w-none !space-y-3 lg:!p-4' : ''}`}>
 
       <PageHeader
         eyebrow="Pedidos e entregas"
@@ -510,18 +511,15 @@ export const DeliveryManagementView: React.FC = () => {
       </div>
 
       {hasBoard && filter === 'ALL_ACTIVE' ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={inStage('production').length} empty="Nenhum pedido em produção.">
             {inStage('production').map(renderCard)}
           </BoardColumn>
-          <BoardColumn title="Prontos para entrega" icon={PackageCheck} tone="ready" count={inStage('ready').length} empty="Os pedidos mandados pela produção aparecem aqui.">
-            {inStage('ready').map(renderCard)}
-          </BoardColumn>
           <BoardColumn
-            title="Saíram" icon={Bike} tone="neutral" count={inStage('out').length} empty="Nenhum pedido na rua agora."
-            action={canCancel && inStage('out').length > 0 && <button type="button" onClick={() => void finishAll()} className="min-h-[40px] rounded-md border border-white/70 px-3 text-sm font-semibold text-white hover:bg-white/15">Finalizar</button>}
+            title="Prontos para entrega" icon={PackageCheck} tone="ready" count={readyOrders.length} empty="Os pedidos mandados pela produção aparecem aqui."
+            action={canCancel && inStage('out').length > 0 && <button type="button" onClick={() => void finishAll()} className="min-h-[40px] rounded-md border border-white/70 px-3 text-sm font-semibold text-white hover:bg-white/15">Finalizar os que saíram</button>}
           >
-            {inStage('out').map(renderCard)}
+            {readyOrders.map(renderCard)}
           </BoardColumn>
         </div>
       ) : filteredOrders.length === 0 ? (

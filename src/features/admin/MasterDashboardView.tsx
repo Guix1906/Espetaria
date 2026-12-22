@@ -174,7 +174,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
   ) : null;
 
   return (
-    <div className="page-layout space-y-4">
+    <div className={`page-layout ${wideBoard ? '!max-w-none !space-y-3 !p-3 !pt-0' : 'space-y-4'}`}>
       {/* Cabeçalho (layout "Visão Geral Header v3"): no computador as ações sobem para a barra do topo;
           em tela menor ficam aqui, quebrando linha quando faltar espaço */}
       <h1 className="sr-only">Visão geral</h1>

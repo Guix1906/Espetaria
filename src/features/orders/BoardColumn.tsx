@@ -16,15 +16,17 @@ interface BoardColumnProps {
   count: number;
   empty: string;
   action?: ReactNode;
+  /** Altura no computador (o padrão deixa espaço para os filtros da aba Delivery). */
+  height?: string;
   children: ReactNode;
 }
 
 /** Um quadro: cabeçalho colorido com a contagem e a lista rolando dentro dele. */
-export function BoardColumn({ title, icon: Icon, tone, count, empty, action, children }: BoardColumnProps) {
+export function BoardColumn({ title, icon: Icon, tone, count, empty, action, height = 'lg:h-[calc(100vh-15rem)]', children }: BoardColumnProps) {
   const colors = BOARD_TONES[tone];
   return (
-    <section aria-label={title} className={`flex min-h-[12rem] min-w-0 flex-col overflow-hidden rounded-xl ${colors.body} lg:h-[calc(100vh-15rem)] lg:min-h-[30rem]`}>
-      <header className={`flex min-h-[56px] items-center gap-2.5 px-4 py-2 text-white ${colors.header}`}>
+    <section aria-label={title} className={`flex min-h-[12rem] min-w-0 flex-col overflow-hidden rounded-xl ${colors.body} ${height} lg:min-h-[26rem]`}>
+      <header className={`flex min-h-[52px] items-center gap-2.5 px-4 py-2 text-white ${colors.header}`}>
         <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
         <h3 className="min-w-0 flex-1 text-lg font-bold leading-tight text-white">{title}</h3>
         {action}

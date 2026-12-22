@@ -65,7 +65,7 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
 
   return (
     <header ref={headerRef} className="app-header">
-      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:flex-nowrap lg:gap-3 lg:py-3.5 xl:px-8' : ''}`}>
+      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:flex-nowrap lg:gap-3 lg:py-3.5 xl:px-8' : ''} ${overview && BRAND.id === 'pontox' ? 'lg:!max-w-none lg:!px-3 lg:!py-2' : ''}`}>
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" aria-label="Abrir menu de navegação" aria-expanded={isMenuOpen} onClick={onMenuClick} className="icon-button lg:hidden"><Menu className="h-5 w-5" /></button>
           <p className="truncate text-sm font-semibold text-ink lg:hidden">{PAGE_TITLES[activeTab]}</p>
@@ -83,6 +83,8 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
           </div>
         </div>
 
+        {/* Sanduba: a busca do quadro fica no vão do topo em tela larga (portal do SandubaBoard) */}
+        {overview && BRAND.id === 'pontox' && <div id="overview-header-search" className="hidden min-w-0 max-w-md flex-1 2xl:block" />}
         {/* Ações da Visão geral entram aqui (portal do MasterDashboardView) */}
         {overview && <div id="overview-header-actions" className="ml-auto hidden items-center gap-2 lg:flex lg:flex-nowrap" />}
         <div className={`hidden flex-wrap items-center gap-2 sm:flex ${overview ? 'lg:hidden' : ''}`}>
