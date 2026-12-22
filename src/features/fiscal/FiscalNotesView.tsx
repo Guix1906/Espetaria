@@ -167,7 +167,7 @@ export function FiscalNotesView({ onOpenSettings }: { onOpenSettings?: () => voi
           </div>
 
           {shown.length === 0 ? (
-            <EmptyState icon={ReceiptText} title="Nenhuma venda encontrada" description={ofChannel.length ? 'Mude os filtros ou a busca para ver outras vendas.' : 'Não há vendas deste tipo no período escolhido.'} />
+            <EmptyState icon={ReceiptText} title="Nenhuma venda encontrada" description={totals.count === 0 && totals.cancelled > 0 && situation === 'ALL' ? 'Só há pedidos cancelados no período. Para ver, escolha "Pedidos cancelados" em situação.' : ofChannel.length ? 'Mude os filtros ou a busca para ver outras vendas.' : 'Não há vendas deste tipo no período escolhido.'} />
           ) : (
             <section className="surface-card overflow-hidden" aria-label="Vendas">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">

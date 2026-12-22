@@ -32,7 +32,10 @@ describe('Vendas para nota fiscal', () => {
     ] as FiscalSale[];
     expect(fiscalTotals(list)).toEqual({ value: 90, count: 2, issued: 0, ready: 1, withIssues: 1, cancelled: 1 });
     const all = { channel: 'DELIVERY' as const, type: '', method: '', situation: 'ALL' as const, search: '' };
-    expect(filterFiscalSales(list, { ...all, search: 'joao' })).toHaveLength(2);
+    expect(filterFiscalSales(list, { ...all, search: 'joao' })).toHaveLength(1);
+    expect(filterFiscalSales(list, { ...all, situation: 'CANCELLED' }).map((s) => s.code)).toEqual(['#13']);
+    const note = { status: 'issued', environment: 1 } as FiscalSale['note'];
+    expect(filterFiscalSales(list.map((s) => ({ ...s, note })), all)).toHaveLength(3);
     expect(filterFiscalSales(list, { ...all, type: 'Retirada' })).toHaveLength(1);
     expect(filterFiscalSales(list, { ...all, situation: 'READY' }).map((s) => s.code)).toEqual(['#12']);
     expect(filterFiscalSales(list, { ...all, channel: 'SALAO' })).toEqual([]);

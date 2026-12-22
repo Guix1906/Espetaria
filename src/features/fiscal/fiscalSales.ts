@@ -5,7 +5,7 @@ import { tabCustomerName, tableLabel } from '../../lib/localTables';
 import { useTableStore } from '../../stores/useTableStore';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
-import { canIssue, hasRealNote, noteLabel, type FiscalNote } from './fiscalNotes';
+import { canIssue, hasRealNote, isPending, noteLabel, type FiscalNote } from './fiscalNotes';
 
 // ============================================================================
 // Vendas para nota fiscal. Uma linha por VENDA (não por pagamento): a mesa paga
@@ -107,6 +107,8 @@ export function filterFiscalSales(sales: FiscalSale[], f: FiscalFilters): Fiscal
     if (s.channel !== f.channel) return false;
     if (f.type && s.type !== f.type) return false;
     if (f.method && !s.payments.some((p) => p.method === f.method)) return false;
+    // Cancelado só aparece no filtro próprio, a não ser que tenha nota valendo ou em andamento
+    if (s.cancelled && f.situation === 'ALL' && !hasRealNote(s.note) && !isPending(s.note)) return false;
     if (f.situation === 'READY' && (!isIssuable(s) || s.issues.length > 0)) return false;
     if (f.situation === 'ISSUED' && s.note?.status !== 'issued') return false;
     if (f.situation === 'REJECTED' && s.note?.status !== 'error') return false;
