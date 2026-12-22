@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pizza } from 'lucide-react';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
-import { isPizzaCategory } from '../../lib/pizza';
+import { flavorLabel, isPizzaCategory } from '../../lib/pizza';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useStockStore } from '../../stores/useStockStore';
@@ -24,6 +24,7 @@ const toDraft = (sizes: PizzaSize[]): Draft[] => sizes.map((s) => ({ ...s, price
 export function PizzaSizesCard() {
   const { settings, updateSettings } = useSettingsStore();
   const categories = useStockStore((s) => s.categories).filter((c) => c.active && isPizzaCategory(c.name));
+  const products = useStockStore((s) => s.products).filter((p) => p.active);
   const canEdit = useAuthStore((s) => s.currentProfile.role) === 'MASTER';
   const { notify } = useFeedback();
   const saved = JSON.stringify(settings.pizza_sizes ?? []);
@@ -36,7 +37,7 @@ export function PizzaSizesCard() {
     const next: PizzaSize[] = draft.map((s) => ({ ...s, prices: s.prices ? Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, parsePrice(v)])) : null }));
     const wrong = next.find((s) => s.prices && Object.values(s.prices).some((v) => Number.isNaN(v)));
     if (wrong) { notify(`Confira os preços do tamanho ${wrong.label}.`, 'error'); return; }
-    const empty = next.find((s) => s.active && s.prices && !categories.some((c) => s.prices![c.id]));
+    const empty = next.find((s) => s.active && s.prices && !Object.values(s.prices).some(Boolean));
     if (empty) { notify(`Preencha o preço do tamanho ${empty.label} ou deixe ele desligado.`, 'error'); return; }
     updateSettings({ pizza_sizes: next });
     notify('Tamanhos de pizza salvos. O cardápio e o garçom já usam estes preços.', 'success');
@@ -50,7 +51,7 @@ export function PizzaSizesCard() {
         <span className="icon-tile"><Pizza className="h-5 w-5" aria-hidden="true" /></span>
         <div>
           <h3 className="text-base font-bold text-ink">Tamanhos e preços das pizzas</h3>
-          <p className="text-sm text-ink-muted">Preço em branco: aquele grupo não aparece naquele tamanho. Com sabores de preços diferentes, vale o mais caro.</p>
+          <p className="text-sm text-ink-muted">O preço do grupo vale para todos os sabores dele; sabor com preço próprio usa o dele. Tudo em branco: não é vendido naquele tamanho. Com sabores de preços diferentes, vale o mais caro.</p>
         </div>
       </div>
       {!canEdit && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Só o proprietário (Master) pode alterar os preços.</p>}
@@ -77,6 +78,27 @@ export function PizzaSizesCard() {
               ))}
             </div>
           ) : <p className="text-sm text-ink-muted">Usa o preço de cada sabor cadastrado em Produtos.</p>}
+        </section>
+      ))}
+      <h3 className="pt-2 text-base font-bold text-ink">Preço próprio por sabor</h3>
+      {categories.map((c) => (
+        <section key={c.id} aria-label={c.name} className="surface-card divide-y divide-line px-4">
+          <h4 className="py-3 text-sm font-semibold text-ink-secondary">{c.name}</h4>
+          {products.filter((p) => p.category_id === c.id).map((p) => {
+            const own = draft.filter((s) => s.prices?.[p.id]).length;
+            return (
+              <details key={p.id}>
+                <summary className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 text-base font-medium text-ink">{flavorLabel(p.name)}<span className="text-sm font-normal text-ink-muted">{own ? 'preço próprio' : 'preço do grupo'}</span></summary>
+                <div className="grid grid-cols-2 gap-3 pb-4 sm:grid-cols-5">
+                  {draft.filter((s) => s.prices).map((s) => (
+                    <label key={s.id} className="block text-sm text-ink-secondary">{s.label}
+                      <input inputMode="decimal" disabled={!canEdit} value={s.prices?.[p.id] ?? ''} placeholder={s.prices?.[c.id] || 'não vende'} onChange={(e) => patch(s.id, { prices: { ...s.prices, [p.id]: e.target.value } })} className={`${INPUT} mt-1`} />
+                    </label>
+                  ))}
+                </div>
+              </details>
+            );
+          })}
         </section>
       ))}
       <button type="button" className="btn-primary min-h-[44px] px-5" disabled={!canEdit} onClick={save}>Salvar preços</button>

@@ -39,6 +39,12 @@ describe('pizza por tamanho', () => {
     expect(pizza.pizza).toEqual({ size: 'familia', flavors: ['cal', 'cam', 'cds'] });
   });
 
+  it('preço próprio do sabor vale mais que o do grupo; na mistura, o mais caro', () => {
+    const pequena: PizzaSize = { ...sizes[1]!, prices: { prem: 55, cam: 60, cds: 45, cal: 40, mb: null } };
+    expect([mb, cam, cds, cal].map((p) => pizzaProduct(pequena, [p]).price)).toEqual([55, 60, 45, 40]);
+    expect(pizzaProduct(pequena, [cds, cam]).price).toBe(60);
+  });
+
   it('lista só sabores vendidos no tamanho', () => {
     expect(flavorsFor(sizes[1]!, products, categories).map((p) => p.id)).toEqual(['mb', 'cam', 'cds']);
   });

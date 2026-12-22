@@ -63,7 +63,7 @@ export interface PizzaSize {
   label: string;
   max_flavors: number;
   active: boolean;
-  /** Preço por grupo (id da categoria). null = usa o preço do próprio produto. */
+  /** Preço por sabor (id do produto) ou, sem ele, por grupo (id da categoria). null = usa o preço do próprio produto. */
   prices: Record<string, number | null> | null;
 }
 

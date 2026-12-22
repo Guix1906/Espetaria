@@ -10,9 +10,9 @@ export const isPizzaCategory = (name?: string | null) => /^pizza/i.test(name?.tr
 /** "Pizza de Camarão" → "Camarão": o nome do item já começa com "Pizza Família: ". */
 export const flavorLabel = (name: string) => name.replace(/^pizzas?\s+(de\s+)?/i, '');
 
-/** Preço do sabor naquele tamanho; null = não é vendido nele. */
+/** Preço do sabor naquele tamanho: o próprio dele, ou o do grupo; null = não é vendido nele. */
 export function flavorPrice(size: PizzaSize, product: Product): number | null {
-  const price = size.prices ? size.prices[product.category_id] : product.price;
+  const price = size.prices ? size.prices[product.id] ?? size.prices[product.category_id] : product.price;
   return price != null && Number(price) > 0 ? Number(price) : null;
 }
 
