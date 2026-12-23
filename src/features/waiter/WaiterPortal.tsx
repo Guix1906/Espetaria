@@ -11,6 +11,7 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { staffApi } from '../../lib/staffApi';
 import { waiterChoices } from '../../lib/waiterLogins';
 import { usePendingOrders } from '../../lib/orderOutbox';
+import { WAITER_FOOTER_ID } from './WaiterFooter';
 import type { Profile } from '../../types/domain';
 import { WaiterModule } from './WaiterModule';
 
@@ -115,34 +116,18 @@ export function WaiterPortal() {
     return () => observer.disconnect();
   }, [identified]);
 
-  // iPhone: depois de rolar, fechar o teclado ou ampliar a tela, o Safari às vezes deixa
-  // as barras "fixas" de baixo no meio da tela. Aqui elas seguem a parte visível de verdade.
+  // iPhone: o teclado empurra a página inteira para cima e às vezes ela não volta sozinha ao fechar
   useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const root = document.documentElement;
     let timer = 0;
-    let last = 0;
-    // Só depois que o movimento para: mexer na barra durante a rolagem fazia o menu tremer (23/12)
-    const sync = () => {
+    const back = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        // Só desce a barra (nunca sobe por cima do teclado aberto)
-        const offset = Math.max(0, Math.round(vv.offsetTop + vv.height - window.innerHeight));
-        if (offset === last) return;
-        last = offset;
-        root.style.setProperty('--vv-bottom-offset', `${offset}px`);
-      }, 160);
+        const el = document.activeElement;
+        if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) window.scrollTo(0, 0);
+      }, 120);
     };
-    vv.addEventListener('resize', sync);
-    vv.addEventListener('scroll', sync);
-    sync();
-    return () => {
-      window.clearTimeout(timer);
-      vv.removeEventListener('resize', sync);
-      vv.removeEventListener('scroll', sync);
-      root.style.removeProperty('--vv-bottom-offset');
-    };
+    document.addEventListener('focusout', back);
+    return () => { window.clearTimeout(timer); document.removeEventListener('focusout', back); };
   }, []);
 
   // Arroz/sucos do dia e demais configurações: além do aviso em tempo real, confere a cada
@@ -294,6 +279,7 @@ export function WaiterPortal() {
           </div>
         } />
       </div></main>
+      <div id={WAITER_FOOTER_ID} className="shrink-0" />
     </div>
   );
 }

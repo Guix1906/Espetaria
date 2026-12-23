@@ -17,6 +17,7 @@ import type { Product, RestaurantTable } from '../../types/domain';
 import type { MeatDoneness } from '../../types/enums';
 import { ProductFormModal } from '../products/ProductFormModal';
 import { WaiterCartDrawer } from './WaiterCartDrawer';
+import { WaiterFooter } from './WaiterFooter';
 import { WaiterDonenessModal } from './WaiterDonenessModal';
 import { WaiterViewTab } from './WaiterViewTab';
 import { TableSettlementModal } from '../cashier/TableSettlementModal';
@@ -347,8 +348,48 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   const priceCls = wide ? 'text-base sm:text-[17px]' : 'text-[18px]';
   const hasPhotos = products.some((p) => p.image_url);
 
+  /** Total do pedido e "Enviar": no celular fica no rodapé fixo da tela; no painel, flutua sobre a lista. */
+  const sendBar = (
+    <div className="flex h-[62px] w-full items-center justify-between gap-2 rounded-2xl bg-brand-500 p-2 text-white shadow-[0_8px_24px_rgba(80,30,10,0.3)]">
+      <button
+        type="button"
+        onClick={() => setIsCartDrawerOpen(true)}
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-1 text-left active:bg-brand-600 transition"
+        aria-label={`Ver carrinho: ${cartCount} itens por ${formatBRL(cartTotal)}`}
+      >
+        <span className="flex h-8 min-w-[32px] items-center justify-center rounded-lg bg-white px-1.5 font-mono text-base font-bold text-brand-500">
+          {cartCount}
+        </span>
+        <div className="min-w-0 flex-1">
+          <span className="block truncate font-mono text-base font-bold leading-tight">
+            {formatBRL(cartTotal)}
+          </span>
+          <span className="block truncate text-sm text-brand-100 font-medium">
+            Ver itens ›
+          </span>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={handleQuickSend}
+        disabled={isSendingQuick}
+        className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-4 text-base font-bold text-brand-700 shadow-sm active:bg-brand-50 disabled:opacity-50 transition"
+      >
+        {isSendingQuick ? (
+          <span>Enviando...</span>
+        ) : (
+          <>
+            <span>Enviar</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </>
+        )}
+      </button>
+    </div>
+  );
+
   return (
-    <div className={`min-w-0 ${wide ? 'pb-32 xl:pb-10' : 'pb-32'}`}>
+    <div className={`min-w-0 ${wide ? 'pb-32 xl:pb-10' : 'pb-4'}`}>
       <div className="subnav-sticky bg-canvas px-3 py-2 sm:px-6">
         <div className={`mx-auto flex ${maxW} items-center justify-between gap-1.5`}>
           <div className="flex min-w-0 items-center gap-1.5 min-[375px]:gap-2.5">
@@ -622,46 +663,9 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
         </aside>
       )}
       </div>
-      {cartCount > 0 && (
-        <div className={`vv-bottom fixed inset-x-3 z-30 mx-auto max-w-2xl ${wide ? 'xl:hidden' : ''}`} style={{ bottom: 'max(26px, calc(env(safe-area-inset-bottom) + 12px))' }}>
-          <div className="flex h-[62px] w-full items-center justify-between gap-2 rounded-2xl bg-brand-500 p-2 text-white shadow-[0_8px_24px_rgba(80,30,10,0.3)]">
-            <button
-              type="button"
-              onClick={() => setIsCartDrawerOpen(true)}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-1 text-left active:bg-brand-600 transition"
-              aria-label={`Ver carrinho: ${cartCount} itens por ${formatBRL(cartTotal)}`}
-            >
-              <span className="flex h-8 min-w-[32px] items-center justify-center rounded-lg bg-white px-1.5 font-mono text-base font-bold text-brand-500">
-                {cartCount}
-              </span>
-              <div className="min-w-0 flex-1">
-                <span className="block truncate font-mono text-base font-bold leading-tight">
-                  {formatBRL(cartTotal)}
-                </span>
-                <span className="block truncate text-sm text-brand-100 font-medium">
-                  Ver itens ›
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleQuickSend}
-              disabled={isSendingQuick}
-              className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-4 text-base font-bold text-brand-700 shadow-sm active:bg-brand-50 disabled:opacity-50 transition"
-            >
-              {isSendingQuick ? (
-                <span>Enviando...</span>
-              ) : (
-                <>
-                  <span>Enviar</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      )}
+      {cartCount > 0 && (dedicated
+        ? <WaiterFooter><div className="border-t border-line bg-surface px-3 pt-2" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}><div className="mx-auto max-w-2xl">{sendBar}</div></div></WaiterFooter>
+        : <div className="fixed inset-x-3 z-30 mx-auto max-w-2xl xl:hidden" style={{ bottom: 'max(26px, calc(env(safe-area-inset-bottom) + 12px))' }}>{sendBar}</div>)}
       {pizzaProduct && (
         <PizzaSheet product={pizzaProduct} onClose={() => setPizzaProduct(null)}
           onAdd={(pizza, quantity, notes) => {

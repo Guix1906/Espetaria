@@ -18,11 +18,10 @@
    do iPhone não abre e fecha durante a rolagem, que era o que fazia o menu tremer e travar (23/12). */
 html:has(.waiter-shell) { overflow: hidden; scrollbar-gutter: auto; overscroll-behavior: none; }
 .waiter-shell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
-.waiter-shell > .app-header { flex-shrink: 0; }
+/* Espaço da câmera/hora/bateria do iPhone: sem ele a bolinha do usuário ficava cortada em cima */
+.waiter-shell > .app-header { flex-shrink: 0; padding-top: env(safe-area-inset-top, 0px); }
 .waiter-scroll { flex: 1 1 0%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .waiter-shell .subnav-sticky { top: 0; backdrop-filter: none; background: rgb(var(--color-canvas)); }
-/* Barras de baixo seguem a área visível no iPhone (ver WaiterPortal) */
-.waiter-portal .vv-bottom { transform: translate3d(0, var(--vv-bottom-offset, 0px), 0); }
 
 :root {
   color-scheme: light;
