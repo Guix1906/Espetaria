@@ -267,7 +267,7 @@ function StaffFormModal({ title, roles, initial, lockRole, onClose, onSubmit }: 
         </div>
         {error && <p role="alert" className="notice border-rose-200 bg-rose-50 text-rose-800">{error}</p>}
         <div><label htmlFor="staff-name">Nome</label><input id="staff-name" className="mt-1 w-full rounded-md border border-line-strong bg-surface p-3 text-base" required value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <div><label htmlFor="staff-email">E-mail (login)</label><input id="staff-email" className="mt-1 w-full rounded-md border border-line-strong bg-surface p-3 text-base" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />{!isCreate && <p className="mt-1 text-xs text-ink-muted">Ao trocar, o colaborador passa a entrar com o e-mail novo.</p>}</div>
+        <div><label htmlFor="staff-email">E-mail (login)</label><input id="staff-email" className="mt-1 w-full rounded-md border border-line-strong bg-surface p-3 text-base" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />{isCreate && role === 'GARCOM' && <p className="mt-1 text-sm text-ink-muted">Pode repetir o mesmo e-mail para todos os garçons: na entrada, cada um escolhe o próprio nome. A senha é de cada um.</p>}{!isCreate && <p className="mt-1 text-xs text-ink-muted">Ao trocar, o colaborador passa a entrar com o e-mail novo.</p>}</div>
         <div>
           <label htmlFor="staff-role">Papel</label>
           <select id="staff-role" className="mt-1 w-full rounded-md border border-line-strong bg-surface p-3 text-base" value={role} disabled={lockRole} onChange={(e) => setRole(e.target.value as AppRole)}>

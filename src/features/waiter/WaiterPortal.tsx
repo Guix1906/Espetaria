@@ -9,6 +9,7 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { staffApi } from '../../lib/staffApi';
+import { waiterChoices } from '../../lib/waiterLogins';
 import { usePendingOrders } from '../../lib/orderOutbox';
 import type { Profile } from '../../types/domain';
 import { WaiterModule } from './WaiterModule';
@@ -60,7 +61,7 @@ export function WaiterPortal() {
         const cached = localStorage.getItem(`ponto_waiter_logins_${e}`);
         if (cached) {
           const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 1) return parsed;
+          if (Array.isArray(parsed)) return waiterChoices(e, parsed);
         }
       }
     } catch {}
@@ -71,7 +72,7 @@ export function WaiterPortal() {
     if (!isSupabaseConfigured || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setSharedLogins([]); return; }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      staffApi.sharedLogins(email).then((list) => { if (!cancelled) setSharedLogins(list.length > 1 ? list : []); }).catch(() => undefined);
+      staffApi.sharedLogins(email).then((list) => { if (!cancelled) setSharedLogins(waiterChoices(email, list)); }).catch(() => undefined);
     }, 100);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [email]);
