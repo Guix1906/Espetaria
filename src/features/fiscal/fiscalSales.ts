@@ -79,7 +79,7 @@ export function saleFromTab(tab: TabInput, table: { number: number } | null | un
   return { ...base, issues: saleIssues(base, true) };
 }
 
-type DeliveryInput = Pick<DeliveryOrder, 'id' | 'order_number' | 'order_type' | 'customer_name' | 'created_at' | 'status' | 'notes' | 'payment_method' | 'delivery_fee' | 'total' | 'paid_at'>;
+type DeliveryInput = Pick<DeliveryOrder, 'id' | 'order_number' | 'order_type' | 'customer_name' | 'created_at' | 'status' | 'notes' | 'payment_method' | 'delivery_fee' | 'total' | 'paid_at' | 'cashback_used'>;
 
 /** Pedido do delivery/retirada. Esperando o PIX automático ainda não é venda: devolve null. */
 export function saleFromDelivery(order: DeliveryInput, items: FiscalItem[]): FiscalSale | null {
@@ -91,7 +91,7 @@ export function saleFromDelivery(order: DeliveryInput, items: FiscalItem[]): Fis
     customer: order.customer_name || null, at: order.created_at,
     status: order.status === 'PREPARING' ? 'Em preparo' : getDeliveryStatusConfig(order.status, order.order_type).label,
     cancelled: order.status === 'CANCELLED', items, payments: [{ method: String(order.payment_method), amount: total }],
-    serviceFee: 0, deliveryFee: num(order.delivery_fee), discount: 0, total,
+    serviceFee: 0, deliveryFee: num(order.delivery_fee), discount: num(order.cashback_used), total,
   };
   return { ...base, issues: saleIssues(base, Boolean(order.paid_at) || order.status === 'DELIVERED') };
 }
@@ -192,7 +192,7 @@ export async function loadFiscalSales(from: string, to: string): Promise<FiscalS
 
   const [tabs, deliveries, tables] = await Promise.all([
     fetchAll<Row>((a, b) => supabase.from('tabs').select('id, table_id, customer_name, opened_at, closed_at, service_fee, discount').eq('status', 'CLOSED').gte('closed_at', start).lte('closed_at', end).order('id').range(a, b)),
-    fetchAll<Row>((a, b) => supabase.from('delivery_orders').select('id, order_number, order_type, customer_name, created_at, status, notes, payment_method, delivery_fee, total, paid_at').gte('created_at', start).lte('created_at', end).order('id').range(a, b)),
+    fetchAll<Row>((a, b) => supabase.from('delivery_orders').select('id, order_number, order_type, customer_name, created_at, status, notes, payment_method, delivery_fee, total, paid_at, cashback_used').gte('created_at', start).lte('created_at', end).order('id').range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('restaurant_tables').select('id, number').order('id').range(a, b)),
   ]);
   const tabIds = tabs.map((t) => t.id as string);

@@ -5,40 +5,52 @@ import { buildCard, normalizeLoyalty, normalizePhone, progressText, type Loyalty
 
 interface CardResponse {
   enabled: boolean;
+  cashback?: { enabled: boolean; balance: number; expires_at: string | null; pct: number; days: number; min_use: number; online_only: boolean };
   config?: unknown;
   orders?: { at: string; subtotal: number; type: string; status: string; paid: boolean }[];
   uses?: { id: string; kind: 'REWARD' | 'CASHBACK'; reward_at: number | null; cycle_no: number | null; amount: number; at: string }[];
 }
 
+export interface CashbackView { enabled: boolean; balance: number; expiresAt: string | null; pct: number; days: number; minUse: number; onlineOnly: boolean }
 interface CardView { inCycle: number; cycle: number; progress: string; text: string }
 
-/** Cartão fidelidade de um WhatsApp (só Sanduba). null = programa desligado, número incompleto ou ainda buscando. */
-export function useLoyaltyCard(phone: string): CardView | null {
+interface LoyaltyInfo { card: CardView | null; cashback: CashbackView | null }
+const NOTHING: LoyaltyInfo = { card: null, cashback: null };
+
+/** Cartão de compras e cashback de um WhatsApp (só Sanduba). null = desligado, número incompleto ou ainda buscando. */
+export function useLoyalty(phone: string): LoyaltyInfo {
   const digits = normalizePhone(phone);
-  const [view, setView] = useState<CardView | null>(null);
+  const [view, setView] = useState<LoyaltyInfo>(NOTHING);
 
   useEffect(() => {
-    setView(null);
+    setView(NOTHING);
     if (BRAND.id !== 'pontox' || !isSupabaseConfigured || digits.length < 10) return;
     let alive = true;
     const timer = window.setTimeout(async () => {
       const { data, error } = await supabase.rpc('get_loyalty_card', { p_phone: digits });
       const res = data as CardResponse | null;
-      if (!alive || error || !res?.enabled || !res.config) return;
+      if (!alive || error || !res) return;
+      const c = res.cashback;
+      const cashback = c && (c.enabled || Number(c.balance) > 0)
+        ? { enabled: c.enabled, balance: Number(c.balance), expiresAt: c.expires_at, pct: Number(c.pct), days: Number(c.days), minUse: Number(c.min_use), onlineOnly: c.online_only }
+        : null;
+      if (!res.enabled || !res.config) { setView({ card: null, cashback }); return; }
       const cfg = normalizeLoyalty(res.config);
       const orders: LoyaltyOrder[] = (res.orders ?? []).map((o) => ({ ...o, subtotal: Number(o.subtotal) }));
       const uses: LoyaltyUse[] = (res.uses ?? []).map((u) => ({ ...u, amount: Number(u.amount) }));
       const card = buildCard(digits, orders, uses, cfg);
       const progress = progressText(card, cfg);
-      setView({ inCycle: card.inCycle, cycle: cfg.cycle, progress, text: card.orders === 0
-        ? `Programa de fidelidade: a cada compra você junta pontos no cartão e ${cfg.cashback_pct}% de cashback. Na ${cfg.rewards[0]?.at ?? 5}ª compra: ${(cfg.rewards[0]?.label ?? '').toLowerCase()}.`
-        : `Seu cartão fidelidade: ${card.inCycle} de ${cfg.cycle}. ${progress}` });
+      setView({ cashback, card: { inCycle: card.inCycle, cycle: cfg.cycle, progress, text: card.orders === 0
+        ? `Programa de fidelidade: a cada compra você junta pontos no cartão. Na ${cfg.rewards[0]?.at ?? 5}ª compra: ${(cfg.rewards[0]?.label ?? '').toLowerCase()}.`
+        : `Seu cartão fidelidade: ${card.inCycle} de ${cfg.cycle}. ${progress}` } });
     }, 500);
     return () => { alive = false; window.clearTimeout(timer); };
   }, [digits]);
 
   return view;
 }
+
+export const useLoyaltyCard = (phone: string): CardView | null => useLoyalty(phone).card;
 
 /** Cardápio do Sanduba: mostra o cartão fidelidade de quem digitou o WhatsApp. */
 export function LoyaltyNotice({ phone }: { phone: string }) {

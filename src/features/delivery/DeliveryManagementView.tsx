@@ -356,6 +356,7 @@ export const DeliveryManagementView: React.FC = () => {
               </div>
             ))}
             <div className="space-y-1 border-t border-line pt-1.5">
+              {!!order.cashback_used && <p className="flex justify-between gap-2 text-ink-secondary"><span>Cashback usado</span><span className="font-mono">−{formatBRL(order.cashback_used)}</span></p>}
               {!isPickup && <p className="flex justify-between gap-2 text-ink-secondary"><span>Taxa de entrega</span><span className="font-mono">{formatBRL(order.delivery_fee)}</span></p>}
               <p className="flex justify-between gap-2 font-semibold text-ink"><span>Total</span><span className="font-mono font-bold">{formatBRL(order.total)}</span></p>
             </div>

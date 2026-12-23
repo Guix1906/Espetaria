@@ -52,6 +52,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
             return <li key={item.id}><span>{item.quantity}x {title}{more && <small>{more}</small>}</span><span>{formatBRL(item.unit_price * item.quantity)}</span></li>;
           })}
           {!pickup && <li><span>Entrega</span><span>{formatBRL(order.delivery_fee)}</span></li>}
+          {!!order.cashback_used && <li><span>Cashback</span><span>−{formatBRL(order.cashback_used)}</span></li>}
           <li className="sd-tot"><span>Total</span><span>{formatBRL(order.total)}</span></li>
           <li><span>Pagamento</span><span>{PAY_LABEL[order.payment_method] ?? order.payment_method}{order.paid_at ? ' · pago' : ''}</span></li>
         </ul>

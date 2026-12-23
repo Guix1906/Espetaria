@@ -8,14 +8,19 @@
  *    com produtos (subtotal) a partir do valor mínimo.
  *  - No máximo 1 compra por dia; em dia de dobro (quarta e quinta) a compra vale 2.
  *  - O cartão tem `cycle` compras (20); as metas (5, 10, 20) dão prêmio uma vez por volta.
- *  - Cashback = % do subtotal de cada pedido válido, vence em `cashback_days` dias; o uso gasta
- *    primeiro o que vence antes.
+ *  - Cashback (014, regras do Anota AI) liga separado do cartão: % dos produtos do pedido pago online e
+ *    concluído, gravado no pedido (`cashback_earned`). O saldo vale `cashback_days` dias e cada pedido
+ *    que gera cashback renova o prazo do saldo inteiro. A mesma conta está no banco (`cashback_state`).
  */
 
 export interface LoyaltyReward { at: number; label: string }
 
 export interface LoyaltyConfig {
+  /** Cartão de compras (metas e prêmios). */
   enabled: boolean;
+  cashback_enabled: boolean;
+  /** Só pedido pago online gera cashback (usar pode em qualquer forma de pagamento). */
+  cashback_online_only: boolean;
   cashback_pct: number;
   cashback_days: number;
   cashback_min_use: number;
@@ -29,9 +34,11 @@ export interface LoyaltyConfig {
 
 export const DEFAULT_LOYALTY: LoyaltyConfig = {
   enabled: false,
+  cashback_enabled: false,
+  cashback_online_only: true,
   cashback_pct: 1,
-  cashback_days: 60,
-  cashback_min_use: 5,
+  cashback_days: 15,
+  cashback_min_use: 0,
   min_order: 0,
   count_pickup: true,
   double_weekdays: [3, 4],
@@ -55,6 +62,8 @@ export function normalizeLoyalty(raw: unknown): LoyaltyConfig {
   const cycle = Math.max(1, Math.round(num(r.cycle, DEFAULT_LOYALTY.cycle)), ...rewards.map((x) => x.at));
   return {
     enabled: r.enabled === true,
+    cashback_enabled: r.cashback_enabled === true,
+    cashback_online_only: r.cashback_online_only !== false,
     cashback_pct: num(r.cashback_pct, DEFAULT_LOYALTY.cashback_pct),
     cashback_days: Math.max(1, Math.round(num(r.cashback_days, DEFAULT_LOYALTY.cashback_days))),
     cashback_min_use: num(r.cashback_min_use, DEFAULT_LOYALTY.cashback_min_use),
@@ -79,6 +88,9 @@ export interface LoyaltyOrder {
   type?: string | null; // DELIVERY | PICKUP
   status: string;
   paid?: boolean;
+  /** Cashback que este pedido gerou (gravado no banco ao concluir) e quando foi concluído. */
+  cashback?: number;
+  doneAt?: string | null;
   customerName?: string | null;
   phone?: string | null;
 }
@@ -90,6 +102,8 @@ export interface LoyaltyUse {
   cycle_no?: number | null;
   amount?: number | null;
   at: string;
+  /** Usado num pedido do cardápio: só volta se o pedido for cancelado. */
+  orderId?: string | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -99,6 +113,31 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 export function localDay(iso: string): { key: string; weekday: number } {
   const d = new Date(new Date(iso).getTime() - 3 * 3_600_000);
   return { key: d.toISOString().slice(0, 10), weekday: d.getUTCDay() };
+}
+
+export interface CashbackLedger { earned: number; used: number; expired: number; balance: number; expiresAt: string | null }
+
+/** Saldo de cashback: entradas (pedidos concluídos) e usos em ordem; cada entrada renova o prazo do saldo todo. */
+export function cashbackLedger(orders: LoyaltyOrder[], uses: LoyaltyUse[], days: number, now = new Date()): CashbackLedger {
+  const events = [
+    ...orders.filter((o) => o.status === 'DELIVERED' && Number(o.cashback) > 0).map((o) => ({ at: new Date(o.doneAt ?? o.at).getTime(), amount: Number(o.cashback) })),
+    ...uses.filter((u) => u.kind === 'CASHBACK').map((u) => ({ at: new Date(u.at).getTime(), amount: -(Number(u.amount) || 0) })),
+  ].sort((a, b) => a.at - b.at || b.amount - a.amount);
+  let balance = 0, earned = 0, used = 0, expired = 0, expiresAt: number | null = null;
+  const expire = (at: number) => { if (expiresAt !== null && at >= expiresAt) { expired = round2(expired + balance); balance = 0; } };
+  for (const e of events) {
+    expire(e.at);
+    if (e.amount > 0) { earned = round2(earned + e.amount); expiresAt = e.at + days * DAY_MS; } else used = round2(used - e.amount);
+    balance = Math.max(0, round2(balance + e.amount));
+  }
+  expire(now.getTime());
+  return { earned, used, expired, balance, expiresAt: balance > 0 && expiresAt !== null ? new Date(expiresAt).toISOString() : null };
+}
+
+/** Quanto do saldo entra neste pedido: tudo, mas sobra no mínimo R$ 1,00 de produtos a pagar (igual ao banco). */
+export function cashbackForOrder(balance: number, subtotal: number, minUse = 0): number {
+  if (balance <= 0 || balance < minUse) return 0;
+  return round2(Math.min(balance, Math.max(0, subtotal - 1)));
 }
 
 export function orderCounts(order: LoyaltyOrder, cfg: LoyaltyConfig): boolean {
@@ -157,37 +196,13 @@ export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUs
   const nextReward = cfg.rewards.find((r) => r.at > inCycle) ?? null;
   const next = nextReward ? { at: nextReward.at, label: nextReward.label, missing: nextReward.at - inCycle } : null;
 
-  // Cashback em lotes que vencem; uso gasta o que vence primeiro
-  const lots = valid.map((o) => ({
-    amount: round2((Number(o.subtotal) * cfg.cashback_pct) / 100),
-    earnedAt: new Date(o.at).getTime(),
-    expiresAt: new Date(o.at).getTime() + cfg.cashback_days * DAY_MS,
-  })).filter((l) => l.amount > 0);
-  const cashUses = uses.filter((u) => u.kind === 'CASHBACK').sort((a, b) => a.at.localeCompare(b.at));
-  for (const u of cashUses) {
-    let left = Number(u.amount) || 0;
-    const t = new Date(u.at).getTime();
-    for (const l of lots) {
-      if (left <= 0) break;
-      if (l.earnedAt > t || l.expiresAt <= t || l.amount <= 0) continue;
-      const take = Math.min(l.amount, left);
-      l.amount = round2(l.amount - take);
-      left = round2(left - take);
-    }
-  }
-  const nowMs = now.getTime();
-  const cashbackEarned = round2(valid.reduce((s, o) => s + (Number(o.subtotal) * cfg.cashback_pct) / 100, 0));
-  const cashbackUsed = round2(cashUses.reduce((s, u) => s + (Number(u.amount) || 0), 0));
-  const alive = lots.filter((l) => l.amount > 0 && l.expiresAt > nowMs).sort((a, b) => a.expiresAt - b.expiresAt);
-  const cashbackBalance = round2(alive.reduce((s, l) => s + l.amount, 0));
-  const cashbackExpired = round2(Math.max(0, cashbackEarned - cashbackUsed - cashbackBalance));
-  const first = alive[0];
-  const nextExpiry = first ? { date: new Date(first.expiresAt).toISOString(), amount: first.amount } : null;
+  const cash = cashbackLedger(orders, uses, cfg.cashback_days, now);
 
   return {
     phone, name, purchases, orders: valid.length, cycleNo, inCycle, next, rewards,
     available: rewards.filter((r) => !r.used),
-    cashbackEarned, cashbackUsed, cashbackExpired, cashbackBalance, nextExpiry,
+    cashbackEarned: cash.earned, cashbackUsed: cash.used, cashbackExpired: cash.expired, cashbackBalance: cash.balance,
+    nextExpiry: cash.expiresAt ? { date: cash.expiresAt, amount: cash.balance } : null,
     lastOrderAt: valid.at(-1)?.at ?? null,
     spent: round2(valid.reduce((s, o) => s + Number(o.subtotal), 0)),
   };
@@ -218,7 +233,6 @@ export function progressText(card: LoyaltyCard, cfg: LoyaltyConfig): string {
   const parts: string[] = [];
   if (card.available.length) parts.push(`Você tem ${card.available.length === 1 ? 'um prêmio' : `${card.available.length} prêmios`}: ${card.available.map((r) => r.label.toLowerCase()).join(', ')}. Peça para usar no próximo pedido.`);
   if (card.next) parts.push(`Faltam ${card.next.missing} ${card.next.missing === 1 ? 'compra' : 'compras'} para: ${card.next.label.toLowerCase()}.`);
-  if (card.cashbackBalance > 0) parts.push(`Cashback: R$ ${card.cashbackBalance.toFixed(2).replace('.', ',')}.`);
   if (cfg.double_weekdays.length) parts.push(`${cfg.double_weekdays.map((d) => WEEKDAY_NAMES[d]?.toLowerCase()).join(' e ')} a compra vale em dobro.`.replace(/^./, (c) => c.toUpperCase()));
   return parts.join(' ');
 }

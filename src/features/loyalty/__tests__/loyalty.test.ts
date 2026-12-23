@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LOYALTY, buildCard, buildCards, normalizeLoyalty, normalizePhone, progressText, type LoyaltyOrder } from '../loyalty';
+import { DEFAULT_LOYALTY, buildCard, buildCards, cashbackForOrder, cashbackLedger, normalizeLoyalty, normalizePhone, progressText, type LoyaltyOrder } from '../loyalty';
 
 const cfg = { ...DEFAULT_LOYALTY, enabled: true };
 // 2026-12-07 é segunda; 15h em Brasília = 18h UTC
@@ -49,13 +49,26 @@ describe('fidelidade', () => {
     expect(card.available.map((r) => `${r.cycleNo}:${r.at}`)).toEqual(['1:5', '1:10', '1:20']);
   });
 
-  it('cashback de 1%, vence em 60 dias e o uso gasta o mais antigo', () => {
-    const old = { at: new Date(Date.UTC(2026, 8, 1, 18)).toISOString(), subtotal: 100, status: 'DELIVERED' }; // venceu
-    const card = buildCard('x', [old, order(7, 200), order(8, 300)], [{ id: 'c', kind: 'CASHBACK', amount: 1.5, at: day(15) }], cfg, now);
-    expect(card.cashbackEarned).toBe(6);
-    expect(card.cashbackBalance).toBe(3.5);
-    expect(card.cashbackExpired).toBe(1);
-    expect(card.nextExpiry?.amount).toBe(0.5);
+  it('cashback: cada pedido concluído renova o prazo do saldo inteiro', () => {
+    const list = [order(1, 200, { cashback: 2 }), order(12, 300, { cashback: 3 })];
+    expect(cashbackLedger(list, [], 15, now)).toMatchObject({ earned: 5, balance: 5, expired: 0, expiresAt: day(27) });
+    // Sem o segundo pedido, os R$ 2,00 do dia 1 venceram no dia 16
+    expect(cashbackLedger([list[0]!], [], 15, now)).toMatchObject({ earned: 2, balance: 0, expired: 2, expiresAt: null });
+    // Compra depois do vencimento não ressuscita o que venceu
+    expect(cashbackLedger([order(1, 200, { cashback: 2 }), order(18, 100, { cashback: 1 })], [], 15, now)).toMatchObject({ balance: 1, expired: 2 });
+  });
+
+  it('cashback usado sai do saldo; pedido cancelado, aberto ou sem cashback não gera', () => {
+    const list = [order(10, 300, { cashback: 3 }), order(11, 100, { cashback: 1, status: 'CANCELLED' }), order(12, 100, { cashback: 1, status: 'PREPARING' }), order(13, 500)];
+    const card = buildCard('x', list, [{ id: 'c', kind: 'CASHBACK', amount: 3, at: day(14) }], cfg, now);
+    expect([card.cashbackEarned, card.cashbackUsed, card.cashbackBalance]).toEqual([3, 3, 0]);
+  });
+
+  it('usa o saldo todo, mas sobra R$ 1,00 de produtos a pagar', () => {
+    expect(cashbackForOrder(5.4, 40)).toBe(5.4);
+    expect(cashbackForOrder(50, 40)).toBe(39);
+    expect(cashbackForOrder(3, 40, 5)).toBe(0);
+    expect(cashbackForOrder(0, 40)).toBe(0);
   });
 
   it('agrupa clientes pelo WhatsApp e lê regras incompletas', () => {

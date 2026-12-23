@@ -24,7 +24,8 @@ import { OrderPixBlock, OrderStatusView } from './OrderStatusView';
 import { DeliveryPixPanel } from './DeliveryTrackingModal';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { generateId } from '../../lib/utils';
-import { LoyaltyNotice } from '../loyalty/LoyaltyNotice';
+import { LoyaltyNotice, useLoyalty } from '../loyalty/LoyaltyNotice';
+import { cashbackForOrder } from '../loyalty/loyalty';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { isPizzaCategory, minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 import { goodPhoto } from './sanduba/art';
@@ -485,7 +486,12 @@ export function PublicMenuApp() {
   const uniformFee = zones.length && zones.every((z) => z.fee === zones[0]!.fee) ? zones[0]!.fee : null;
   const fee = isPickup ? 0 : zone?.fee ?? uniformFee ?? 0;
   const feeKnown = !!zone || uniformFee !== null;
-  const total = subtotal + fee;
+  // "Quero usar meu cashback" (Sanduba): o saldo todo sai do total; o banco confere ao enviar
+  const { cashback } = useLoyalty(SANDUBA && step === 'checkout' && !tableMode ? customer.phone : '');
+  const [wantsCashback, setWantsCashback] = useState(false);
+  const cashbackAvailable = cashback ? cashbackForOrder(cashback.balance, subtotal, cashback.minUse) : 0;
+  const cashbackUsed = wantsCashback ? cashbackAvailable : 0;
+  const total = Math.round((subtotal + fee - cashbackUsed) * 100) / 100;
   // Sugestões no "Seu pedido": as bebidas mais pedidas primeiro, depois as demais
   const drinkRank = (name: string) => {
     const i = TOP_DRINKS.findIndex((top) => name.toLowerCase().startsWith(top));
@@ -617,10 +623,13 @@ export function PublicMenuApp() {
         addressReference: (SANDUBA && !isPickup && customer.reference.trim()) || undefined,
         deliveryFee: fee, paymentMethod: payment,
         cashChangeFor: payment === 'DINHEIRO' && !noChange ? parseMoney(changeFor) : undefined,
+        cashback: cashbackUsed || undefined,
       });
+      setWantsCashback(false);
       go('sent', true);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Não foi possível enviar o pedido. Tente novamente.';
+      if (/cashback/i.test(msg)) setWantsCashback(false);
       if (/estoque|esgot|dispon/i.test(msg)) { setCartError(`Um item acabou enquanto você pedia: ${msg} Ajuste o pedido e envie de novo.`); go(isDesktop ? 'checkout' : 'cart'); }
       else setFormError(msg);
     } finally { setSending(false); }
@@ -887,7 +896,8 @@ export function PublicMenuApp() {
       onSuggestion={(p) => { if (menuFlavors(p, juiceFlavors).length) { setSheetProduct(p); return; } setCartError(tryAdd(p, 1)); }}
       onContinue={() => { setCartError(null); setFormError(null); go('checkout'); }} />;
   } else if (SANDUBA && step === 'checkout') {
-    screen = <SandubaCheckout cart={cart} subtotal={subtotal} fee={fee} feeKnown={feeKnown} total={total} mode={orderMode} modes={modeOptions} onMode={(m) => { setOrderMode(m); setFormError(null); }}
+    screen = <SandubaCheckout cart={cart} subtotal={subtotal} fee={fee} feeKnown={feeKnown} total={total} mode={orderMode} modes={modeOptions}
+      cashback={cashback && { ...cashback, available: cashbackAvailable, used: cashbackUsed, onToggle: () => { setWantsCashback((v) => !v); setFormError(null); } }} onMode={(m) => { setOrderMode(m); setFormError(null); }}
       address={settings.address?.trim()} eta={isPickup ? pickupEta : deliveryEta} tableMode={tableMode}
       dinePayment={canPayPix ? <OptionGroup title="Como prefere pagar?" options={['Pagar no caixa ao final', 'Pagar agora pelo PIX']} value={dinePay === 'PIX' ? 'Pagar agora pelo PIX' : 'Pagar no caixa ao final'} onChange={(v) => setDinePay(v === 'Pagar agora pelo PIX' ? 'PIX' : 'CAIXA')} /> : <p>{dinePayText}</p>}
       customer={customer} saveCustomer={saveCustomer} maskPhone={maskPhone} validPhone={isValidWhatsApp} zones={zones}

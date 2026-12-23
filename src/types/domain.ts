@@ -311,6 +311,8 @@ export interface DeliveryOrder {
   address_reference: string | null;
   delivery_fee: number;
   subtotal: number;
+  /** Cashback descontado do total (Sanduba, 014). */
+  cashback_used?: number;
   total: number;
   payment_method: DeliveryPaymentMethod;
   cash_change_for: number | null;

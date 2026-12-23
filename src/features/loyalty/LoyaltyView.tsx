@@ -27,18 +27,18 @@ export const dateOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
 /** `days`: até quando olhar para trás (o cartão usa 400 dias, igual ao cardápio). */
 export async function loadLoyalty(days = 400) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
-  type OrderRow = { phone: string; customer_name: string; created_at: string; subtotal: number; status: string; order_type: string; paid_at: string | null };
-  type UseRow = { id: string; phone: string; kind: 'REWARD' | 'CASHBACK'; reward_at: number | null; cycle_no: number | null; amount: number; created_at: string };
+  type OrderRow = { phone: string; customer_name: string; created_at: string; subtotal: number; status: string; order_type: string; paid_at: string | null; delivered_at: string | null; cashback_earned: number };
+  type UseRow = { id: string; phone: string; kind: 'REWARD' | 'CASHBACK'; reward_at: number | null; cycle_no: number | null; amount: number; created_at: string; delivery_order_id: string | null };
   const [settings, orders, uses] = await Promise.all([
     supabase.from('restaurant_settings').select('loyalty').limit(1).maybeSingle(),
-    fetchAll<OrderRow>((a, b) => supabase.from('delivery_orders').select('phone, customer_name, created_at, subtotal, status, order_type, paid_at').gte('created_at', since).order('id').range(a, b) as never),
-    fetchAll<UseRow>((a, b) => supabase.from('loyalty_redemptions').select('id, phone, kind, reward_at, cycle_no, amount, created_at').is('voided_at', null).order('id').range(a, b) as never),
+    fetchAll<OrderRow>((a, b) => supabase.from('delivery_orders').select('phone, customer_name, created_at, subtotal, status, order_type, paid_at, delivered_at, cashback_earned').gte('created_at', since).order('id').range(a, b) as never),
+    fetchAll<UseRow>((a, b) => supabase.from('loyalty_redemptions').select('id, phone, kind, reward_at, cycle_no, amount, created_at, delivery_order_id').is('voided_at', null).order('id').range(a, b) as never),
   ]);
   if (settings.error) throw new Error(/loyalty/.test(settings.error.message) ? 'A fidelidade ainda não foi instalada no banco (002_fidelidade.sql).' : settings.error.message);
   return {
     config: normalizeLoyalty(settings.data?.loyalty ?? DEFAULT_LOYALTY),
-    orders: orders.map<LoyaltyOrder>((o) => ({ at: o.created_at, subtotal: Number(o.subtotal), status: o.status, type: o.order_type, paid: Boolean(o.paid_at), customerName: o.customer_name, phone: o.phone })),
-    uses: uses.map<Use>((u) => ({ id: u.id, phone: u.phone, kind: u.kind, reward_at: u.reward_at, cycle_no: u.cycle_no, amount: Number(u.amount), at: u.created_at })),
+    orders: orders.map<LoyaltyOrder>((o) => ({ at: o.created_at, subtotal: Number(o.subtotal), status: o.status, type: o.order_type, paid: Boolean(o.paid_at), cashback: Number(o.cashback_earned), doneAt: o.delivered_at, customerName: o.customer_name, phone: o.phone })),
+    uses: uses.map<Use>((u) => ({ id: u.id, phone: u.phone, kind: u.kind, reward_at: u.reward_at, cycle_no: u.cycle_no, amount: Number(u.amount), at: u.created_at, orderId: u.delivery_order_id })),
   };
 }
 
@@ -81,9 +81,10 @@ export function LoyaltyView() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 text-sm text-ink-muted">{cfg.enabled
-          ? `Cartão de ${cfg.cycle} compras · ${cfg.rewards.map((r) => `${r.at}ª: ${r.label.toLowerCase()}`).join(' · ')} · cashback ${cfg.cashback_pct}%`
-          : 'Programa desligado: o cliente ainda não vê nada no cardápio.'}</p>
+        <div className="min-w-0 flex-1 space-y-0.5 text-sm text-ink-muted">
+          <p>{cfg.cashback_enabled ? `Cashback ligado: ${toText(cfg.cashback_pct)}% por ${cfg.cashback_days} dias${cfg.cashback_online_only ? ', só em pedido pago online' : ''}.` : 'Cashback desligado.'}</p>
+          <p>{cfg.enabled ? `Cartão de ${cfg.cycle} compras · ${cfg.rewards.map((r) => `${r.at}ª: ${r.label.toLowerCase()}`).join(' · ')}` : 'Cartão de compras desligado: o cliente não vê os pontos no cardápio.'}</p>
+        </div>
         <div className="flex gap-2">
           <Button variant="ghost" onClick={() => void reload()}><RefreshCw className="mr-1 inline h-4 w-4" />Atualizar</Button>
           {canEdit && <Button variant="secondary" onClick={() => setEditing(true)}><Settings className="mr-1 inline h-4 w-4" />Regras</Button>}
@@ -200,7 +201,7 @@ export function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }:
 
         <section>
           <h3 className="mb-1 font-medium text-ink">Cashback: {formatBRL(card.cashbackBalance)}</h3>
-          {card.nextExpiry && <p className="mb-2 text-sm text-ink-muted">{formatBRL(card.nextExpiry.amount)} vence em {dateOf(card.nextExpiry.date)}</p>}
+          {card.nextExpiry && <p className="mb-2 text-sm text-ink-muted">Vence em {dateOf(card.nextExpiry.date)}</p>}
           {card.cashbackBalance < cfg.cashback_min_use
             ? <p className="text-sm text-ink-muted">Pode ser usado a partir de {formatBRL(cfg.cashback_min_use)}.</p>
             : <div className="flex gap-2">
@@ -217,7 +218,7 @@ export function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }:
               {[...uses].sort((a, b) => b.at.localeCompare(a.at)).map((u) => (
                 <li key={u.id} className="flex items-center justify-between gap-2">
                   <span>{dateOf(u.at)} · {u.kind === 'REWARD' ? `prêmio da ${u.reward_at}ª compra` : `cashback ${formatBRL(Number(u.amount))}`}</span>
-                  {canVoid && <button type="button" className="text-ink-muted underline" disabled={busy} onClick={() => void voidUse(u.id)}>Desfazer</button>}
+                  {u.orderId ? <span className="text-ink-muted">no cardápio</span> : canVoid && <button type="button" className="text-ink-muted underline" disabled={busy} onClick={() => void voidUse(u.id)}>Desfazer</button>}
                 </li>
               ))}
             </ul>
@@ -249,12 +250,15 @@ const toNum = (v: string) => { const n = Number(v.replace(',', '.')); return Num
 
 function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: () => void; onSaved: () => Promise<void> }) {
   const [enabled, setEnabled] = useState(cfg.enabled);
+  const [cashOn, setCashOn] = useState(cfg.cashback_enabled);
+  const [cashOnline, setCashOnline] = useState(cfg.cashback_online_only);
+  const [cashDays, setCashDays] = useState(cfg.cashback_days);
   const [countPickup, setCountPickup] = useState(cfg.count_pickup);
   const [days, setDays] = useState(cfg.double_weekdays);
   const [chosen, setChosen] = useState(cfg.reward_products);
   // Números ficam como texto enquanto se digita (aceita "1,5" sem pular o vírgula)
   const [rewards, setRewards] = useState(cfg.rewards.map((r) => ({ at: String(r.at), label: r.label })));
-  const [nums, setNums] = useState({ cashback_pct: toText(cfg.cashback_pct), cashback_days: toText(cfg.cashback_days), cashback_min_use: toText(cfg.cashback_min_use), min_order: toText(cfg.min_order) });
+  const [nums, setNums] = useState({ cashback_pct: toText(cfg.cashback_pct), cashback_min_use: toText(cfg.cashback_min_use), min_order: toText(cfg.min_order) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
@@ -270,11 +274,10 @@ function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: (
     if (new Set(parsed.map((r) => r.at)).size !== parsed.length) return setError('Duas metas estão na mesma compra.');
     const values = Object.fromEntries(Object.entries(nums).map(([k, v]) => [k, toNum(v)])) as Record<keyof typeof nums, number>;
     if (Object.values(values).some(Number.isNaN)) return setError('Confira os números: só algarismos, com vírgula se precisar.');
-    if (values.cashback_days < 1) return setError('O cashback precisa valer pelo menos 1 dia.');
     setError(null);
     setBusy(true);
     const ok = await callRpc('save_loyalty_settings', {
-      p_loyalty: normalizeLoyalty({ ...cfg, ...values, enabled, count_pickup: countPickup, double_weekdays: days, reward_products: chosen, rewards: parsed, cycle: Math.max(...parsed.map((r) => r.at)) }),
+      p_loyalty: normalizeLoyalty({ ...cfg, ...values, enabled, cashback_enabled: cashOn, cashback_online_only: cashOnline, cashback_days: cashDays, count_pickup: countPickup, double_weekdays: days, reward_products: chosen, rewards: parsed, cycle: Math.max(...parsed.map((r) => r.at)) }),
     }, 'fidelidade');
     setBusy(false);
     if (ok !== null) await onSaved();
@@ -289,8 +292,27 @@ function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: (
     <Dialog label="Regras da fidelidade" onClose={onClose}>
       <Panel title="Regras da fidelidade" subtitle="Valem para os pedidos do delivery e do cardápio." onClose={onClose}
         footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Salvando...' : 'Salvar'}</Button></>}>
+        <section>
+          <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-md p-3 ${cashOn ? 'bg-emerald-50' : 'bg-surface-muted'}`}>
+            <span><span className="block font-semibold text-ink">{cashOn ? 'Cashback ligado' : 'Cashback desligado'}</span>
+              <span className="text-sm text-ink-muted">{cashOn ? 'O cliente ganha e usa o saldo no próprio cardápio.' : 'Novos pedidos não geram saldo. Quem já tem pode usar até vencer.'}</span></span>
+            <input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-600" checked={cashOn} onChange={(e) => setCashOn(e.target.checked)} />
+          </label>
+          <p className="mb-1 mt-3 text-sm text-ink-muted">Prazo de expiração (cada pedido concluído renova)</p>
+          <div className="flex flex-wrap gap-2">
+            {[...new Set([15, 30, 45, 60, cfg.cashback_days])].sort((a, b) => a - b).map((d) => <FilterChip key={d} active={cashDays === d} onClick={() => setCashDays(d)}>{d} dias</FilterChip>)}
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {numField('cashback_pct', 'Percentual (%)')}
+            {numField('cashback_min_use', 'Usar a partir de (R$, 0 = sempre)')}
+          </div>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-ink">
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-600" checked={cashOnline} onChange={(e) => setCashOnline(e.target.checked)} />Só pedido pago online gera cashback (pode ser usado em qualquer pagamento)
+          </label>
+        </section>
+
         <label className={`flex cursor-pointer items-center justify-between gap-3 rounded-md p-3 ${enabled ? 'bg-emerald-50' : 'bg-surface-muted'}`}>
-          <span><span className="block font-semibold text-ink">{enabled ? 'Programa ligado' : 'Programa desligado'}</span>
+          <span><span className="block font-semibold text-ink">{enabled ? 'Cartão de compras ligado' : 'Cartão de compras desligado'}</span>
             <span className="text-sm text-ink-muted">{enabled ? 'O cliente vê o cartão no cardápio.' : 'Ligue quando os lanches do prêmio estiverem marcados.'}</span></span>
           <input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-600" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         </label>
@@ -311,11 +333,8 @@ function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: (
         </section>
 
         <section>
-          <h3 className={SECTION}>Cashback e contagem</h3>
+          <h3 className={SECTION}>O que conta no cartão</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {numField('cashback_pct', 'Cashback de cada compra (%)')}
-            {numField('cashback_days', 'Cashback vale por (dias)', 'numeric')}
-            {numField('cashback_min_use', 'Usar cashback a partir de (R$)')}
             {numField('min_order', 'Pedido mínimo para contar (R$)')}
           </div>
           <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-ink">

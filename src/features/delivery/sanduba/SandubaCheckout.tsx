@@ -1,10 +1,10 @@
-import { Banknote, Bike, ChevronLeft, CreditCard, Plus, QrCode, ShoppingBag, UtensilsCrossed } from 'lucide-react';
+import { Banknote, Bike, ChevronLeft, Coins, CreditCard, Plus, QrCode, ShoppingBag, UtensilsCrossed } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { BRAND } from '../../../lib/brand';
 import { formatBRL, formatDoneness } from '../../../lib/formatters';
 import type { DeliveryPaymentMethod, Product } from '../../../types/domain';
 import type { MeatDoneness } from '../../../types/enums';
-import { LoyaltyNotice } from '../../loyalty/LoyaltyNotice';
+import { LoyaltyNotice, type CashbackView } from '../../loyalty/LoyaltyNotice';
 import { goodPhoto, itemParts, pizzaBackground } from './art';
 import { Quantity } from './SandubaSheets';
 
@@ -92,6 +92,8 @@ interface CheckoutProps {
   customer: Customer; saveCustomer: (patch: Partial<Customer>) => void; maskPhone: (raw: string) => string; validPhone: (phone: string) => boolean;
   zones: { name: string; fee: number }[];
   payments: { id: DeliveryPaymentMethod; label: string; hint: string }[]; payment: DeliveryPaymentMethod; onPayment: (id: DeliveryPaymentMethod) => void; cashFields: ReactNode;
+  /** Saldo de cashback do WhatsApp digitado (null = sem programa ou número incompleto). */
+  cashback?: (CashbackView & { available: number; used: number; onToggle: () => void }) | null;
   isOpen: boolean; sending: boolean; error: string | null; onBack: () => void; onSend: () => void;
 }
 
@@ -99,7 +101,7 @@ const MODE_ICON = { DELIVERY: Bike, PICKUP: ShoppingBag, DINE_IN: UtensilsCrosse
 const PAY_ICON: Record<string, typeof Bike> = { PIX: QrCode, DINHEIRO: Banknote };
 
 /** Finalização em uma tela só: como receber, dados, pagamento e resumo. */
-export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, modes, onMode, address, eta, tableMode, dinePayment, customer, saveCustomer, maskPhone, validPhone, zones, payments, payment, onPayment, cashFields, isOpen, sending, error, onBack, onSend }: CheckoutProps) {
+export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, modes, onMode, address, eta, tableMode, dinePayment, customer, saveCustomer, maskPhone, validPhone, zones, payments, payment, onPayment, cashFields, cashback, isOpen, sending, error, onBack, onSend }: CheckoutProps) {
   const [tried, setTried] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
   const delivery = mode === 'DELIVERY';
@@ -111,6 +113,9 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
     if (!customer.street.trim()) problems.street = 'Escreva a rua.';
     if (!customer.number.trim()) problems.number = 'Falta o número.';
   }
+  // Quanto este pedido devolve: produtos sem a entrega e sem o cashback usado
+  const paysOnline = payment === 'PIX' || payment === 'CARTAO_ONLINE';
+  const earns = !tableMode && cashback?.enabled ? Math.round((subtotal - cashback.used) * cashback.pct) / 100 : 0;
   const send = () => {
     const first = (['name', 'phone', 'neighborhood', 'street', 'number'] as FieldKey[]).find((key) => problems[key]);
     setTried(true);
@@ -173,6 +178,12 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
                   {payments.map((p) => { const Icon = PAY_ICON[p.id] ?? CreditCard; return <button key={p.id} type="button" role="radio" aria-checked={payment === p.id} onClick={() => onPayment(p.id)} className="sd-opt"><Icon className="h-7 w-7" aria-hidden="true" /><span>{p.label}<small>{p.hint}</small></span></button>; })}
                 </div>
                 {payment === 'DINHEIRO' && <div className="sd-cash">{cashFields}</div>}
+                {cashback && cashback.available > 0 && (
+                  <div className="sd-pays mt-4">
+                    <button type="button" role="checkbox" aria-checked={cashback.used > 0} onClick={cashback.onToggle} className="sd-opt"><Coins className="h-7 w-7" aria-hidden="true" /><span>Quero usar meu cashback<small>{formatBRL(cashback.available)} de desconto agora{cashback.expiresAt && `. Vale até ${new Date(cashback.expiresAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`}</small></span></button>
+                  </div>
+                )}
+                {earns > 0 && <p className="sd-hint">{cashback!.onlineOnly && !paysOnline ? `Pagando online você ganha ${formatBRL(earns)} de cashback.` : `Este pedido te dá ${formatBRL(earns)} de cashback, para usar em até ${cashback!.days} dias.`}</p>}
               </>
             )}
           </section>
@@ -184,6 +195,7 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
               {cart.map((line) => <li key={line.id}><span>{line.quantity}x {itemParts(line.product.name).title}{lineDetail(line) && <small>{lineDetail(line)}</small>}</span><span>{formatBRL(line.product.price * line.quantity)}</span></li>)}
               <li><span>Produtos</span><span>{formatBRL(subtotal)}</span></li>
               <li><span>{delivery ? 'Entrega' : 'Taxa'}</span><span>{!delivery ? 'Grátis' : feeKnown ? formatBRL(fee) : 'escolha o bairro'}</span></li>
+              {!!cashback?.used && <li><span>Cashback</span><span>−{formatBRL(cashback.used)}</span></li>}
               <li className="sd-tot"><span>Total</span><span>{formatBRL(total)}</span></li>
             </ul>
           </section>

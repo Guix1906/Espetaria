@@ -225,11 +225,11 @@ export function computeDashboard(input: DashboardInput) {
   const channel = (pickup: boolean) => {
     const list = sales.filter((d) => isPickup(d) === pickup);
     const realized = list.filter(isRealized);
-    const gross = list.reduce((s, d) => s + d.subtotal, 0);
+    const gross = list.reduce((s, d) => s + d.subtotal - (d.cashback_used || 0), 0);
     return {
       count: list.length,
-      realized: realized.reduce((s, d) => s + d.subtotal, 0),
-      pending: list.filter((d) => !isRealized(d)).reduce((s, d) => s + d.subtotal, 0),
+      realized: realized.reduce((s, d) => s + d.subtotal - (d.cashback_used || 0), 0),
+      pending: list.filter((d) => !isRealized(d)).reduce((s, d) => s + d.subtotal - (d.cashback_used || 0), 0),
       gross,
       fees: list.reduce((s, d) => s + (d.delivery_fee || 0), 0),
       avgTicket: list.length ? gross / list.length : 0,
@@ -239,7 +239,7 @@ export function computeDashboard(input: DashboardInput) {
   const pickup = channel(true);
   // Dentro da soma acima (pickup): só o que é para consumir no local
   const dineInSales = sales.filter(isDineInOrder);
-  const dineIn = { realized: dineInSales.filter(isRealized).reduce((s, d) => s + d.subtotal, 0), pending: dineInSales.filter((d) => !isRealized(d)).reduce((s, d) => s + d.subtotal, 0), gross: dineInSales.reduce((s, d) => s + d.subtotal, 0) };
+  const dineIn = { realized: dineInSales.filter(isRealized).reduce((s, d) => s + d.subtotal - (d.cashback_used || 0), 0), pending: dineInSales.filter((d) => !isRealized(d)).reduce((s, d) => s + d.subtotal - (d.cashback_used || 0), 0), gross: dineInSales.reduce((s, d) => s + d.subtotal - (d.cashback_used || 0), 0) };
 
   // ---------------- Faturamento (produtos, sem taxas) ----------------
   const realized = salonClosed + delivery.realized + pickup.realized;

@@ -58,6 +58,8 @@ interface PlaceDeliveryOrderInput {
   paymentMethod: DeliveryPaymentMethod;
   cashChangeFor?: number;
   notes?: string;
+  /** "Quero usar meu cashback": valor mostrado ao cliente; o banco confere. */
+  cashback?: number;
 }
 
 interface PublicMenuProduct extends Product {
@@ -120,6 +122,7 @@ function normalizeOrder(row: Record<string, unknown>, items: DeliveryOrderItem[]
     ...o,
     delivery_fee: Number(o.delivery_fee),
     subtotal: Number(o.subtotal),
+    ...(o.cashback_used == null ? {} : { cashback_used: Number(o.cashback_used) }),
     total: Number(o.total),
     cash_change_for: o.cash_change_for == null ? null : Number(o.cash_change_for),
     items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price) })),
@@ -314,6 +317,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
         payment_method: input.paymentMethod,
         cash_change_for: input.cashChangeFor ?? null,
         notes: input.notes ?? null,
+        ...(input.cashback ? { cashback: input.cashback } : {}),
         idempotency_key: get().checkoutKey,
         items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza, extras: c.product.extras })),
       },
@@ -323,7 +327,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
       throw new Error(error.message || 'Não foi possível enviar o pedido.');
     }
 
-    const result = data as { id: string; order_number: number; total: number; subtotal: number; delivery_fee: number; awaiting_payment?: boolean };
+    const result = data as { id: string; order_number: number; total: number; subtotal: number; delivery_fee: number; cashback_used?: number; awaiting_payment?: boolean };
     const awaitingPix = !!result.awaiting_payment;
     const now = new Date().toISOString();
     const order: DeliveryOrder = {
@@ -334,7 +338,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
       address_neighborhood: isPickup ? '' : input.addressNeighborhood,
       address_complement: isPickup ? null : input.addressComplement ?? null,
       address_reference: isPickup ? null : input.addressReference ?? null,
-      delivery_fee: Number(result.delivery_fee), subtotal: Number(result.subtotal), total: Number(result.total),
+      delivery_fee: Number(result.delivery_fee), subtotal: Number(result.subtotal), cashback_used: Number(result.cashback_used ?? 0), total: Number(result.total),
       payment_method: input.paymentMethod, cash_change_for: input.cashChangeFor ?? null, status: awaitingPix ? 'AWAITING_PAYMENT' : 'PREPARING',
       notes: input.notes ?? null, driver_name: null, created_at: now,
       confirmed_at: awaitingPix ? null : now, preparing_at: awaitingPix ? null : now, dispatched_at: null, delivered_at: null,

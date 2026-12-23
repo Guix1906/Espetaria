@@ -53,7 +53,7 @@ async function loadSale(db: Db, key: string): Promise<Sale> {
     return {
       code: `#${o.order_number}`, isDelivery: o.order_type !== 'PICKUP', items: items.map(toItem),
       payments: [{ method: String(o.payment_method), amount: Number(o.total), online: !!o.pix_provider_id }],
-      serviceFee: 0, deliveryFee: Number(o.delivery_fee) || 0, discount: 0,
+      serviceFee: 0, deliveryFee: Number(o.delivery_fee) || 0, discount: Number(o.cashback_used) || 0,
       customer: { name: o.customer_name, street: o.address_street, number: o.address_number, neighborhood: o.address_neighborhood },
     };
   }

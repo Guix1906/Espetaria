@@ -27,6 +27,7 @@ function toOrder(data: Record<string, unknown>): DeliveryOrder {
     address_reference: d.address_reference ?? null,
     delivery_fee: Number(d.delivery_fee ?? 0),
     subtotal: Number(d.subtotal ?? 0),
+    cashback_used: Number(d.cashback_used ?? 0),
     total: Number(d.total ?? 0),
     payment_method: d.payment_method ?? 'PIX',
     cash_change_for: d.cash_change_for != null ? Number(d.cash_change_for) : null,

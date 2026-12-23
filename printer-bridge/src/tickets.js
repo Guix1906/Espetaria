@@ -373,7 +373,11 @@ export function brandedCustomerTicket(r, job, config) {
   // No lugar do carimbo vermelho: ninguém esquece a bebida
   if (hasDrink(job)) r.feed(1).align('center').size(2).bold().line(pickup ? 'TEM BEBIDA' : 'LEVAR BEBIDA').bold(false).align('left').size(1);
   r.divider();
-  if (!pickup && d.subtotal != null) r.pair('Produtos', brl(d.subtotal)).pair('Entrega', brl(d.delivery_fee));
+  // Cashback usado no cardápio: o que falta para produtos + entrega darem o total
+  const cashback = d.subtotal != null && d.total != null ? Number(d.subtotal) + Number(d.delivery_fee || 0) - Number(d.total) : 0;
+  if (d.subtotal != null && (!pickup || cashback > 0.005)) r.pair('Produtos', brl(d.subtotal));
+  if (!pickup && d.subtotal != null) r.pair('Entrega', brl(d.delivery_fee));
+  if (cashback > 0.005) r.pair('Cashback usado', `- ${brl(cashback)}`);
   if (d.total != null) r.size(3).bold().pair('TOTAL', brl(d.total)).bold(false).size(1);
   if (method && (d.paid_at || method === 'PIX')) r.pair(d.paid_at ? 'Pago com' : 'Pagamento', payLabel(job, method));
   if (!pickup && d.address_street) {
