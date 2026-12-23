@@ -149,7 +149,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
             {featured && (
               <button type="button" onClick={() => onPick(featured)} aria-label={`${featured.name}, ${spokenPrice(featured)}`} className="sd-big">
                 <img src={goodPhoto(featured)!} alt="" loading="lazy" decoding="async" />
-                <span><b>{featured.name}{featured.description && <small>{featured.description}</small>}</b><i className="sd-price sd-pill not-italic">{priceTag(featured)}</i></span>
+                <span><b>{featured.name}{featured.description && <small>{featured.description.split('\n')[0]}</small>}</b><i className="sd-price sd-pill not-italic">{priceTag(featured)}</i></span>
               </button>
             )}
             {family.groups.map((g) => {
