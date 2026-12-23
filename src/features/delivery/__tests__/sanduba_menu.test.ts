@@ -35,7 +35,8 @@ describe('fotos do cardápio do Sanduba', () => {
   it('pizza usa o recorte, a foto nova ou a massa desenhada', () => {
     expect(pizzaImage({ image_url: '/menu-sanduba/lampiao.webp' }, true)).toBe('/menu-sanduba/pizza/s/lampiao.webp');
     expect(pizzaBackground({ name: 'Nova', image_url: 'https://x/nova.webp' })).toBe('url("https://x/nova.webp")');
-    expect(pizzaBackground({ name: 'Chocolate com Banana', image_url: '/menu-sanduba/chocolate-com-banana.webp' })).toContain('radial-gradient');
+    expect(pizzaBackground({ name: 'Chocolate com Banana', image_url: '/menu-sanduba/chocolate-com-banana.webp' })).toContain('/menu-sanduba/chocolate-com-banana.webp');
+    expect(pizzaBackground({ name: 'Chocolate Novo', image_url: null })).toContain('radial-gradient');
   });
 });
 
