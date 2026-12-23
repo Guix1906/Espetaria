@@ -42,6 +42,8 @@ export function AuthShell({ children }: { children: ReactNode }) {
               alt={BRAND.name}
               width={800}
               height={800}
+              // Trocar de aba remonta a moldura: sem isto a logo some por um instante no iPhone
+              decoding="sync"
               className="relative h-auto w-[216px] max-w-full object-contain drop-shadow-[0_22px_48px_rgba(0,0,0,0.68)] sm:w-[270px] lg:w-[440px] xl:w-[490px]"
             />
           </div>

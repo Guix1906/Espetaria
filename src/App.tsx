@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, startTransition, useEffect, useState } from 'react';
 import { useRealtimeSync } from './hooks/useRealtimeSync';
 import { AuthShell } from './features/auth/AuthShell';
 import { lazyNamed } from './lib/lazyWithReload';
@@ -39,10 +39,21 @@ export function App() {
     void initialize();
   }, [initialize]);
   useEffect(() => {
-    const change = () => setHash(window.location.hash);
+    // Transição: a tela atual fica até a próxima estar pronta, sem piscar a tela de carregamento no meio
+    const change = () => startTransition(() => setHash(window.location.hash));
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
+
+  // Na entrada, as duas abas (Proprietário e Garçom) já ficam baixadas: trocar é na hora
+  const atLogin = !isInitializing && !isAuthenticated && !isPublicRoute(window.location.pathname, hash);
+  useEffect(() => {
+    if (!atLogin) return;
+    const timer = window.setTimeout(() => {
+      void Promise.all([import('./features/auth/LoginScreen'), import('./features/waiter/WaiterPortal')]).catch(() => undefined);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [atLogin]);
 
   // Cardápio digital público: não depende de login nem da sessão da equipe
   // Endereço oficial: /cardapio (o antigo #/cardapio continua funcionando)
