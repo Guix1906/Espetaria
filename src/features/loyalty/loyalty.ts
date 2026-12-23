@@ -8,6 +8,8 @@
  *    com produtos (subtotal) a partir do valor mínimo.
  *  - No máximo 1 compra por dia; em dia de dobro (quarta e quinta) a compra vale 2.
  *  - O cartão tem `cycle` compras (20); as metas (5, 10, 20) dão prêmio uma vez por volta.
+ *  - Cliente novo ganha as metas de `rewards` (5, 10, 20) só no 1º cartão. Cliente antigo (está em `loyalty_start`)
+ *    e qualquer um do 2º cartão em diante seguem `returning_rewards` (10, 20).
  *  - Quem veio do Anota AI começa do progresso de lá (`loyalty_start`, 016). As metas que ficaram para trás
  *    (5ª, 10ª) não dão prêmio de novo, e os prêmios já ganhos lá ficam guardados à parte (volta 0).
  *  - Cashback (014, regras do Anota AI) liga separado do cartão: % dos produtos do pedido pago online e
@@ -30,7 +32,10 @@ export interface LoyaltyConfig {
   count_pickup: boolean;
   double_weekdays: number[];
   cycle: number;
+  /** 1º cartão de cliente novo. */
   rewards: LoyaltyReward[];
+  /** Cliente antigo e, para todos, do 2º cartão em diante. */
+  returning_rewards: LoyaltyReward[];
   reward_products: string[];
 }
 
@@ -50,6 +55,10 @@ export const DEFAULT_LOYALTY: LoyaltyConfig = {
     { at: 10, label: '30% de desconto em um lanche' },
     { at: 20, label: '50% de desconto em um lanche' },
   ],
+  returning_rewards: [
+    { at: 10, label: 'Batata de cortesia' },
+    { at: 20, label: '50% de desconto em um lanche' },
+  ],
   reward_products: [],
 };
 
@@ -58,10 +67,12 @@ export const WEEKDAY_NAMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta'
 export function normalizeLoyalty(raw: unknown): LoyaltyConfig {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<LoyaltyConfig>;
   const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
-  const rewards = Array.isArray(r.rewards)
-    ? r.rewards.filter((x) => x && Number.isInteger(x.at) && x.at > 0 && typeof x.label === 'string').map((x) => ({ at: x.at, label: x.label }))
-    : DEFAULT_LOYALTY.rewards;
-  const cycle = Math.max(1, Math.round(num(r.cycle, DEFAULT_LOYALTY.cycle)), ...rewards.map((x) => x.at));
+  const goals = (list: unknown, standard: LoyaltyReward[]) => (Array.isArray(list)
+    ? (list as LoyaltyReward[]).filter((x) => x && Number.isInteger(x.at) && x.at > 0 && typeof x.label === 'string').map((x) => ({ at: x.at, label: x.label }))
+    : [...standard]).sort((a, b) => a.at - b.at);
+  const rewards = goals(r.rewards, DEFAULT_LOYALTY.rewards);
+  const returning = goals(r.returning_rewards, DEFAULT_LOYALTY.returning_rewards);
+  const cycle = Math.max(1, Math.round(num(r.cycle, DEFAULT_LOYALTY.cycle)), ...[...rewards, ...returning].map((x) => x.at));
   return {
     enabled: r.enabled === true,
     cashback_enabled: r.cashback_enabled === true,
@@ -73,7 +84,8 @@ export function normalizeLoyalty(raw: unknown): LoyaltyConfig {
     count_pickup: r.count_pickup !== false,
     double_weekdays: Array.isArray(r.double_weekdays) ? r.double_weekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : DEFAULT_LOYALTY.double_weekdays,
     cycle,
-    rewards: [...rewards].sort((a, b) => a.at - b.at),
+    rewards,
+    returning_rewards: returning,
     reward_products: Array.isArray(r.reward_products) ? r.reward_products.filter((x) => typeof x === 'string') : [],
   };
 }
@@ -108,7 +120,7 @@ export interface LoyaltyUse {
   orderId?: string | null;
 }
 
-/** Progresso trazido do Anota AI: pedidos já feitos no cartão e prêmios ganhos e não usados. */
+/** Cliente antigo, com o que trouxe do Anota AI: pedidos já feitos no cartão e prêmios ganhos e não usados. */
 export interface LoyaltyStart { done: number; rewards: number; name?: string | null }
 
 /** Regra do plano antigo (Sandubeiro Fiel), que vale para os prêmios já ganhos lá. */
@@ -164,6 +176,8 @@ export interface LoyaltyCard {
   orders: number;           // pedidos que contaram
   cycleNo: number;          // volta atual do cartão (1, 2, ...)
   inCycle: number;          // selos na volta atual (0..cycle-1)
+  returning: boolean;       // cliente antigo (veio do Anota)
+  goals: LoyaltyReward[];   // metas da volta atual
   next: { at: number; label: string; missing: number } | null;
   rewards: EarnedReward[];  // prêmios ganhos (usados ou não)
   available: EarnedReward[];
@@ -175,6 +189,9 @@ export interface LoyaltyCard {
   lastOrderAt: string | null;
   spent: number;
 }
+
+/** Metas de um cartão: as de boas-vindas valem só no 1º cartão de quem é cliente novo. */
+export const goalsFor = (cfg: LoyaltyConfig, cycleNo: number, returning: boolean) => (returning || cycleNo > 1 ? cfg.returning_rewards : cfg.rewards);
 
 export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUse[], cfg: LoyaltyConfig, now = new Date(), start: LoyaltyStart | null = null): LoyaltyCard {
   const valid = orders.filter((o) => orderCounts(o, cfg)).sort((a, b) => a.at.localeCompare(b.at));
@@ -200,19 +217,20 @@ export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUs
   }
   for (let c = 1; c <= cycleNo; c += 1) {
     const reached = c < cycleNo ? cycle : inCycle;
-    for (const r of cfg.rewards) {
+    for (const r of goalsFor(cfg, c, Boolean(start))) {
       if (r.at > reached || (c === 1 && r.at <= startDone)) continue;
       const use = rewardUses.find((u) => u.cycle_no === c && u.reward_at === r.at);
       rewards.push({ at: r.at, label: r.label, cycleNo: c, used: Boolean(use), useId: use?.id });
     }
   }
-  const nextReward = cfg.rewards.find((r) => r.at > inCycle) ?? null;
+  const goals = goalsFor(cfg, cycleNo, Boolean(start));
+  const nextReward = goals.find((r) => r.at > inCycle) ?? null;
   const next = nextReward ? { at: nextReward.at, label: nextReward.label, missing: nextReward.at - inCycle } : null;
 
   const cash = cashbackLedger(orders, uses, cfg.cashback_days, now);
 
   return {
-    phone, name, purchases, orders: valid.length, cycleNo, inCycle, next, rewards,
+    phone, name, purchases, orders: valid.length, cycleNo, inCycle, returning: Boolean(start), goals, next, rewards,
     available: rewards.filter((r) => !r.used),
     cashbackEarned: cash.earned, cashbackUsed: cash.used, cashbackExpired: cash.expired, cashbackBalance: cash.balance,
     nextExpiry: cash.expiresAt ? { date: cash.expiresAt, amount: cash.balance } : null,
@@ -232,13 +250,14 @@ export function buildCards(orders: LoyaltyOrder[], uses: (LoyaltyUse & { phone: 
     byPhone.set(p, list);
   }
   const startOf = new Map(starts.map((s) => [s.phone, s]));
-  for (const phone of startOf.keys()) if (!byPhone.has(phone)) byPhone.set(phone, []);
+  // Antigo com o cartão zerado só aparece depois de comprar de novo
+  for (const s of starts) if ((s.done > 0 || s.rewards > 0) && !byPhone.has(s.phone)) byPhone.set(s.phone, []);
   // Agrupado uma vez: são milhares de clientes
   const usesOf = new Map<string, LoyaltyUse[]>();
   for (const u of uses) { const p = normalizePhone(u.phone); usesOf.set(p, [...(usesOf.get(p) ?? []), u]); }
   return [...byPhone.entries()]
     .map(([phone, list]) => buildCard(phone, list, usesOf.get(phone) ?? [], cfg, now, startOf.get(phone)))
-    .filter((c) => c.orders > 0 || startOf.has(c.phone))
+    .filter((c) => c.purchases > 0 || c.rewards.length > 0)
     .sort((a, b) => (b.lastOrderAt ?? '').localeCompare(a.lastOrderAt ?? ''));
 }
 
@@ -250,7 +269,7 @@ export function daysSince(iso: string | null, now = new Date()): number | null {
 export function progressText(card: LoyaltyCard, cfg: LoyaltyConfig): string {
   const parts: string[] = [];
   if (card.available.length) parts.push(`Você tem ${card.available.length === 1 ? 'um prêmio' : `${card.available.length} prêmios`}: ${[...new Set(card.available.map((r) => r.label.toLowerCase()))].join(', ')}. Peça para usar no próximo pedido.`);
-  if (card.next) parts.push(`Faltam ${card.next.missing} ${card.next.missing === 1 ? 'compra' : 'compras'} para: ${card.next.label.toLowerCase()}.`);
+  if (card.next) parts.push(`${card.next.missing === 1 ? 'Falta 1 compra' : `Faltam ${card.next.missing} compras`} para: ${card.next.label.toLowerCase()}.`);
   if (cfg.double_weekdays.length) parts.push(`${cfg.double_weekdays.map((d) => WEEKDAY_NAMES[d]?.toLowerCase()).join(' e ')} a compra vale em dobro.`.replace(/^./, (c) => c.toUpperCase()));
   return parts.join(' ');
 }

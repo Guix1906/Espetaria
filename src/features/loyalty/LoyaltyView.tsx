@@ -15,7 +15,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { useStockStore } from '../../stores/useStockStore';
 import {
   DEFAULT_LOYALTY, WEEKDAY_NAMES, buildCards, daysSince, normalizeLoyalty,
-  type LoyaltyCard, type LoyaltyConfig, type LoyaltyOrder, type LoyaltyStart, type LoyaltyUse,
+  type LoyaltyCard, type LoyaltyConfig, type LoyaltyOrder, type LoyaltyReward, type LoyaltyStart, type LoyaltyUse,
 } from './loyalty';
 import { LoyaltyPerformance } from './LoyaltyPerformance';
 import { SectionTabs } from '../../components/ui/SectionTabs';
@@ -48,6 +48,8 @@ export async function loadLoyalty(days = 400) {
     uses: uses.map<Use>((u) => ({ id: u.id, phone: u.phone, kind: u.kind, reward_at: u.reward_at, cycle_no: u.cycle_no, amount: Number(u.amount), at: u.created_at, orderId: u.delivery_order_id })),
   };
 }
+
+const goalsText = (list: LoyaltyReward[]) => list.map((r) => `${r.at}ª ${r.label.toLowerCase()}`).join(' · ') || 'sem prêmio';
 
 /** Aba Fidelidade da tela Clientes (Sanduba do Del): cartão, prêmios e cashback. */
 export function LoyaltyView() {
@@ -92,7 +94,9 @@ export function LoyaltyView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-0.5 text-sm text-ink-muted">
           <p>{cfg.cashback_enabled ? `Cashback ligado: ${toText(cfg.cashback_pct)}% por ${cfg.cashback_days} dias${cfg.cashback_online_only ? ', só em pedido pago online' : ''}.` : 'Cashback desligado.'}</p>
-          <p>{cfg.enabled ? `Cartão de ${cfg.cycle} compras · ${cfg.rewards.map((r) => `${r.at}ª: ${r.label.toLowerCase()}`).join(' · ')}` : 'Cartão de compras desligado: o cliente não vê os pontos no cardápio.'}</p>
+          {!cfg.enabled && <p>Cartão de compras desligado: o cliente não vê os pontos no cardápio.</p>}
+          <p>Cliente novo, 1º cartão: {goalsText(cfg.rewards)}</p>
+          <p>Cliente antigo e 2º cartão em diante: {goalsText(cfg.returning_rewards)}</p>
         </div>
         <div className="flex gap-2">
           <Button variant="ghost" onClick={() => void reload()}><RefreshCw className="mr-1 inline h-4 w-4" />Atualizar</Button>
@@ -190,13 +194,13 @@ export function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }:
 
   return (
     <Dialog label={`Fidelidade de ${card.name || maskPhone(card.phone)}`} onClose={onClose}>
-      <Panel title={card.name || 'Sem nome'} subtitle={`${maskPhone(card.phone)} · ${card.orders} pedidos · ${formatBRL(card.spent)} em produtos`} onClose={onClose}
+      <Panel title={card.name || 'Sem nome'} subtitle={`${maskPhone(card.phone)} · ${card.returning ? 'cliente antigo' : 'cliente novo'} · ${card.orders} pedidos aqui · ${formatBRL(card.spent)} em produtos`} onClose={onClose}
         footer={<Button variant="secondary" onClick={onClose}>Fechar</Button>}>
         <div>
           <p className="text-sm text-ink">Cartão {card.cycleNo > 1 ? `(${card.cycleNo}ª volta) ` : ''}<span className="font-mono">{card.inCycle}/{cfg.cycle}</span>{card.next && ` · faltam ${card.next.missing} para ${card.next.label.toLowerCase()}`}</p>
           <div className="mt-2 flex flex-wrap gap-1" aria-hidden="true">
             {Array.from({ length: cfg.cycle }, (_, i) => (
-              <span key={i} className={`flex h-7 w-7 items-center justify-center rounded text-xs font-mono ${i < card.inCycle ? 'bg-brand-600 text-white' : 'bg-surface-muted text-ink-muted'} ${cfg.rewards.some((r) => r.at === i + 1) ? 'ring-2 ring-brand-300' : ''}`}>{i + 1}</span>
+              <span key={i} className={`flex h-7 w-7 items-center justify-center rounded text-xs font-mono ${i < card.inCycle ? 'bg-brand-600 text-white' : 'bg-surface-muted text-ink-muted'} ${card.goals.some((r) => r.at === i + 1) ? 'ring-2 ring-brand-300' : ''}`}>{i + 1}</span>
             ))}
           </div>
         </div>
@@ -263,6 +267,27 @@ const FIELD_LABEL = 'mb-1 block text-sm text-ink-muted';
 const toText = (v: number) => String(v).replace('.', ',');
 const toNum = (v: string) => { const n = Number(v.replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : NaN; };
 
+type Goal = { at: string; label: string };
+const toGoals = (list: LoyaltyReward[]): Goal[] => list.map((r) => ({ at: String(r.at), label: r.label }));
+
+function GoalsEditor({ title, list, onChange }: { title: string; list: Goal[]; onChange: (list: Goal[]) => void }) {
+  const set = (i: number, change: Partial<Goal>) => onChange(list.map((x, j) => (j === i ? { ...x, ...change } : x)));
+  return (
+    <section>
+      <h3 className={SECTION}>{title}</h3>
+      <div className="mb-1 grid grid-cols-[88px_1fr] gap-2 text-sm text-ink-muted"><span>Na compra</span><span>O cliente ganha</span></div>
+      <div className="space-y-2">
+        {list.map((r, i) => (
+          <div key={i} className="grid grid-cols-[88px_1fr] gap-2">
+            <input className={INPUT} inputMode="numeric" aria-label={`${title}, meta ${i + 1}: número da compra`} value={r.at} onChange={(e) => set(i, { at: e.target.value.replace(/\D/g, '') })} />
+            <input className={INPUT} aria-label={`${title}, meta ${i + 1}: prêmio`} value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: () => void; onSaved: () => Promise<void> }) {
   const [enabled, setEnabled] = useState(cfg.enabled);
   const [cashOn, setCashOn] = useState(cfg.cashback_enabled);
@@ -272,7 +297,8 @@ function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: (
   const [days, setDays] = useState(cfg.double_weekdays);
   const [chosen, setChosen] = useState(cfg.reward_products);
   // Números ficam como texto enquanto se digita (aceita "1,5" sem pular o vírgula)
-  const [rewards, setRewards] = useState(cfg.rewards.map((r) => ({ at: String(r.at), label: r.label })));
+  const [rewards, setRewards] = useState(() => toGoals(cfg.rewards));
+  const [returning, setReturning] = useState(() => toGoals(cfg.returning_rewards));
   const [nums, setNums] = useState({ cashback_pct: toText(cfg.cashback_pct), cashback_min_use: toText(cfg.cashback_min_use), min_order: toText(cfg.min_order) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -281,18 +307,18 @@ function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: (
   const shownProducts = products
     .filter((p) => p.name.toLowerCase().includes(filter.trim().toLowerCase()))
     .sort((a, b) => Number(chosen.includes(b.id)) - Number(chosen.includes(a.id)) || a.name.localeCompare(b.name));
-  const cycle = Math.max(...rewards.map((r) => Number(r.at) || 0), 1);
+  const cycle = Math.max(...[...rewards, ...returning].map((r) => Number(r.at) || 0), 1);
 
   const save = async () => {
-    const parsed = rewards.map((r) => ({ at: Math.round(Number(r.at)), label: r.label.trim() }));
-    if (parsed.some((r) => !(r.at > 0) || !r.label)) return setError('Cada meta precisa do número da compra e do prêmio.');
-    if (new Set(parsed.map((r) => r.at)).size !== parsed.length) return setError('Duas metas estão na mesma compra.');
+    const lists = [rewards, returning].map((list) => list.map((r) => ({ at: Math.round(Number(r.at)), label: r.label.trim() })));
+    if (lists.flat().some((r) => !(r.at > 0) || !r.label)) return setError('Cada meta precisa do número da compra e do prêmio.');
+    if (lists.some((list) => new Set(list.map((r) => r.at)).size !== list.length)) return setError('Duas metas estão na mesma compra.');
     const values = Object.fromEntries(Object.entries(nums).map(([k, v]) => [k, toNum(v)])) as Record<keyof typeof nums, number>;
     if (Object.values(values).some(Number.isNaN)) return setError('Confira os números: só algarismos, com vírgula se precisar.');
     setError(null);
     setBusy(true);
     const ok = await callRpc('save_loyalty_settings', {
-      p_loyalty: normalizeLoyalty({ ...cfg, ...values, enabled, cashback_enabled: cashOn, cashback_online_only: cashOnline, cashback_days: cashDays, count_pickup: countPickup, double_weekdays: days, reward_products: chosen, rewards: parsed, cycle: Math.max(...parsed.map((r) => r.at)) }),
+      p_loyalty: normalizeLoyalty({ ...cfg, ...values, enabled, cashback_enabled: cashOn, cashback_online_only: cashOnline, cashback_days: cashDays, count_pickup: countPickup, double_weekdays: days, reward_products: chosen, rewards: lists[0]!, returning_rewards: lists[1]!, cycle: Math.max(...lists.flat().map((r) => r.at)) }),
     }, 'fidelidade');
     setBusy(false);
     if (ok !== null) await onSaved();
@@ -332,20 +358,8 @@ function RulesDialog({ cfg, onClose, onSaved }: { cfg: LoyaltyConfig; onClose: (
           <input type="checkbox" className="h-6 w-6 shrink-0 accent-brand-600" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         </label>
 
-        <section>
-          <h3 className={SECTION}>Metas do cartão ({cycle} compras)</h3>
-          <div className="mb-1 grid grid-cols-[88px_1fr] gap-2 text-sm text-ink-muted"><span>Na compra</span><span>O cliente ganha</span></div>
-          <div className="space-y-2">
-            {rewards.map((r, i) => (
-              <div key={i} className="grid grid-cols-[88px_1fr] gap-2">
-                <input className={INPUT} inputMode="numeric" aria-label={`Meta ${i + 1}: número da compra`} value={r.at}
-                  onChange={(e) => setRewards((list) => list.map((x, j) => (j === i ? { ...x, at: e.target.value.replace(/\D/g, '') } : x)))} />
-                <input className={INPUT} aria-label={`Meta ${i + 1}: prêmio`} value={r.label}
-                  onChange={(e) => setRewards((list) => list.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <GoalsEditor title="Cliente novo: 1º cartão" list={rewards} onChange={setRewards} />
+        <GoalsEditor title="Cliente antigo e 2º cartão em diante" list={returning} onChange={setReturning} />
 
         <section>
           <h3 className={SECTION}>O que conta no cartão</h3>

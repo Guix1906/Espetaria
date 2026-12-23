@@ -61,6 +61,35 @@ describe('fidelidade', () => {
     expect([full.cycleNo, full.inCycle, full.available.map((r) => r.at)]).toEqual([2, 0, [20]]);
   });
 
+  it('cliente novo: 5ª, 10ª e 20ª no 1º cartão; do 2º em diante só 10ª e 20ª', () => {
+    const mondays = (n: number) => Array.from({ length: n }, (_, i) => ({ ...order(1), at: new Date(Date.UTC(2026, 0, 5 + i * 7, 18)).toISOString() }));
+    const won = (n: number) => buildCard('x', mondays(n), [], cfg, now).available.map((r) => `${r.cycleNo}:${r.at} ${r.label}`);
+    expect(won(20)).toEqual(['1:5 Batata grátis', '1:10 30% de desconto em um lanche', '1:20 50% de desconto em um lanche']);
+    expect(won(25)).toHaveLength(3); // 5ª do 2º cartão não dá nada
+    expect(won(30).slice(3)).toEqual(['2:10 Batata de cortesia']);
+    expect(won(40).slice(3)).toEqual(['2:10 Batata de cortesia', '2:20 50% de desconto em um lanche']);
+    expect(buildCard('x', mondays(3), [], cfg, now)).toMatchObject({ returning: false, next: { at: 5, missing: 2 } });
+  });
+
+  it('cliente antigo não ganha as boas-vindas, mesmo com o cartão zerado', () => {
+    const zero = { done: 0, rewards: 0 };
+    const five = buildCard('x', [order(1), order(5), order(6), order(7), order(8)], [], cfg, now, zero);
+    expect([five.inCycle, five.available.length]).toEqual([5, 0]);
+    expect(five).toMatchObject({ returning: true, next: { at: 10, label: 'Batata de cortesia', missing: 5 } });
+    // Passou da 10ª no Anota: não ganha a batata, só os 50%
+    expect(buildCard('x', [order(7)], [], cfg, now, { done: 12, rewards: 0 }).available).toEqual([]);
+    expect(buildCard('x', [order(7)], [], cfg, now, { done: 19, rewards: 0 }).available.map((r) => r.label)).toEqual(['50% de desconto em um lanche']);
+    // Zerado e sem compra nova não entra na lista, mas continua sendo antigo quando compra
+    expect(buildCards([], [], cfg, now, [{ phone: '99900000003', ...zero }])).toEqual([]);
+    expect(buildCards([{ ...order(7), phone: '99900000003' }], [], cfg, now, [{ phone: '99900000003', ...zero }])[0]!.returning).toBe(true);
+  });
+
+  it('regra salva antes da divisão ganha as metas dos antigos sozinha', () => {
+    const old = normalizeLoyalty({ enabled: true, rewards: [{ at: 20, label: 'X' }] });
+    expect(old.returning_rewards.map((r) => r.at)).toEqual([10, 20]);
+    expect(normalizeLoyalty({ returning_rewards: [{ at: 30, label: 'Y' }] }).cycle).toBe(30);
+  });
+
   it('prêmios já ganhos no Anota ficam guardados e são usados um a um', () => {
     const start = { done: 3, rewards: 2 };
     expect(buildCard('x', [], [], cfg, now, start).available).toHaveLength(2);

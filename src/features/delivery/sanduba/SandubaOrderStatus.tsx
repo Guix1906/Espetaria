@@ -99,7 +99,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
       {card && card.purchases > 0 && (
         <section className="sd-card">
           <h2>Seu cartão fidelidade</h2>
-          <p>{card.inCycle > 0 ? <><b>Você tem {card.inCycle} de {card.cycle} pedidos.</b> {card.missing === 1 ? 'Falta 1' : `Faltam ${card.missing}`} para completar o cartão.</> : <b>Você completou o cartão de {card.cycle} pedidos!</b>} {card.progress}</p>
+          <p>{card.inCycle > 0 ? <><b>Você tem {card.inCycle} de {card.cycle} pedidos.</b>{!card.nextIsLast && ` Faltam ${card.missing} para completar o cartão.`}</> : <b>Você completou o cartão de {card.cycle} pedidos!</b>} {card.progress}</p>
           {card.cycle <= 30 && <div className="sd-stamps" aria-hidden="true">{Array.from({ length: card.cycle }, (_, i) => <i key={i} className={i < card.inCycle ? `is-on ${i === card.inCycle - 1 ? 'is-last' : ''}` : undefined} />)}</div>}
         </section>
       )}

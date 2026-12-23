@@ -13,7 +13,7 @@ interface CardResponse {
 }
 
 export interface CashbackView { enabled: boolean; balance: number; expiresAt: string | null; pct: number; days: number; minUse: number; onlineOnly: boolean }
-interface CardView { purchases: number; missing: number; inCycle: number; cycle: number; progress: string; text: string }
+interface CardView { nextIsLast: boolean; purchases: number; missing: number; inCycle: number; cycle: number; progress: string; text: string }
 
 interface LoyaltyInfo { card: CardView | null; cashback: CashbackView | null }
 const NOTHING: LoyaltyInfo = { card: null, cashback: null };
@@ -44,8 +44,8 @@ export function useLoyalty(phone: string, countOpenOrders = false): LoyaltyInfo 
       const uses: LoyaltyUse[] = (res.uses ?? []).map((u) => ({ ...u, amount: Number(u.amount) }));
       const card = buildCard(digits, orders, uses, cfg, new Date(), res.start ?? null);
       const progress = progressText(card, cfg);
-      setView({ cashback, card: { purchases: card.purchases, missing: cfg.cycle - card.inCycle, inCycle: card.inCycle, cycle: cfg.cycle, progress, text: card.purchases === 0 && !card.available.length
-        ? `Programa de fidelidade: a cada compra você junta pontos no cartão. Na ${cfg.rewards[0]?.at ?? 5}ª compra: ${(cfg.rewards[0]?.label ?? '').toLowerCase()}.`
+      setView({ cashback, card: { nextIsLast: card.next?.at === cfg.cycle, purchases: card.purchases, missing: cfg.cycle - card.inCycle, inCycle: card.inCycle, cycle: cfg.cycle, progress, text: card.purchases === 0 && !card.available.length
+        ? `Programa de fidelidade: a cada compra você junta pontos no cartão. Na ${card.next?.at ?? cfg.cycle}ª compra: ${(card.next?.label ?? '').toLowerCase()}.`
         : `Seu cartão fidelidade: ${card.inCycle} de ${cfg.cycle}. ${progress}` } });
     }, 500);
     return () => { alive = false; window.clearTimeout(timer); };
