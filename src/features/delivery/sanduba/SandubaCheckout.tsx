@@ -79,8 +79,10 @@ export function SandubaBag({ cart, subtotal, isOpen, error, feeNote, suggestions
 }
 
 type Mode = 'DELIVERY' | 'DINE_IN' | 'PICKUP';
-interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string }
+interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string }
 type FieldKey = 'name' | 'phone' | 'neighborhood' | 'street' | 'number';
+type OptionalKey = 'complement' | 'reference' | 'courierNote';
+const isOptional = (key: string): key is OptionalKey => ['complement', 'reference', 'courierNote'].includes(key);
 
 interface CheckoutProps {
   cart: BagLine[]; subtotal: number; fee: number; feeKnown: boolean; total: number;
@@ -117,8 +119,8 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
     field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     field?.focus({ preventScroll: true });
   };
-  const field = (key: FieldKey | 'complement', label: ReactNode, control: ReactNode, hint?: ReactNode) => {
-    const problem = key === 'complement' ? undefined : problems[key];
+  const field = (key: FieldKey | OptionalKey, label: ReactNode, control: ReactNode, hint?: ReactNode) => {
+    const problem = isOptional(key) ? undefined : problems[key];
     return (
       <div className={`sd-f ${problem && tried ? 'is-bad' : !problem && customer[key].trim() ? 'is-ok' : ''}`}>
         <label htmlFor={`pm-${key}`}>{label}</label>
@@ -128,7 +130,7 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
       </div>
     );
   };
-  const text = (key: FieldKey | 'complement', props: React.InputHTMLAttributes<HTMLInputElement>) => <input id={`pm-${key}`} value={customer[key]} onChange={(e) => saveCustomer({ [key]: e.target.value })} {...props} />;
+  const text = (key: FieldKey | OptionalKey, props: React.InputHTMLAttributes<HTMLInputElement>) => <input id={`pm-${key}`} value={customer[key]} onChange={(e) => saveCustomer({ [key]: e.target.value })} {...props} />;
 
   return (
     <div className="sd-page">
@@ -157,7 +159,9 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
                   {field('street', 'Rua', text('street', { autoComplete: 'address-line1' }))}
                   {field('number', 'Número', text('number', { inputMode: 'numeric', autoComplete: 'address-line2' }))}
                 </div>
-                {field('complement', <>Complemento ou referência <i>(opcional)</i></>, text('complement', { autoComplete: 'address-line3', placeholder: 'Ex.: perto da praça' }))}
+                {field('complement', <>Complemento <i>(opcional)</i></>, text('complement', { autoComplete: 'address-line3', maxLength: 80, placeholder: 'Ex.: casa azul, portão branco' }))}
+                {field('reference', <>Ponto de referência <i>(opcional)</i></>, text('reference', { autoComplete: 'off', maxLength: 120, placeholder: 'Ex.: perto da praça' }))}
+                {field('courierNote', <>Recado para o entregador <i>(opcional)</i></>, text('courierNote', { autoComplete: 'off', maxLength: 140, placeholder: 'Ex.: campainha quebrada, ligar' }), <p className="sd-hint">Sai no cupom da entrega. Observação do lanche fica no próprio item.</p>)}
               </>
             )}
           </section>

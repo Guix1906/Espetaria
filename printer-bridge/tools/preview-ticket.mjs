@@ -1,6 +1,6 @@
 // Prévia em imagem de um cupom (como sai na térmica de 80 mm), sem imprimir.
 // Rodar na RAIZ do projeto (usa o sharp do site):
-//   node printer-bridge/tools/preview-ticket.mjs <saida.png>
+//   node printer-bridge/tools/preview-ticket.mjs <saida.png> [dinheiro] [cozinha|mesa|local|retirada]
 // Usa um pedido de delivery de exemplo e as configurações de cupom do Sanduba (LOGO_FILE).
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -9,25 +9,31 @@ import { loadConfig } from '../src/config.js';
 import { buildTicket } from '../src/tickets.js';
 
 const sharp = createRequire(path.resolve('package.json'))('sharp');
+const QR = createRequire(path.resolve('package.json'))('qrcode');
 const out = process.argv[2] || 'cupom-previa.png';
 const here = path.dirname(fileURLToPath(import.meta.url));
 process.chdir(path.resolve(here, '..'));
 
-const cfg = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null, deliveryEta: '40–55 min' };
+const cfg = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null, deliveryEta: '40–55 min', pickupEta: '30–40 min', city: 'LAGO DA PEDRA - MA' };
+const flags = process.argv.slice(3);
 const now = new Date().toISOString();
 const job = {
-  kind: 'ORDER', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 64624, customer_name: 'Cliente Exemplo', created_at: now,
+  kind: 'DELIVERY_SUMMARY', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 64624, customer_name: 'Cliente Exemplo', created_at: now,
   items: [
-    { name: 'Combo Costela', quantity: 1, unit_price: 45, notes: 'sem cebola' },
-    { name: 'Maria Bonita', quantity: 1, unit_price: 25 },
+    { name: 'Texas', quantity: 1, unit_price: 32, doneness: 'AO_PONTO', notes: 'sem cebola' },
+    { name: 'Pizza Grande: Lampião + Churrasco', quantity: 1, unit_price: 80 },
+    { name: 'Refrigerante Lata 350 ml', quantity: 2, unit_price: 6, notes: 'Jesus' },
   ],
-  drink_names: ['Combo Costela'],
   payload: { order_type: 'DELIVERY' },
   delivery: { customer_name: 'Cliente Exemplo', phone: '99900000000', address_street: 'Rua Exemplo', address_number: '140',
-    address_complement: 'Casa azul', address_neighborhood: 'Centro', address_reference: 'Perto da padaria',
-    subtotal: 70, delivery_fee: 5, total: 75, created_at: now,
-    ...(process.argv[3] === 'dinheiro' ? { payment_method: 'DINHEIRO', cash_change_for: 100, paid_at: null } : { payment_method: 'PIX', paid_at: now }) },
+    address_complement: 'Casa azul', address_neighborhood: 'Centro', address_reference: 'Perto da padaria', notes: 'Campainha quebrada, ligar ao chegar',
+    subtotal: 124, delivery_fee: 5, total: 129, created_at: now,
+    ...(flags.includes('dinheiro') ? { payment_method: 'DINHEIRO', cash_change_for: 150, paid_at: null } : { payment_method: 'PIX', paid_at: now }) },
 };
+if (flags.includes('cozinha')) job.kind = 'ORDER';
+if (flags.includes('retirada')) job.payload.order_type = 'PICKUP';
+if (flags.includes('mesa')) Object.assign(job, { kind: 'ORDER', origin: 'SALAO', table_number: 7, payload: { waiter: 'Lucas' }, delivery: undefined });
+if (flags.includes('local')) Object.assign(job, { kind: 'ORDER', origin: 'SALAO', table_number: 901, payload: { waiter: 'Administrador', order_notes: 'PEDIDO DO CLIENTE (QR DA MESA)' }, delivery: undefined });
 const receipt = buildTicket(job, cfg);
 
 // 80 mm = 576 pontos; fonte A = 12 x 24 pontos (48 colunas)
@@ -35,6 +41,7 @@ const W = 576, CW = 12, CHH = 24, MARGIN = 16;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const svgParts = []; const images = []; let y = MARGIN;
 for (const l of receipt.styled) {
+  if (l.qr) { const s = 200; images.push({ input: await QR.toBuffer(l.qr, { width: s, margin: 0 }), top: Math.round(y), left: (W - s) / 2 }); y += s + 8; continue; }
   if (l.image) {
     const bpr = l.image.readUInt16LE(0), h = l.image.readUInt16LE(2), w = bpr * 8;
     const px = Buffer.alloc(w * h);

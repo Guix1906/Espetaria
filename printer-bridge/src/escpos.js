@@ -192,6 +192,22 @@ export class Receipt {
     return this;
   }
 
+  /** QR Code desenhado pela própria impressora (GS ( k, modelo 2). Impressora sem esse recurso só ignora o comando. */
+  qr(text, { module = 5 } = {}) {
+    const data = Buffer.from(String(text), 'utf8');
+    const len = data.length + 3;
+    const fn = (...bytes) => this.bytes.push(GS, 0x28, 0x6b, ...bytes);
+    fn(0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
+    fn(0x03, 0x00, 0x31, 0x43, module);
+    fn(0x03, 0x00, 0x31, 0x45, 0x31);
+    fn(len & 0xff, len >> 8, 0x31, 0x50, 0x30, ...data);
+    fn(0x03, 0x00, 0x31, 0x51, 0x30);
+    this.bytes.push(0x0a);
+    this.textLines.push(this.formatForText('[ QR CODE ]', this.columns));
+    this.styled.push({ qr: String(text), align: this.currentAlign });
+    return this;
+  }
+
   /** Bip da impressora (modelos Epson com buzzer: ESC ( A) */
   beep() {
     this.bytes.push(ESC, 0x28, 0x41, 0x04, 0x00, 0x30, 0x30, 0x03, 0x02);

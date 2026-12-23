@@ -111,11 +111,15 @@ export function buildTicket(job, config) {
   const sectorTitle = SECTOR_TITLES[job.sector] || job.sector;
   const payload = job.payload || {};
 
-  // Sanduba: produção, conferência e via do motoboy saem no MESMO modelo (dois modelos confundiam o motoboy, 21/12)
-  if (config.logo && job.origin === 'DELIVERY' && ['ORDER', 'DELIVERY_SUMMARY', 'DRIVER'].includes(job.kind)) {
+  // Sanduba (modelo aprovado pelo dono em 23/12): cozinha recebe só o que preparar; conferência e motoboy, o cupom do cliente
+  if (config.logo && job.kind === 'ORDER') {
     const tpl = resolveTemplates(config.templates)[job.sector === 'GRILL' ? 'GRILL' : 'KITCHEN'];
-    const copies = job.kind === 'ORDER' ? Math.min(Math.max(Number(tpl.copies) || 1, 1), 3) : 1;
-    for (let i = 0; i < copies; i++) brandedDeliveryTicket(r, job, config, tpl);
+    const copies = Math.min(Math.max(Number(tpl.copies) || 1, 1), 3);
+    for (let i = 0; i < copies; i++) brandedKitchenTicket(r, job, config, tpl);
+    return r;
+  }
+  if (config.logo && job.origin === 'DELIVERY' && ['DELIVERY_SUMMARY', 'DRIVER'].includes(job.kind)) {
+    brandedCustomerTicket(r, job, config);
     return r;
   }
 
@@ -235,93 +239,135 @@ export function hasDrink(job) {
   return (job.items || []).some((i) => i.sector === 'BAR' || DRINK.test(`${i.name || ''} ${i.notes || ''}`) || (job.drink_names || []).includes(i.name));
 }
 
-const ONLINE = { PIX: 'Pix', CARTAO_ONLINE: 'Cartão', CREDITO: 'Crédito', DEBITO: 'Débito' };
-const ON_DELIVERY = { PIX: 'Pix', DINHEIRO: 'Dinheiro', CARTAO_ENTREGA: 'Cartão', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Crédito', DEBITO: 'Débito' };
+/** Faixa preta: letra dobrada quando cabe; senão só altura dupla (papel de 58 mm, valor grande). */
+const strip = (r, text) => r.banner(text, { size: text.length <= Math.floor(r.columns / 2) ? 2 : 3 });
+/** "Nome ........ 32,00" em uma linha; nome comprido quebra e o preço fica embaixo, à direita. */
+function priced(r, name, price) {
+  if (name.length + price.length + 1 <= r.columns) return r.pair(name, price);
+  return r.line(name).pair('', price);
+}
+/** Textos que o sistema põe na observação do pedido: não são recado do cliente para a cozinha. */
+const SYSTEM_NOTE = /^(PEDIDO DO CLIENTE|CARDÁPIO ·|CONSUMO LOCAL ·|CONSUMIR NO LOCAL)/i;
+const itemTitle = (name) => pizzaParts(name).title.replace(/ \(\d+ sabores\)$/, '');
+
+function reprintMark(r, job) {
+  if (!job.is_reprint) return;
+  r.align('center').size(1).invert().bold().line(' 2ª VIA ').bold(false).invert(false);
+  if (job.reprint_reason) r.line(job.reprint_reason);
+}
+
+/** Cozinha do Sanduba: de onde é o pedido, o número e os itens com ponto e observação em destaque. Sem preço nem endereço. */
+export function brandedKitchenTicket(r, job, config, tpl = {}) {
+  const payload = job.payload || {};
+  const local = isLocalTableJob(job) || (job.origin === 'DELIVERY' && isDineIn(job));
+  const where = local ? 'CONSUMO LOCAL' : job.origin !== 'DELIVERY' ? `MESA ${job.table_number ?? '-'}` : isPickup(job) ? 'RETIRADA' : 'ENTREGA';
+  const note = String(payload.order_notes || '').trim();
+  const byCustomer = /^(PEDIDO DO CLIENTE|CARDÁPIO ·)/i.test(note);
+
+  reprintMark(r, job);
+  r.align('left').size(1).pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.delivery?.created_at || job.created_at).replace(',', ''));
+  strip(r, where);
+  r.align('center').size(2).bold().line(`PEDIDO ${job.order_number}`);
+  const name = job.delivery?.customer_name || job.customer_name;
+  if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
+  else r.bold(false).size(3).line(byCustomer ? 'Pedido pelo celular do cliente' : payload.waiter ? `Garçom: ${payload.waiter}` : '');
+  r.size(1).align('left').divider('=');
+
+  const items = job.items || [];
+  items.forEach((item, index) => {
+    r.size(2).bold().line(`${item.quantity}x ${itemTitle(item.name)}`).size(3);
+    for (const flavor of pizzaParts(item.name).flavors) r.line(`     ${flavor}`);
+    // O ponto sai sempre: o modelo padrão da cozinha vinha com ele desligado e ninguém via
+    if (item.doneness) r.line(`     PONTO: ${DONENESS[item.doneness] || item.doneness}`);
+    if (item.notes) r.invert().line(` OBS: ${String(item.notes).toUpperCase()} `).invert(false);
+    r.bold(false).size(1);
+    if (index < items.length - 1) r.divider();
+  });
+  r.divider('=');
+  // Em entrega/retirada a observação do pedido é recado para o motoboy (sai no cupom do cliente)
+  if (note && job.origin !== 'DELIVERY' && !SYSTEM_NOTE.test(note)) r.size(3).bold().line(`OBS DO PEDIDO: ${note.toUpperCase()}`).bold(false).size(1).divider('=');
+  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  r.align('center').line(`${total} ${total === 1 ? 'item' : 'itens'}`).align('left');
+  if (tpl.beep || config.beepOnOrder) r.beep();
+  r.feed(2).cut();
+}
+
+/** Endereço no mapa: rua, número, bairro e cidade (Configurações). */
+export function mapsUrl(d, city) {
+  const place = [d.address_street, d.address_number, d.address_neighborhood, city].map((v) => String(v || '').trim()).filter(Boolean).join(', ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+}
 
 /**
- * Cupom de delivery das lojas com marca (LOGO_FILE, Sanduba do Del). A ORDEM é a que o motoboy já
- * conhece do sistema antigo (foto do dono, 21/12): PARA ENTREGA, previsão, Pedido grande, Itens com
- * preço, Cliente, Pagamento com "Não cobrar"/"Cobrar do cliente" e totais. A CARA é da loja: logo,
- * faixas pretas nos títulos e agradecimento (o dono não quer cópia). Tem bebida: aviso BEBIDA.
+ * Cupom do cliente no Sanduba (conferência do balcão e via do motoboy), na ordem em que é usado na rua:
+ * pedido e horário, cliente, endereço completo, observação, COBRAR ou JÁ PAGO, itens e o mapa em QR Code.
  */
-export function brandedDeliveryTicket(r, job, config, tpl = {}) {
+export function brandedCustomerTicket(r, job, config) {
   const payload = job.payload || {};
-  // Na produção os dados do cliente vêm de job.delivery; na conferência e na via do motoboy, do payload
   const d = { ...payload, ...(job.delivery || {}) };
   const pickup = isPickup(job);
   const dineIn = isDineIn({ ...job, delivery: d });
-  const items = job.items || [];
-  // Letra base em altura dupla: a normal ficava pequena para ler na rua (pedido do dono, 21/12)
-  const BASE = 3;
-  const section = (title) => r.size(1).feed(1).banner(title.toUpperCase(), { size: BASE }).size(BASE);
+  const small = (title) => r.align('left').size(1).line(title);
 
-  if (job.is_reprint) r.align('center').invert().bold().line(' 2ª VIA ').bold(false).invert(false);
+  reprintMark(r, job);
   r.align('center');
   if (config.logo) r.image(config.logo);
-  r.bold().line(`* ${String(config.restaurantName || '').toUpperCase()} *`).bold(false);
-  r.banner(dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA' : 'PARA ENTREGA', { size: 2 }).size(BASE);
+  strip(r, dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA NA LOJA' : 'PARA ENTREGA');
+  r.align('center').size(2).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(3);
   const createdAt = d.created_at || job.created_at;
-  r.line(formatDateFull(createdAt));
-  const eta = etaRange(createdAt, pickup ? config.pickupEta : config.deliveryEta);
-  if (eta) r.line(`${pickup ? 'Pronto' : 'Entrega'} prevista: ${eta}`.replace('Pronto prevista', 'Previsão'));
-  r.size(2).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(BASE);
+  const eta = etaRange(createdAt, pickup ? config.pickupEta : config.deliveryEta).replace(' - ', ' e ');
+  r.line(eta ? `${pickup ? 'Pronto' : 'Entregar'} entre ${eta}` : formatDateFull(createdAt));
   if (d.driver_name) r.bold().line(`Motoboy: ${d.driver_name}`).bold(false);
-  r.align('left');
+  r.size(1).align('left').divider('=');
 
-  section('Itens');
-  items.forEach((item, index) => {
-    const price = item.unit_price != null ? brl(item.unit_price * item.quantity) : '';
-    const name = `(${item.quantity}) ${pizzaParts(item.name).title}`;
-    r.bold();
-    if (price && name.length + price.length + 1 <= r.columns) r.pair(name, price);
-    else { r.line(name); if (price) r.pair('', price); }
-    r.bold(false);
-    flavorLines(r, item);
-    if (tpl.show_doneness !== false && item.doneness) r.line(`   Ponto: ${DONENESS[item.doneness] || item.doneness}`);
-    if (tpl.show_notes !== false && item.notes) r.bold().line(`   Obs: ${String(item.notes).toUpperCase()}`).bold(false);
-    if (index < items.length - 1) r.align('center').size(1).line('--------').size(BASE).align('left');
-  });
-  const orderNotes = payload.order_notes || d.notes;
-  if (orderNotes && !dineIn) r.feed(1).size(3).bold().line(`OBS: ${String(orderNotes).toUpperCase()}`).bold(false).size(BASE);
-  // No lugar do carimbo vermelho: o motoboy não esquece a bebida
-  if (hasDrink(job)) r.feed(1).align('center').size(2).bold().line('*** BEBIDA ***').bold(false).size(BASE).align('left');
-
-  section('Cliente');
-  r.line(`Nome: ${d.customer_name || job.customer_name || 'Cliente'}`);
-  if (d.phone) r.line(`Telefone: ${formatPhone(d.phone)}`);
-  const hood = d.address_neighborhood || payload.neighborhood;
+  small('CLIENTE').size(2).bold().line(d.customer_name || job.customer_name || 'Cliente').bold(false).size(3);
+  if (d.phone) r.line(formatPhone(d.phone));
   if (!pickup) {
-    const address = [
-      [d.address_street, d.address_number && `N ${d.address_number}`].filter(Boolean).join(', '),
-      d.address_complement,
-      d.address_reference && `Referência: ${d.address_reference}`,
-      hood && `Bairro: ${hood}`,
-    ].filter(Boolean).join(' - ');
-    if (address) r.line(`Entrega: ${address}`);
+    r.feed(1);
+    small('ENDEREÇO').size(2).bold().line([d.address_street, d.address_number].filter(Boolean).join(', ') || '-').bold(false).size(3);
+    const hood = d.address_neighborhood || payload.neighborhood;
+    if (hood) r.bold().line(`Bairro: ${hood}`).bold(false);
+    if (d.address_complement) r.line(`Complemento: ${d.address_complement}`);
+    if (d.address_reference) r.line(`Referência: ${d.address_reference}`);
   }
+  const note = String(d.notes || payload.order_notes || '').trim();
+  if (note && !dineIn && !SYSTEM_NOTE.test(note)) r.feed(1).boxed(`OBS: ${note}`, { size: 3 });
 
-  if (d.payment_method) {
-    section('Pagamento');
-    const method = d.payment_method;
-    r.line(`Forma de Pagamento: ${d.paid_at && ONLINE[method] ? `Online - ${ONLINE[method]}` : ON_DELIVERY[method] || method}`);
-    if (d.paid_at) r.line('Pagamento já realizado');
-    if (!d.paid_at && method === 'DINHEIRO' && d.cash_change_for) {
-      r.line(`Troco para: ${brl(d.cash_change_for)}`);
-      if (d.total != null) r.bold().line(`Levar de troco: ${brl(d.cash_change_for - d.total)}`).bold(false);
+  r.size(1).feed(1);
+  const method = d.payment_method;
+  if (d.paid_at) strip(r, 'JÁ PAGO - NÃO COBRAR');
+  // PIX ainda sem confirmação não diz que está pago nem manda cobrar (pedido do dono, 03/11)
+  else if (method && method !== 'PIX') {
+    strip(r, d.total != null ? `COBRAR ${brl(d.total)}` : 'COBRAR NA ENTREGA');
+    r.align('center').size(3).bold().line(payLabel(job, method)).bold(false);
+    if (method === 'DINHEIRO' && d.cash_change_for) {
+      r.line(`Troco para ${brl(d.cash_change_for)}${d.total != null ? `: levar ${brl(d.cash_change_for - d.total)}` : ''}`);
     }
-    // PIX ainda sem confirmação não imprime aviso (pedido do dono, 03/11)
-    const notice = d.paid_at ? 'Não cobrar do cliente' : method === 'PIX' ? '' : `Cobrar do cliente${d.total != null ? `: ${brl(d.total)}` : ''}`;
-    if (notice) r.feed(1).align('center').size(3).invert().bold().line(` ${notice.toUpperCase()} `).bold(false).invert(false).size(1).align('left').feed(1).size(BASE);
   }
-  if (d.total != null) {
-    if (!d.payment_method) r.divider();
-    if (d.subtotal != null) r.pair('Subtotal:', brl(d.subtotal));
-    if (!pickup && d.delivery_fee != null) r.pair('Taxa de entrega:', brl(d.delivery_fee));
-    const value = brl(d.total);
-    r.divider().size(2).bold().line('TOTAL:'.padEnd(Math.max(7, Math.floor(r.columns / 2) - value.length)) + value).bold(false).size(BASE);
+  r.size(1).feed(1);
+
+  small('ITENS DO PEDIDO').divider();
+  for (const item of job.items || []) {
+    const price = item.unit_price != null ? Number(item.unit_price * item.quantity).toFixed(2).replace('.', ',') : '';
+    r.size(3).bold();
+    priced(r, `${item.quantity}x ${itemTitle(item.name)}`, price);
+    r.bold(false).size(1);
+    const { flavors } = pizzaParts(item.name);
+    if (flavors.length) r.line(`   ${flavors.join('  +  ')}`);
+    const extra = [item.doneness && (DONENESS[item.doneness] || item.doneness).toLowerCase(), item.notes].filter(Boolean).join(' - ');
+    if (extra) r.line(`   ${extra}`);
   }
-  r.size(1).feed(1).align('center').line('Agradecemos a preferência!').line('Volte sempre!').align('left');
-  if (job.kind === 'ORDER' && (tpl.beep || config.beepOnOrder)) r.beep();
+  // No lugar do carimbo vermelho: ninguém esquece a bebida
+  if (hasDrink(job)) r.feed(1).align('center').size(2).bold().line(pickup ? 'TEM BEBIDA' : 'LEVAR BEBIDA').bold(false).align('left').size(1);
+  r.divider();
+  if (!pickup && d.subtotal != null) r.pair('Produtos', brl(d.subtotal)).pair('Entrega', brl(d.delivery_fee));
+  if (d.total != null) r.size(3).bold().pair('TOTAL', brl(d.total)).bold(false).size(1);
+  if (method && (d.paid_at || method === 'PIX')) r.pair(d.paid_at ? 'Pago com' : 'Pagamento', payLabel(job, method));
+  if (!pickup && d.address_street) {
+    r.feed(1).align('center').qr(mapsUrl(d, config.city));
+    for (const line of r.columns >= 48 ? ['Aponte a câmera para abrir o endereço no mapa'] : ['Aponte a câmera', 'para abrir no mapa']) r.line(line);
+    r.align('left');
+  }
   r.feed(2).cut();
 }
 

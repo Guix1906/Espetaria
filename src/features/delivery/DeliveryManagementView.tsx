@@ -308,6 +308,7 @@ export const DeliveryManagementView: React.FC = () => {
               {order.address_neighborhood && ` · ${order.address_neighborhood}`}
               {order.address_complement && <span className="block text-ink-muted">{order.address_complement}</span>}
               {order.address_reference && <span className="block text-amber-800">Ref: {order.address_reference}</span>}
+              {order.notes && <span className="block font-semibold text-amber-800">Recado: {order.notes}</span>}
             </span>
             <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([`${order.address_street}, ${order.address_number}`, order.address_neighborhood, settings.address].filter(Boolean).join(', '))}`}
               target="_blank" rel="noreferrer" className="btn-secondary h-9 min-h-0 w-9 shrink-0 justify-center px-0" aria-label={`Abrir o endereço de ${order.customer_name} no mapa`} title="Abrir no mapa">

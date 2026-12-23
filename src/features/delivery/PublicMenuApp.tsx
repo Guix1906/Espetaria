@@ -135,10 +135,12 @@ function useIsDesktop() {
   return is;
 }
 
-interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string }
+/** reference e courierNote (recado para o entregador) só existem na finalização do Sanduba. */
+interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string }
+const NO_CUSTOMER: Customer = { name: '', phone: '', neighborhood: '', street: '', number: '', complement: '', reference: '', courierNote: '' };
 function loadCustomer(): Customer {
-  try { return { name: '', phone: '', neighborhood: '', street: '', number: '', complement: '', ...JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') }; }
-  catch { return { name: '', phone: '', neighborhood: '', street: '', number: '', complement: '' }; }
+  try { return { ...NO_CUSTOMER, ...JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') }; }
+  catch { return NO_CUSTOMER; }
 }
 
 /** Celular com DDD (11 dígitos, ou com 55 na frente) e sem número repetido tipo 00000000000. */
@@ -600,9 +602,10 @@ export function PublicMenuApp() {
         return;
       }
       await submitDeliveryOrder({
-        shiftId: currentShift.id, orderType, notes: isDineIn ? DINE_IN_NOTE : undefined, customerName: customer.name.trim(), phone: customer.phone.trim(),
+        shiftId: currentShift.id, orderType, notes: isDineIn ? DINE_IN_NOTE : (SANDUBA && !isPickup && customer.courierNote.trim()) || undefined, customerName: customer.name.trim(), phone: customer.phone.trim(),
         addressStreet: isPickup ? '' : customer.street.trim(), addressNumber: isPickup ? '' : customer.number.trim(), addressNeighborhood: isPickup ? '' : customer.neighborhood,
         addressComplement: isPickup ? undefined : customer.complement.trim() || undefined,
+        addressReference: (SANDUBA && !isPickup && customer.reference.trim()) || undefined,
         deliveryFee: fee, paymentMethod: payment,
         cashChangeFor: payment === 'DINHEIRO' && !noChange ? parseMoney(changeFor) : undefined,
       });

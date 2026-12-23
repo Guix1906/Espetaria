@@ -1,56 +1,106 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../config.js';
-import { buildTicket, etaRange, formatPhone, hasDrink } from '../tickets.js';
+import { buildTicket, etaRange, formatPhone, hasDrink, mapsUrl } from '../tickets.js';
 import { PrintWorker } from '../worker.js';
 
-const sanduba = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null, deliveryEta: '40–55 min', pickupEta: '30–40 min' };
+const sanduba = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null, deliveryEta: '40–55 min', pickupEta: '30–40 min', city: 'LAGO DA PEDRA - MA' };
 const customer = {
   customer_name: 'Cliente Teste', phone: '99900000000', address_street: 'Rua A', address_number: '98', address_neighborhood: 'Centro',
   address_reference: 'ao lado da praça', payment_method: 'PIX', paid_at: '2026-12-21T23:45:00Z', subtotal: 40, delivery_fee: 4, total: 44, created_at: '2026-12-21T23:44:00Z',
 };
 const items = [{ name: 'Quarteirola', quantity: 1, unit_price: 34, notes: 'sem cebola' }, { name: 'Jesus 350 ml', quantity: 1, unit_price: 6 }];
 const order = (extra = {}, type = 'DELIVERY') => ({ kind: 'ORDER', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 1002, items, payload: { order_type: type }, delivery: { ...customer, ...extra } });
+const summary = (extra = {}, type = 'DELIVERY') => ({ ...order(), kind: 'DELIVERY_SUMMARY', sector: 'NONE', delivery: undefined, payload: { ...customer, order_type: type, ...extra } });
 const text = (job) => buildTicket(job, sanduba).toText();
 
-describe('cupom de entrega do Sanduba : ordem que o motoboy conhece, com a marca da loja', () => {
-  it('traz tudo na ordem que o motoboy conhece', () => {
-    const t = text(order());
-    const parts = ['[ LOGO ]', '* SANDUBA DO DEL *', 'PARA ENTREGA', '21/12/2026 20:44', 'Entrega prevista: 21:24 - 21:39', 'PEDIDO 1002', 'ITENS', '(1) Quarteirola', 'SEM CEBOLA', '(1) Jesus 350 ml', 'BEBIDA',
-      'CLIENTE', 'Nome: Cliente Teste', '(99) 9 0000-0000', 'Entrega: Rua A, N 98', 'PAGAMENTO', 'Online - Pix', 'Pagamento já realizado', 'NÃO COBRAR DO CLIENTE', 'Subtotal:', 'Taxa de entrega:', 'TOTAL:', 'R$ 44,00', 'Agradecemos a preferência!'];
+describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
+  it('traz tudo na ordem em que o motoboy usa', () => {
+    const t = text(summary({ address_complement: 'Casa azul', notes: 'Campainha quebrada' }));
+    const parts = ['[ LOGO ]', 'PARA ENTREGA', 'PEDIDO 1002', 'Entregar entre 21:24 e 21:39', 'CLIENTE', 'Cliente Teste', '(99) 9 0000-0000', 'ENDEREÇO', 'Rua A, 98', 'Bairro: Centro',
+      'Complemento: Casa azul', 'Referência: ao lado da praça', 'OBS: Campainha quebrada', 'JÁ PAGO - NÃO COBRAR', 'ITENS DO PEDIDO', '1x Quarteirola', '34,00', 'sem cebola', '1x Jesus 350 ml', 'LEVAR BEBIDA',
+      'Produtos', 'Entrega', 'TOTAL', 'R$ 44,00', 'Pago com', 'PIX', '[ QR CODE ]'];
     let at = -1;
     for (const part of parts) { const next = t.indexOf(part, at + 1); expect(next, part).toBeGreaterThan(at); at = next; }
   });
 
-  it('cozinha, conferência e via do motoboy saem iguais', () => {
-    const base = order();
-    const summary = { ...base, kind: 'DELIVERY_SUMMARY', sector: 'NONE', delivery: undefined, payload: { ...customer, order_type: 'DELIVERY' } };
-    expect(text(summary)).toBe(text(base));
-    const driver = text({ ...summary, kind: 'DRIVER', payload: { ...summary.payload, driver_name: 'Carlos' } });
+  it('via do motoboy é igual à conferência, com o nome dele', () => {
+    const driver = text({ ...summary({ driver_name: 'Carlos' }), kind: 'DRIVER' });
     expect(driver).toContain('Motoboy: Carlos');
-    expect(driver.replace(/^.*Motoboy: Carlos\n/m, '')).toBe(text(base));
+    expect(driver.replace(/^.*Motoboy: Carlos\n/m, '')).toBe(text(summary()));
   });
 
   it('dinheiro: mostra quanto cobrar e o troco', () => {
-    const t = text(order({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 50 }));
-    expect(t).toContain('COBRAR DO CLIENTE: R$ 44,00');
-    expect(t).toContain('Levar de troco: R$ 6,00');
+    const t = text(summary({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 50 }));
+    expect(t).toContain('COBRAR R$ 44,00');
+    expect(t).toContain('Troco para R$ 50,00: levar R$ 6,00');
     expect(t).not.toContain('NÃO COBRAR');
   });
 
-  it('PIX sem confirmação não diz que está pago', () => {
-    const t = text(order({ paid_at: null }));
-    expect(t).toContain('Forma de Pagamento: Pix');
-    expect(t).not.toMatch(/já realizado|cobrar/i);
+  it('PIX sem confirmação não diz que está pago nem manda cobrar', () => {
+    const t = text(summary({ paid_at: null }));
+    expect(t).toMatch(/Pagamento\s+PIX/);
+    expect(t).not.toMatch(/já pago|cobrar/i);
   });
 
-  it('retirada e consumo local não mostram endereço nem taxa', () => {
-    const t = text(order({}, 'PICKUP'));
-    expect(t).toContain('RETIRADA');
-    expect(t).toContain('Previsão: 21:14 - 21:24');
-    expect(t).not.toMatch(/Rua A|Taxa de entrega/);
-    expect(text(order({ notes: 'CONSUMIR NO LOCAL' }, 'PICKUP'))).not.toMatch(/OBS:|RETIRADA/);
+  it('retirada e consumo local não mostram endereço, taxa nem mapa', () => {
+    const t = text(summary({}, 'PICKUP'));
+    expect(t).toContain('RETIRADA NA LOJA');
+    expect(t).toContain('Pronto entre 21:14 e 21:24');
+    expect(t).toContain('TEM BEBIDA');
+    expect(t).not.toMatch(/Rua A|QR CODE|Entrega /);
+    expect(text(summary({ notes: 'CONSUMIR NO LOCAL' }, 'PICKUP'))).not.toMatch(/OBS:|RETIRADA/);
   });
 
+  it('o QR Code leva ao endereço com a cidade', () => {
+    expect(decodeURIComponent(mapsUrl(customer, 'LAGO DA PEDRA - MA'))).toContain('query=Rua A, 98, Centro, LAGO DA PEDRA - MA');
+    const bytes = buildTicket(summary(), sanduba).toBuffer();
+    expect(bytes.includes(Buffer.from('google.com/maps'))).toBe(true);
+    expect(bytes.includes(Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]))).toBe(true);
+  });
+
+  it('nome de item comprido não empurra o preço para fora', () => {
+    const long = { ...summary(), items: [{ name: 'Porção de Batata com Cheddar e Bacon Extra Grande da Casa', quantity: 2, unit_price: 35 }] };
+    expect(Math.max(...text(long).split('\n').map((l) => l.length))).toBeLessThanOrEqual(48);
+    expect(text(long)).toContain('70,00');
+  });
+});
+
+describe('cupom da cozinha no Sanduba', () => {
+  const table = (extra = {}) => ({ kind: 'ORDER', sector: 'KITCHEN', origin: 'SALAO', order_number: 12, table_number: 7, customer_name: 'Mesa 7', created_at: '2026-12-21T23:44:00Z',
+    items: [{ name: 'Texas', quantity: 1, doneness: 'AO_PONTO', notes: 'sem cebola' }, { name: 'Pizza Grande: Lampião + Churrasco', quantity: 2 }], payload: { waiter: 'Lucas' }, ...extra });
+
+  it('mesa: itens, ponto da carne e observação; sem preço', () => {
+    const t = text(table());
+    for (const part of ['MESA 7', 'PEDIDO 12', 'Garçom: Lucas', '1x Texas', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x Pizza Grande', '1/2 Lampião', '1/2 Churrasco', '3 itens']) expect(t).toContain(part);
+    expect(t).not.toMatch(/R\$|LOGO/);
+  });
+
+  it('consumo local: nome do cliente, sem "Administrador" nem "QR da mesa"', () => {
+    const t = text(table({ table_number: 901, customer_name: 'Maria', payload: { waiter: 'Administrador', order_notes: 'PEDIDO DO CLIENTE (QR DA MESA)' } }));
+    expect(t).toContain('CONSUMO LOCAL');
+    expect(t).toContain('Maria');
+    expect(t).not.toMatch(/Administrador|QR DA MESA|MESA 901/);
+  });
+
+  it('mesa pelo QR diz que foi o cliente; recado do garçom aparece', () => {
+    expect(text(table({ payload: { waiter: 'Administrador', order_notes: 'PEDIDO DO CLIENTE (QR DA MESA)' } }))).toContain('Pedido pelo celular do cliente');
+    expect(text(table({ payload: { waiter: 'Lucas', order_notes: 'levar tudo junto' } }))).toContain('OBS DO PEDIDO: LEVAR TUDO JUNTO');
+  });
+
+  it('entrega e retirada: tipo e cliente, sem endereço nem recado do motoboy', () => {
+    const t = text(order({ notes: 'Campainha quebrada' }));
+    expect(t).toContain('ENTREGA');
+    expect(t).toContain('Cliente Teste');
+    expect(t).not.toMatch(/Rua A|Campainha|44,00/i);
+    expect(text(order({}, 'PICKUP'))).toContain('RETIRADA');
+  });
+
+  it('segunda via avisa', () => {
+    expect(text(table({ is_reprint: true, reprint_reason: 'Papel acabou' }))).toMatch(/2ª VIA[\s\S]*Papel acabou/);
+  });
+});
+
+describe('peças do cupom do Sanduba', () => {
   it('bebida: pelo setor, nome ou combo; lanche sozinho não tem a faixa', () => {
     expect(hasDrink({ items: [{ name: 'Maria Bonita' }] })).toBe(false);
     expect(hasDrink({ items: [{ name: 'Chapa mista', notes: 'sem alface' }] })).toBe(false);
@@ -67,8 +117,11 @@ describe('cupom de entrega do Sanduba : ordem que o motoboy conhece, com a marca
   });
 
   it('58 mm: nenhuma linha passa da largura do papel', () => {
-    const t = buildTicket(order(), { ...sanduba, paperColumns: 32 }).toText();
-    expect(Math.max(...t.split('\n').map((l) => l.length))).toBeLessThanOrEqual(32);
+    for (const job of [order(), summary(), summary({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 2000, total: 1180 })]) {
+      const t = buildTicket(job, { ...sanduba, paperColumns: 32 }).toText();
+      expect(Math.max(...t.split('\n').map((l) => l.length))).toBeLessThanOrEqual(32);
+      if (job.kind !== 'ORDER') expect(t).toMatch(/JÁ PAGO - NÃO COBRAR|COBRAR R\$ 1180,00/);
+    }
   });
 
   it('banco fora na hora da previsão: o cupom ainda sai', async () => {

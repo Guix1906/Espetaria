@@ -41,7 +41,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
     <>
       <section className="sd-card">
         <h2>{pickup ? (isDineInOrder(order) ? 'Consumir no local' : 'Retirar na loja') : 'Entregar em'}</h2>
-        <p className="text-[18px]">{pickup ? settings.address || 'No balcão da loja' : <>{order.address_street}, {order.address_number}<br />{order.address_neighborhood}{order.address_complement && <><br />{order.address_complement}</>}</>}</p>
+        <p className="text-[18px]">{pickup ? settings.address || 'No balcão da loja' : <>{order.address_street}, {order.address_number}<br />{order.address_neighborhood}{order.address_complement && <><br />{order.address_complement}</>}{order.address_reference && <><br />Referência: {order.address_reference}</>}{order.notes && <><br />Recado: {order.notes}</>}</>}</p>
       </section>
       <section className="sd-card">
         <h2>Seu pedido</h2>

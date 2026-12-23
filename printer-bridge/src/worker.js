@@ -388,12 +388,14 @@ export class PrintWorker {
     try {
       const names = [...new Set((job.items || []).map((i) => i.name))];
       const [settings, products] = await Promise.all([
-        this.supabase.from('restaurant_settings').select('delivery_eta, pickup_eta').limit(1).maybeSingle(),
+        this.supabase.from('restaurant_settings').select('delivery_eta, pickup_eta, address, pix_merchant_city').limit(1).maybeSingle(),
         this.supabase.from('products').select('name, description').in('name', names),
       ]);
       return {
         deliveryEta: settings.data?.delivery_eta,
         pickupEta: settings.data?.pickup_eta,
+        // Cidade para o QR Code do mapa: "LAGO DA PEDRA - MA" (a sigla vem do fim do endereço da loja)
+        city: [settings.data?.pix_merchant_city, /[/\-,\s]([A-Z]{2})\s*$/.exec(settings.data?.address || '')?.[1]].filter(Boolean).join(' - '),
         drinkNames: (products.data || []).filter((p) => hasDrink({ items: [{ name: p.description }] })).map((p) => p.name),
       };
     } catch (err) {
