@@ -10,10 +10,15 @@ import { normalizePhone } from './evolution.ts';
 
 const BASE = 'https://api.d-api.cloud/api/v1';
 
+/** De qual loja é a conexão: começo do nome dos secrets e função que recebe os eventos. Padrão = Sabor da Carne. */
+let store = { prefix: '', webhook: 'whatsapp-dapi-webhook' };
+export function setDapiStore(next: { prefix: string; webhook: string }) { store = next; }
+const secret = (name: string) => Deno.env.get(`${store.prefix}${name}`) || '';
+
 function config() {
-  const key = Deno.env.get('DAPI_API_KEY') || '';
-  const session = Deno.env.get('DAPI_SESSION_ID') || '';
-  if (!key || !session) throw new Error('D-API não configurada (DAPI_API_KEY, DAPI_SESSION_ID).');
+  const key = secret('DAPI_API_KEY');
+  const session = secret('DAPI_SESSION_ID');
+  if (!key || !session) throw new Error(`D-API não configurada (${store.prefix}DAPI_API_KEY, ${store.prefix}DAPI_SESSION_ID).`);
   return { key, session, sid: encodeURIComponent(session) };
 }
 
@@ -33,8 +38,8 @@ const fail = (status: number, body: unknown) => new Error(`D-API ${status}: ${JS
 
 /** URL do nosso webhook (com a senha). */
 export function dapiWebhookUrl(): string {
-  const token = Deno.env.get('DAPI_WEBHOOK_TOKEN') || '';
-  return `${Deno.env.get('SUPABASE_URL')}/functions/v1/whatsapp-dapi-webhook?token=${encodeURIComponent(token)}`;
+  const token = secret('DAPI_WEBHOOK_TOKEN');
+  return `${Deno.env.get('SUPABASE_URL')}/functions/v1/${store.webhook}?token=${encodeURIComponent(token)}`;
 }
 
 /** Status da sessão, em qualquer um dos formatos que a D-API devolve. */

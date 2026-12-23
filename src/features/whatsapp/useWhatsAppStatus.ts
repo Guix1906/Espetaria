@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BRAND } from '../../lib/brand';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 export interface WhatsAppStatus {
@@ -10,9 +11,12 @@ export interface WhatsAppStatus {
   error?: string;
 }
 
-/** Fala com a Edge Function whatsapp-status: a chave da D-API nunca chega ao navegador. */
+/** Cada loja tem a própria conexão: o Sanduba nunca mexe no WhatsApp da Sabor da Carne. */
+const STATUS_FUNCTION = BRAND.id === 'pontox' ? 'sanduba-whatsapp' : 'whatsapp-status';
+
+/** Fala com a Edge Function da loja: a chave da D-API nunca chega ao navegador. */
 export async function whatsAppAction<T>(action: 'status' | 'connect' | 'logout' | 'send', extra?: { phone: string; text: string }): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('whatsapp-status', { body: { action, ...extra } });
+  const { data, error } = await supabase.functions.invoke(STATUS_FUNCTION, { body: { action, ...extra } });
   if (error) throw new Error(error.message);
   if (data?.error && action !== 'status') throw new Error(data.error);
   return data as T;
