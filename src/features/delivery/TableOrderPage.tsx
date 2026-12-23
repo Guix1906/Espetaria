@@ -11,7 +11,7 @@ import { DONENESS, ProductSheet, categoryOf, groupOrder } from './PublicMenuApp'
 import { BRAND } from '../../lib/brand';
 import { menuFlavors } from '../../lib/productAvailability';
 import { PizzaSheet } from '../pizza/PizzaSheet';
-import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
+import { flavorPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { extrasFor } from '../../lib/extras';
 
@@ -157,7 +157,7 @@ export function TableOrderPage({ token }: { token: string }) {
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{p.name}</p>
                       {p.description && <p className="text-[13px] text-ink-muted">{p.description}</p>}
-                      <p className="mt-0.5 font-mono text-sm">{sizes.length > 1 && 'desde '}{formatBRL(sizes.length ? minPizzaPrice(p, sizes) : p.price)}</p>
+                      {sizes.length < 2 && <p className="mt-0.5 font-mono text-sm">{formatBRL(sizes[0] ? flavorPrice(sizes[0], p)! : p.price)}</p>}
                     </div>
                     <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (sizes.length ? setPizza(p) : BRAND.id === 'pontox' && (menuFlavors(p, juices).length || extrasFor(p, menuExtras).length) ? setFlavored(p) : p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
                       {soldOut ? 'Limite' : <Plus className="h-4 w-4" aria-hidden="true" />}

@@ -24,7 +24,7 @@ import { TableTransferModal } from './TableTransferModal';
 import { TabItemsPanel } from './TabItemsPanel';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { extrasFor } from '../../lib/extras';
-import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
+import { flavorPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { ProductThumb } from './ProductThumb';
 import { syncService } from '../../lib/syncService';
@@ -517,6 +517,9 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                 const out = level === 'out';
                 const blocked = !activeTab || (out && inCart === 0);
                 const tag = stockText(level, left, inCart);
+                // Pizza com vários tamanhos: sem valor na lista; o preço aparece ao escolher o tamanho
+                const sizes = sizesOf(product);
+                const price = sizes.length > 1 ? null : formatBRL(sizes[0] ? flavorPrice(sizes[0], product)! : product.price);
                 return (
                   <li
                     key={product.id}
@@ -529,10 +532,10 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                     {showPhotos && <ProductThumb url={product.image_url} size={56} className={`h-14 w-14 ${out && !inCart ? 'opacity-50 grayscale' : ''}`} />}
                     <div className="min-w-0 flex-1">
                       <h3 className={`${nameCls} font-bold leading-tight text-ink`}>{product.name}</h3>
-                      <p className={`mt-1 flex flex-wrap items-baseline gap-x-3 ${priceCls}`}>
-                        <span className={`font-mono font-semibold text-ink ${out && !inCart ? 'opacity-50' : ''}`}>{sizesOf(product).length > 1 && <span className="font-sans text-[14px] font-normal text-ink-muted">desde </span>}{formatBRL(sizesOf(product).length ? minPizzaPrice(product, sizesOf(product)) : product.price)}</span>
+                      {(price || tag) && <p className={`mt-1 flex flex-wrap items-baseline gap-x-3 ${priceCls}`}>
+                        {price && <span className={`font-mono font-semibold text-ink ${out && !inCart ? 'opacity-50' : ''}`}>{price}</span>}
                         {tag && (out && !inCart ? <StatusTag kind="alert" className="font-semibold">{tag.text}</StatusTag> : <span className={tag.cls}>{tag.text}</span>)}
-                      </p>
+                      </p>}
                     </div>
                     <div onClick={(e) => e.stopPropagation()} className="shrink-0">
                       {inCart > 0 ? (
@@ -547,7 +550,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                           disabled={blocked}
                           onClick={(e) => { e.stopPropagation(); handleAdd(product); }}
                           className="flex h-12 w-12 items-center justify-center rounded-md border-2 border-brand-500 text-brand-500 active:bg-brand-50 disabled:opacity-40"
-                          aria-label={`Adicionar ${product.name}, ${formatBRL(product.price)}${level === 'low' ? `. Restam ${left}` : ''}`}>
+                          aria-label={`Adicionar ${product.name}, ${price ?? 'escolher tamanho'}${level === 'low' ? `. Restam ${left}` : ''}`}>
                           <Plus className="h-5 w-5" />
                         </button>
                       )}

@@ -64,8 +64,9 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
   };
 
   const closeSearch = () => { setSearching(false); setQuery(''); window.scrollTo(0, 0); };
-  const priceTag = (p: Product) => { const { price, from } = priceOf(p); return <>{from && <i>desde </i>}{formatBRL(price)}</>; };
-  const spokenPrice = (p: Product) => { const { price, from } = priceOf(p); return `${from ? 'a partir de ' : ''}${formatBRL(price).replace(/\s/g, ' ')}`; };
+  // Pizza com vários tamanhos: sem valor na lista (pedido do dono, 23/12); o preço aparece ao escolher o tamanho
+  const priceTag = (p: Product) => { const { price, from } = priceOf(p); return from ? null : <span className="sd-price">{formatBRL(price)}</span>; };
+  const spokenPrice = (p: Product) => { const { price, from } = priceOf(p); return from ? 'escolha o tamanho' : formatBRL(price).replace(/\s/g, ' '); };
 
   const tile = (p: Product, pizza: boolean) => {
     const out = isSoldOut(p);
@@ -79,7 +80,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
           </figure>
           <b>{pizza ? flavorLabel(p.name) : p.name}</b>
           {p.description && <small>{p.description}</small>}
-          {out ? <span className="sd-out">Esgotado</span> : <span className="sd-price">{priceTag(p)}</span>}
+          {out ? <span className="sd-out">Esgotado</span> : priceTag(p)}
         </button>
       </li>
     );
@@ -91,7 +92,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
       <li key={p.id}>
         <button type="button" disabled={out} onClick={() => onPick(p)} aria-label={`${p.name}, ${out ? 'esgotado' : spokenPrice(p)}`} className={out ? 'is-out' : undefined}>
           <span><b>{p.name}</b>{p.description && <small>{p.description}</small>}</span>
-          {out ? <span className="sd-out">Esgotado</span> : <span className="sd-price">{priceTag(p)}</span>}
+          {out ? <span className="sd-out">Esgotado</span> : priceTag(p)}
           {!out && <span className={`sd-plus ${count ? 'is-on' : ''}`} aria-hidden="true">{count || <Plus className="sd-ic" />}</span>}
         </button>
       </li>
@@ -149,7 +150,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
             {featured && (
               <button type="button" onClick={() => onPick(featured)} aria-label={`${featured.name}, ${spokenPrice(featured)}`} className="sd-big">
                 <img src={goodPhoto(featured)!} alt="" loading="lazy" decoding="async" />
-                <span><b>{featured.name}{featured.description && <small>{featured.description.split('\n')[0]}</small>}</b><i className="sd-price sd-pill not-italic">{priceTag(featured)}</i></span>
+                <span><b>{featured.name}{featured.description && <small>{featured.description.split('\n')[0]}</small>}</b><i className="sd-price sd-pill not-italic">{formatBRL(priceOf(featured).price)}</i></span>
               </button>
             )}
             {family.groups.map((g) => {
