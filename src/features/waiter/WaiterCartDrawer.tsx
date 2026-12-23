@@ -14,6 +14,8 @@ import { useTableStore } from '../../stores/useTableStore';
 import type { RestaurantTable } from '../../types/domain';
 import { WaiterSheet } from './WaiterSheet';
 import { PizzaSheet } from '../pizza/PizzaSheet';
+import { extrasFor } from '../../lib/extras';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 
 interface WaiterCartDrawerProps { table: RestaurantTable; isOpen: boolean; onClose: () => void; onSuccess: () => void; }
 
@@ -23,6 +25,7 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
   const { currentShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
   const { dailyPrepStock, products } = useStockStore();
+  const menuExtras = useSettingsStore((s) => s.settings.menu_extras);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -76,7 +79,7 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
       // Comanda sumiu deste celular: busca no banco ou abre outra, em vez de travar o garçom
       const tab = activeTab ?? await useTableStore.getState().ensureOpenTab(table.id, currentProfile.id, currentShift.id);
       if (!tab) throw new Error('Não foi possível abrir a comanda desta mesa. Tente de novo.');
-      addOrderAtomic(currentShift.id, tab.id, items.map((item) => ({ productId: item.product.id, quantity: item.quantity, doneness: item.doneness, notes: item.notes || undefined, pizza: item.product.pizza })), currentProfile.id, undefined, () => useCartStore.getState().restoreItems(table.id, items));
+      addOrderAtomic(currentShift.id, tab.id, items.map((item) => ({ productId: item.product.id, quantity: item.quantity, doneness: item.doneness, notes: item.notes || undefined, pizza: item.product.pizza, extras: item.product.extras })), currentProfile.id, undefined, () => useCartStore.getState().restoreItems(table.id, items));
       clearCart(table.id);
       onSuccess();
       onClose();
@@ -115,7 +118,7 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
             {item.notes && <p className="mt-2 text-base text-ink-secondary">Obs.: {item.notes}</p>}
             {(item.product.allows_notes || item.product.pizza) && (
               <button type="button" onClick={() => { setErrorMessage(null); setEditingId(item.id); }} className="mt-1.5 flex min-h-[40px] items-center gap-1.5 text-base font-medium text-brand-700 underline underline-offset-2">
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />{item.product.pizza ? 'Alterar pizza' : item.notes ? 'Alterar observação' : 'Adicionar observação'}
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />{item.product.pizza ? 'Alterar pizza' : extrasFor(item.product, menuExtras).length ? 'Alterar item' : item.notes ? 'Alterar observação' : 'Adicionar observação'}
               </button>
             )}
             <div className="mt-2 flex items-center justify-between gap-3">
@@ -154,7 +157,7 @@ export function WaiterCartDrawer({ table, isOpen, onClose, onSuccess }: WaiterCa
         onClose={() => setEditingId(null)}
         maxQuantity={editMax}
         initial={editing ? { doneness: editing.doneness, notes: editing.notes, quantity: editing.quantity } : undefined}
-        onConfirm={(doneness, notes, quantity) => { if (editing) updateItem(table.id, editing.id, { doneness, notes, quantity }); }}
+        onConfirm={(doneness, notes, quantity, _lines, product) => { if (editing) updateItem(table.id, editing.id, { doneness, notes, quantity, product }); }}
       />
     </WaiterSheet>
   );

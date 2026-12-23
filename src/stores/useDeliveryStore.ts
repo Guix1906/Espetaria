@@ -16,6 +16,7 @@ import { appStorage } from '../lib/storage';
 import { loadCartDraft, reconcileCart, saveCartDraft } from '../lib/menuDraft';
 import { remainingFor, limitingName } from '../lib/comboStock';
 import { resolvePizza } from '../lib/pizza';
+import { resolveExtras } from '../lib/extras';
 import { useSettingsStore } from './useSettingsStore';
 
 export interface DeliveryCartItem {
@@ -214,10 +215,17 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     // Sacola guardada: preço atual e sem o que saiu do cardápio
     if (get().cart.length) {
       const active = useStockStore.getState().products.filter((p) => p.active);
-      const sizes = useSettingsStore.getState().settings.pizza_sizes;
+      const { pizza_sizes: sizes, menu_extras: menuExtras } = useSettingsStore.getState().settings;
+      const withExtra = new Map(get().cart.filter((item) => item.product.extras?.length).map((item) => [item.id, item.product]));
       const pizzas = new Map(get().cart.filter((item) => item.product.pizza).map((item) => [item.id, item.product]));
       set({
         cart: reconcileCart(get().cart, active).flatMap((item) => {
+          const before = withExtra.get(item.id);
+          if (before) {
+            // Mesma regra da pizza: preço de agora; adicional que saiu do cardápio tira o item
+            const product = menuExtras ? resolveExtras(item.product, before.extras, menuExtras) : before;
+            return product ? [{ ...item, product }] : [];
+          }
           const pizza = pizzas.get(item.id);
           if (!pizza) return [item];
           // Tamanhos ainda não carregados: mantém a pizza como estava (o banco confere ao enviar)
@@ -307,7 +315,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
         cash_change_for: input.cashChangeFor ?? null,
         notes: input.notes ?? null,
         idempotency_key: get().checkoutKey,
-        items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza })),
+        items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza, extras: c.product.extras })),
       },
     });
     if (error) {

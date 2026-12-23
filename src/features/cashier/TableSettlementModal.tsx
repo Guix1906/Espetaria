@@ -1,5 +1,7 @@
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { pizzaSizesFor } from '../../lib/pizza';
+import { extrasFor } from '../../lib/extras';
+import { WaiterDonenessModal } from '../waiter/WaiterDonenessModal';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isLocalTable, tableShortLabel } from '../../lib/localTables';
 import { getServiceFeeRate } from '../../lib/utils';
@@ -34,7 +36,7 @@ import { useShiftStore } from '../../stores/useShiftStore';
 import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
 import { OrderItem, Payment, Product, RestaurantTable, Tab } from '../../types/domain';
-import { PaymentMethod } from '../../types/enums';
+import { MeatDoneness, PaymentMethod } from '../../types/enums';
 import { PixPaymentModal } from '../pix/PixPaymentModal';
 import { ReceiptModal } from './ReceiptModal';
 import { billRequestSummary, firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
@@ -80,6 +82,9 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   const categories = useStockStore((state) => state.categories);
   const pizzaSizes = useSettingsStore((state) => state.settings.pizza_sizes);
   const [pizzaProduct, setPizzaProduct] = useState<Product | null>(null);
+  // Item com adicionais: a mesma folha do garçom (ponto, adicionais e observação)
+  const menuExtras = useSettingsStore((state) => state.settings.menu_extras);
+  const [choosingProduct, setChoosingProduct] = useState<Product | null>(null);
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [itemSearch, setItemSearch] = useState('');
   const { currentProfile } = useAuthStore();
@@ -247,10 +252,10 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
   ])).slice(0, 3);
 
   // Complementa a conta com um item do cardápio (vai para a produção como um pedido normal)
-  const handleAddItem = (product: Product, quantity = 1, notes = '') => {
+  const handleAddItem = (product: Product, quantity = 1, notes = '', doneness: MeatDoneness | null = null) => {
     if (!currentShift) { notify('Abra um turno antes de adicionar itens.', 'error'); return; }
     try {
-      addOrderAtomic(currentShift.id, currentTab.id, [{ productId: product.id, quantity, notes: notes || undefined, pizza: product.pizza }], currentProfile.id);
+      addOrderAtomic(currentShift.id, currentTab.id, [{ productId: product.id, quantity, doneness, notes: notes || undefined, pizza: product.pizza, extras: product.extras }], currentProfile.id);
       notify(`${product.name} adicionado à conta.`, 'success');
     } catch (err) {
       notify((err as Error).message, 'error');
@@ -774,7 +779,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
                     {menuMatches.length === 0 && <li className="py-3 text-center text-sm text-ink-muted">Nenhum item encontrado.</li>}
                     {menuMatches.map((product) => (
                       <li key={product.id}>
-                        <button type="button" onClick={() => (pizzaSizesFor(product, categories, pizzaSizes).length ? setPizzaProduct(product) : handleAddItem(product))} aria-label={`Adicionar ${product.name}`} className="flex min-h-[44px] w-full items-center gap-2 px-1 text-left hover:bg-surface-muted">
+                        <button type="button" onClick={() => (pizzaSizesFor(product, categories, pizzaSizes).length ? setPizzaProduct(product) : extrasFor(product, menuExtras).length ? setChoosingProduct(product) : handleAddItem(product))} aria-label={`Adicionar ${product.name}`} className="flex min-h-[44px] w-full items-center gap-2 px-1 text-left hover:bg-surface-muted">
                           <span className="min-w-0 flex-1 truncate text-base font-medium text-ink">{product.name}</span>
                           <span className="shrink-0 text-base font-semibold tabular-nums text-ink">{formatBRL(product.price)}</span>
                           <Plus className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
@@ -840,6 +845,12 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       </Dialog>
 
       {pixModal}
+      <WaiterDonenessModal product={choosingProduct} isOpen={!!choosingProduct} onClose={() => setChoosingProduct(null)}
+        onConfirm={(doneness, notes, quantity, lines, item) => {
+          if (!item) return;
+          if (lines?.length) lines.forEach((line) => handleAddItem(item, line.quantity, line.notes ?? notes, line.doneness));
+          else handleAddItem(item, quantity, notes, doneness);
+        }} />
       {pizzaProduct && <PizzaSheet product={pizzaProduct} onClose={() => setPizzaProduct(null)} onAdd={(pizza, quantity, notes) => { handleAddItem(pizza, quantity, notes); return null; }} />}
     </>
   );

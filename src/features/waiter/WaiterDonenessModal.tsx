@@ -2,10 +2,12 @@ import { BRAND } from '../../lib/brand';
 import { Button } from '../../components/ui/Button';
 import { OptionGroup } from '../../components/ui/OptionGroup';
 import { Stepper } from '../../components/ui/Stepper';
-import { Check, Minus, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
-import type { Product } from '../../types/domain';
+import { MAX_EXTRAS, changeExtra, countExtras, extrasFor, withExtras, withoutExtras } from '../../lib/extras';
+import { useStockStore } from '../../stores/useStockStore';
+import type { ExtraChoice, Product } from '../../types/domain';
 import type { MeatDoneness } from '../../types/enums';
 import { WaiterSheet } from './WaiterSheet';
 import { triggerHaptic } from '../../lib/haptics';
@@ -28,7 +30,9 @@ export interface WaiterDonenessModalProps {
     doneness: MeatDoneness | null,
     notes: string,
     quantity: number,
-    multiDoneness?: MultiDonenessItem[]
+    multiDoneness?: MultiDonenessItem[],
+    /** O produto com os adicionais escolhidos (nome e preço); sem adicionais, o próprio produto. */
+    item?: Product
   ) => void;
   /** Quanto ainda dá para pedir (estoque do turno menos o rascunho). */
   maxQuantity?: number;
@@ -61,9 +65,16 @@ function isJuiceProduct(product: Product): boolean {
   return /suco|refresco|bebida/i.test(product.name);
 }
 
-function DonenessForm({ product, onClose, onConfirm, maxQuantity, initial }: { product: Product; onClose: () => void; onConfirm: WaiterDonenessModalProps['onConfirm']; maxQuantity?: number; initial?: WaiterDonenessModalProps['initial'] }) {
+function DonenessForm({ product: given, onClose, onConfirm, maxQuantity, initial }: { product: Product; onClose: () => void; onConfirm: WaiterDonenessModalProps['onConfirm']; maxQuantity?: number; initial?: WaiterDonenessModalProps['initial'] }) {
   const isEditing = !!initial;
   const { settings } = useSettingsStore();
+  const product = withoutExtras(given, useStockStore((s) => s.products));
+  const extras = extrasFor(product, settings.menu_extras);
+  const [picked, setPicked] = useState<ExtraChoice[]>(given.extras ?? []);
+  const chosen = withExtras(product, picked, extras);
+  const extraCount = (id: string) => picked.find((p) => p.id === id)?.qty ?? 0;
+  const extrasFull = countExtras(picked) >= MAX_EXTRAS;
+  const pickExtra = (id: string, delta: number) => { triggerHaptic(25); setPicked((list) => changeExtra(list, id, delta)); };
 
   const isCombo = /acompanhamento/i.test(product.name);
   const isRiceOnly = /arroz/i.test(product.name) && !isCombo;
@@ -167,15 +178,15 @@ function DonenessForm({ product, onClose, onConfirm, maxQuantity, initial }: { p
       if (choiceRequired && !isEditing) {
         const byIndex = new Map(units.map((unit, index) => [unit.key, choiceOf(unit, index)]));
         const lines = groupUnits(units, (unit) => byIndex.get(unit.key) ?? null, typedNotes);
-        onConfirm(lines[0]?.doneness ?? null, lines[0]?.notes ?? typedNotes, units.length, lines);
+        onConfirm(lines[0]?.doneness ?? null, lines[0]?.notes ?? typedNotes, units.length, lines, chosen);
       } else if (product.allows_doneness && !isEditing) {
         const multi: MultiDonenessItem[] = Object.entries(donenessCounts)
           .filter(([_, q]) => q > 0)
           .map(([d, q]) => ({ doneness: d as MeatDoneness, quantity: q }));
         const primary = multi[0]?.doneness ?? null;
-        onConfirm(primary, finalNotes, totalDonenessQuantity, multi);
+        onConfirm(primary, finalNotes, totalDonenessQuantity, multi, chosen);
       } else {
-        onConfirm(product.allows_doneness ? selectedDoneness : null, finalNotes, quantity);
+        onConfirm(product.allows_doneness ? selectedDoneness : null, finalNotes, quantity, undefined, chosen);
       }
       if (!repeat) { onClose(); return; }
       // Próximo espeto da mesma mesa, com outras escolhas
@@ -184,6 +195,7 @@ function DonenessForm({ product, onClose, onConfirm, maxQuantity, initial }: { p
       setQuantity(1);
       setChoice(null);
       setUnitChoices({});
+      setPicked([]);
       setNotes('');
       setShowNotes(false);
     } catch (error: unknown) {
@@ -194,7 +206,7 @@ function DonenessForm({ product, onClose, onConfirm, maxQuantity, initial }: { p
   return (
     <WaiterSheet label={`Personalizar ${product.name}`} onClose={onClose}>
       <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-3">
-        <div className="min-w-0"><h2 className="text-lg font-bold leading-tight text-ink">{product.name}</h2><p className="mt-0.5 font-mono text-base text-ink-muted">{formatBRL(product.price)} por unidade</p></div>
+        <div className="min-w-0"><h2 className="text-lg font-bold leading-tight text-ink">{product.name}</h2><p className="mt-0.5 font-mono text-base text-ink-muted">{formatBRL(chosen.price)} por unidade</p></div>
         <button type="button" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line text-ink" aria-label="Fechar personalização" onClick={onClose}><X className="h-5 w-5" /></button>
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
@@ -265,6 +277,22 @@ function DonenessForm({ product, onClose, onConfirm, maxQuantity, initial }: { p
               <OptionGroup key={unit.key} title={`${flavors.length ? 'Sabor' : 'Arroz'} do ${index + 1}º${unit.doneness ? ` · ${formatDoneness(unit.doneness)}` : ''}`} hint="obrigatório" options={choices} value={choiceOf(unit, index)} onChange={(value) => pickChoice(unit, index, value)} />
             ))
           : <OptionGroup title={flavors.length ? 'Sabor' : isRiceOrCombo ? 'Arroz do dia' : 'Sabor do dia'} hint={choiceRequired ? 'obrigatório' : 'opcional'} options={choices} value={choiceRequired && units[0] ? choiceOf(units[0], 0) : choice} onChange={(value) => (choiceRequired && !isEditing ? pickChoice(units[0], 0, value) : (setChoice(value), setErrorMessage(null)))} />)}
+        {extras.length > 0 && (
+          <details open={isEditing && picked.length > 0} className="group rounded-xl border border-line-strong">
+            <summary className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 px-3.5 text-base font-semibold text-ink">Adicionais<span className="ml-auto font-normal text-ink-muted">{picked.length ? `+ ${formatBRL(chosen.price - product.price)}` : 'opcional'}</span><ChevronDown className="h-5 w-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
+            {effectiveQuantity > 1 && <p className="px-3.5 pb-1 text-sm text-ink-muted">Vale para os {effectiveQuantity}. Só em um? Adicione ele separado.</p>}
+            <ul className="divide-y divide-line px-3.5">
+              {extras.map((extra) => (
+                <li key={extra.id} className="flex min-h-[52px] items-center justify-between gap-3">
+                  <span className="min-w-0 text-base text-ink">{extra.name} <span className="font-mono text-ink-muted">+ {formatBRL(extra.price)}</span></span>
+                  {extraCount(extra.id)
+                    ? <Stepper size={44} qty={extraCount(extra.id)} label={extra.name} plusDisabled={extrasFull} onMinus={() => pickExtra(extra.id, -1)} onPlus={() => pickExtra(extra.id, 1)} />
+                    : <button type="button" disabled={extrasFull} onClick={() => pickExtra(extra.id, 1)} aria-label={`Adicionar ${extra.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line-strong text-brand-600 disabled:opacity-40"><Plus className="h-5 w-5" /></button>}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {product.allows_notes && <div>
           {suggestedNotes.length > 0 && <>
             <p className="mb-2 text-base font-semibold text-ink">Pedidos comuns <span className="font-normal text-ink-muted">· opcional</span></p>
@@ -282,7 +310,7 @@ function DonenessForm({ product, onClose, onConfirm, maxQuantity, initial }: { p
       <div className="shrink-0 space-y-2 border-t border-line px-4 pt-3" style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom))' }}>
         <Button size="lg" block onClick={() => handleConfirm()} disabled={!!missingLabel} className="justify-between font-semibold">
           <span>{missingLabel ?? (isEditing ? 'Salvar alteração' : `Adicionar ${effectiveQuantity} ${effectiveQuantity === 1 ? 'item' : 'itens'}`)}</span>
-          {!missingLabel && <span className="font-mono font-bold">{formatBRL(product.price * effectiveQuantity)}</span>}
+          {!missingLabel && <span className="font-mono font-bold">{formatBRL(chosen.price * effectiveQuantity)}</span>}
         </Button>
         {canRepeat && !missingLabel && <button type="button" onClick={() => handleConfirm(true)} className="min-h-[44px] w-full text-[15px] font-semibold text-brand-700">Adicionar e pedir outro diferente</button>}
       </div>

@@ -23,6 +23,17 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
     for (const part of parts) { const next = t.indexOf(part, at + 1); expect(next, part).toBeGreaterThan(at); at = next; }
   });
 
+  it('adicionais: um por linha na cozinha, juntos na entrega, sem sujar o nome do lanche', () => {
+    const withExtras = [{ name: 'Texas (+ Bacon, 2x Ovo)', quantity: 1, unit_price: 44, doneness: 'AO_PONTO' }];
+    const kitchen = text({ ...order(), items: withExtras });
+    expect(kitchen).toMatch(/1x Texas\n\s+\+ BACON\n\s+\+ 2X OVO\n\s+PONTO: /);
+    const customerTicket = text({ ...summary(), items: withExtras });
+    expect(customerTicket).toMatch(/1x Texas\s+44,00\n\s+\+ Bacon, 2x Ovo/);
+    expect(kitchen + customerTicket).not.toContain('(+');
+    // Parênteses do próprio nome do produto continuam
+    expect(text({ ...order(), items: [{ name: 'Picanha na Chapa 2 pessoas (350 g)', quantity: 1 }] })).toContain('(350 g)');
+  });
+
   it('via do motoboy é igual à conferência, com o nome dele', () => {
     const driver = text({ ...summary({ driver_name: 'Carlos' }), kind: 'DRIVER' });
     expect(driver).toContain('Motoboy: Carlos');

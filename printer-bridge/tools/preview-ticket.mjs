@@ -20,14 +20,14 @@ const now = new Date().toISOString();
 const job = {
   kind: 'DELIVERY_SUMMARY', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 64624, customer_name: 'Cliente Exemplo', created_at: now,
   items: [
-    { name: 'Texas', quantity: 1, unit_price: 32, doneness: 'AO_PONTO', notes: 'sem cebola' },
+    { name: 'Texas (+ Bacon, 2x Ovo)', quantity: 1, unit_price: 44, doneness: 'AO_PONTO', notes: 'sem cebola' },
     { name: 'Pizza Grande: Lampião + Churrasco', quantity: 1, unit_price: 80 },
     { name: 'Refrigerante Lata 350 ml', quantity: 2, unit_price: 6, notes: 'Jesus' },
   ],
   payload: { order_type: 'DELIVERY' },
   delivery: { customer_name: 'Cliente Exemplo', phone: '99900000000', address_street: 'Rua Exemplo', address_number: '140',
     address_complement: 'Casa azul', address_neighborhood: 'Centro', address_reference: 'Perto da padaria', notes: 'Campainha quebrada, ligar ao chegar',
-    subtotal: 124, delivery_fee: 5, total: 129, created_at: now,
+    subtotal: 136, delivery_fee: 5, total: 141, created_at: now,
     ...(flags.includes('dinheiro') ? { payment_method: 'DINHEIRO', cash_change_for: 150, paid_at: null } : { payment_method: 'PIX', paid_at: now }) },
 };
 if (flags.includes('cozinha')) job.kind = 'ORDER';

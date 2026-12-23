@@ -70,6 +70,7 @@ const OPTIONAL_COLUMNS = [
   { columns: ['driver_per_delivery', 'driver_fuel_fixed'], message: 'Valores do entregador salvos só neste aparelho: falta rodar a migração 00036 no Supabase.' },
   { columns: ['daily_rice_flavors', 'daily_juice_flavors', 'saved_rice_flavors'], message: 'Sabores do dia salvos só neste aparelho.' },
   { columns: ['pizza_sizes'], message: 'Tamanhos de pizza não salvos no banco. Tente de novo.' },
+  { columns: ['menu_extras'], message: 'Adicionais não salvos no banco. Tente de novo.' },
   { columns: ['delivery_open_override_date'], message: 'Liberação do delivery não salva: falta rodar a migração 00058 no Supabase.' },
 ] as const;
 

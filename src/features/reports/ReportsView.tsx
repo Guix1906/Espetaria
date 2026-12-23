@@ -5,6 +5,7 @@ import { BrandLoader } from '../../components/ui/BrandLoader';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../components/ui/PeriodPicker';
 import { BRAND } from '../../lib/brand';
+import { splitExtras } from '../../lib/extras';
 import { Chart, CHART_COLORS, baseOptions, brlFull, donutOptions, hbarOptions } from '../../components/charts/Chart';
 import { formatBRL } from '../../lib/formatters';
 import { METHOD_LABELS, downloadCsv, drawerMovements, sumBy, summarizeWaiterReceipts, type FinanceDataset } from '../../lib/financeData';
@@ -207,12 +208,14 @@ function Products({ data }: { data: FinanceDataset }) {
   const rows = useMemo(() => {
     const map = new Map<string, { qty: number; total: number; salon: number; delivery: number; salonMoney: number; deliveryMoney: number; sector: string }>();
     valid.forEach((i) => {
-      const r = map.get(i.product_name) ?? { qty: 0, total: 0, salon: 0, delivery: 0, salonMoney: 0, deliveryMoney: 0, sector: i.sector };
+      // Com ou sem adicional é o mesmo produto no relatório
+      const name = splitExtras(i.product_name).title;
+      const r = map.get(name) ?? { qty: 0, total: 0, salon: 0, delivery: 0, salonMoney: 0, deliveryMoney: 0, sector: i.sector };
       r.qty += i.quantity;
       r.total += i.total;
       if (i.channel === 'SALAO') { r.salon += i.quantity; r.salonMoney += i.total; }
       else { r.delivery += i.quantity; r.deliveryMoney += i.total; }
-      map.set(i.product_name, r);
+      map.set(name, r);
     });
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
   }, [valid]);

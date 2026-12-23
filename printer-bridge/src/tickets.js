@@ -248,7 +248,12 @@ function priced(r, name, price) {
 }
 /** Textos que o sistema põe na observação do pedido: não são recado do cliente para a cozinha. */
 const SYSTEM_NOTE = /^(PEDIDO DO CLIENTE|CARDÁPIO ·|CONSUMO LOCAL ·|CONSUMIR NO LOCAL)/i;
-const itemTitle = (name) => pizzaParts(name).title.replace(/ \(\d+ sabores\)$/, '');
+const itemTitle = (name) => extraParts(pizzaParts(name).title.replace(/ \(\d+ sabores\)$/, '')).title;
+/** "Texas (+ Bacon, 2x Ovo)" → produto e adicionais (formato de src/lib/extras.ts no site: não mudar um sem o outro). */
+function extraParts(name) {
+  const match = /^(.+) \(\+ ([^()]+)\)$/.exec(String(name || ''));
+  return match ? { title: match[1], extras: match[2].split(', ') } : { title: String(name || ''), extras: [] };
+}
 
 function reprintMark(r, job) {
   if (!job.is_reprint) return;
@@ -277,6 +282,7 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
   items.forEach((item, index) => {
     r.size(2).bold().line(`${item.quantity}x ${itemTitle(item.name)}`).size(3);
     for (const flavor of pizzaParts(item.name).flavors) r.line(`     ${flavor}`);
+    for (const extra of extraParts(item.name).extras) r.line(`   + ${extra.toUpperCase()}`);
     // O ponto sai sempre: o modelo padrão da cozinha vinha com ele desligado e ninguém via
     if (item.doneness) r.line(`     PONTO: ${DONENESS[item.doneness] || item.doneness}`);
     if (item.notes) r.invert().line(` OBS: ${String(item.notes).toUpperCase()} `).invert(false);
@@ -354,6 +360,8 @@ export function brandedCustomerTicket(r, job, config) {
     r.bold(false).size(1);
     const { flavors } = pizzaParts(item.name);
     if (flavors.length) r.line(`   ${flavors.join('  +  ')}`);
+    const { extras } = extraParts(item.name);
+    if (extras.length) r.line(`   + ${extras.join(', ')}`);
     const extra = [item.doneness && (DONENESS[item.doneness] || item.doneness).toLowerCase(), item.notes].filter(Boolean).join(' - ');
     if (extra) r.line(`   ${extra}`);
   }

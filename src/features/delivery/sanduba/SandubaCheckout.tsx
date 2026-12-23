@@ -5,7 +5,7 @@ import { formatBRL, formatDoneness } from '../../../lib/formatters';
 import type { DeliveryPaymentMethod, Product } from '../../../types/domain';
 import type { MeatDoneness } from '../../../types/enums';
 import { LoyaltyNotice } from '../../loyalty/LoyaltyNotice';
-import { goodPhoto, pizzaBackground, splitPizzaName } from './art';
+import { goodPhoto, itemParts, pizzaBackground } from './art';
 import { Quantity } from './SandubaSheets';
 
 export interface BagLine { id: string; productId: string; product: Product; quantity: number; doneness?: MeatDoneness | null; notes?: string | null }
@@ -14,14 +14,14 @@ export function SandubaTop({ title, onBack }: { title: string; onBack: () => voi
   return <div className="sd-top"><button type="button" onClick={onBack} aria-label="Voltar" className="sd-round"><ChevronLeft className="sd-ic" /></button><h1>{title}</h1></div>;
 }
 
-const lineDetail = (line: BagLine) => [splitPizzaName(line.product.name).detail, line.doneness && formatDoneness(line.doneness), line.notes && `“${line.notes}”`].filter(Boolean).join(' · ');
+const lineDetail = (line: BagLine) => [itemParts(line.product.name).detail, line.doneness && formatDoneness(line.doneness), line.notes && `“${line.notes}”`].filter(Boolean).join(' · ');
 
 /** Itens da sacola: usados na tela do celular e na coluna do notebook. */
 export function SandubaBagLines({ cart, isPizza, onEdit, onChange }: { cart: BagLine[]; isPizza: (p: Product) => boolean; onEdit: (id: string) => void; onChange: (line: BagLine, delta: number) => void }) {
   return (
     <ul>
       {cart.map((line) => {
-        const { title } = splitPizzaName(line.product.name);
+        const { title } = itemParts(line.product.name);
         const round = isPizza(line.product);
         const photo = goodPhoto(line.product);
         const detail = lineDetail(line);
@@ -181,7 +181,7 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
           <section className="sd-blk pb-6">
             <h2>Resumo</h2>
             <ul className="sd-sum">
-              {cart.map((line) => <li key={line.id}><span>{line.quantity}x {splitPizzaName(line.product.name).title}{lineDetail(line) && <small>{lineDetail(line)}</small>}</span><span>{formatBRL(line.product.price * line.quantity)}</span></li>)}
+              {cart.map((line) => <li key={line.id}><span>{line.quantity}x {itemParts(line.product.name).title}{lineDetail(line) && <small>{lineDetail(line)}</small>}</span><span>{formatBRL(line.product.price * line.quantity)}</span></li>)}
               <li><span>Produtos</span><span>{formatBRL(subtotal)}</span></li>
               <li><span>{delivery ? 'Entrega' : 'Taxa'}</span><span>{!delivery ? 'Grátis' : feeKnown ? formatBRL(fee) : 'escolha o bairro'}</span></li>
               <li className="sd-tot"><span>Total</span><span>{formatBRL(total)}</span></li>

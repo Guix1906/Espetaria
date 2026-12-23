@@ -8,7 +8,7 @@ import type { DeliveryOrder } from '../../../types/domain';
 import { useLoyaltyCard } from '../../loyalty/LoyaltyNotice';
 import { openRestaurantWhatsApp } from '../DeliveryTrackingModal';
 import { OrderPixBlock, PAY_LABEL, addMin, buildSteps, hhmm, statusTitle } from '../OrderStatusView';
-import { splitPizzaName } from './art';
+import { itemParts } from './art';
 import { SCENES, type SceneKey } from './scenes';
 import './sanduba.css';
 
@@ -47,7 +47,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
         <h2>Seu pedido</h2>
         <ul className="sd-sum">
           {order.items.map((item) => {
-            const { title, detail } = splitPizzaName(item.product_name);
+            const { title, detail } = itemParts(item.product_name);
             const more = [detail, item.doneness && formatDoneness(item.doneness), item.notes && `“${item.notes}”`].filter(Boolean).join(' · ');
             return <li key={item.id}><span>{item.quantity}x {title}{more && <small>{more}</small>}</span><span>{formatBRL(item.unit_price * item.quantity)}</span></li>;
           })}

@@ -1,3 +1,4 @@
+import { splitExtras } from '../../../lib/extras';
 import type { Product } from '../../../types/domain';
 
 /**
@@ -58,6 +59,12 @@ export function groupFamilies<T extends { name: string }>(groups: T[]): { name: 
     if (family) family.groups.push(group); else out.push({ name, groups: [group] });
   }
   return out;
+}
+
+/** Título e linha de detalhe do item: sabores da pizza ou adicionais do lanche. */
+export function itemParts(name: string): { title: string; detail: string | null } {
+  const { title, extras } = splitExtras(name);
+  return extras.length ? { title, detail: `+ ${extras.join(', ')}` } : splitPizzaName(name);
 }
 
 /** "Pizza Grande: A + B" → título "Pizza Grande" e linha "1/2 A, 1/2 B". */

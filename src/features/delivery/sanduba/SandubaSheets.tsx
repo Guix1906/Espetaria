@@ -1,10 +1,11 @@
 import { Minus, Plus, X } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { OptionGroup } from '../../../components/ui/OptionGroup';
 import { formatBRL } from '../../../lib/formatters';
 import { flavorLabel, flavorPrice } from '../../../lib/pizza';
 import { choiceLabel } from '../../../lib/productAvailability';
-import type { PizzaSize, Product } from '../../../types/domain';
+import { MAX_EXTRAS, changeExtra, countExtras } from '../../../lib/extras';
+import type { ExtraChoice, MenuExtra, PizzaSize, Product } from '../../../types/domain';
 import type { MeatDoneness } from '../../../types/enums';
 import { goodPhoto, pizzaBackground } from './art';
 import './sanduba.css';
@@ -137,17 +138,49 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
 
 /* ---------- lanche, combo, batata... ---------- */
 
+const FIRST_EXTRAS = 6;
+
+/** Adicionais pagos: os seis primeiros à vista e o resto num toque. O escolhido nunca fica escondido. */
+function Extras({ extras, picked, onPicked, qty }: { extras: MenuExtra[]; picked: ExtraChoice[]; onPicked: (update: (picked: ExtraChoice[]) => ExtraChoice[]) => void; qty: number }) {
+  const [all, setAll] = useState(extras.length <= FIRST_EXTRAS + 1);
+  const countOf = (id: string) => picked.find((p) => p.id === id)?.qty ?? 0;
+  const shown = all ? extras : extras.filter((e, i) => i < FIRST_EXTRAS || countOf(e.id) > 0);
+  const change = (id: string, delta: number) => onPicked((current) => changeExtra(current, id, delta));
+  const full = countExtras(picked) >= MAX_EXTRAS;
+  return (
+    <div className="sd-blk" role="group" aria-label="Adicionais">
+      <h3>Adicionais</h3>
+      <p aria-live="polite">{full ? `Chegou ao limite de ${MAX_EXTRAS} por item.` : qty > 1 ? `Opcional. Vale para os ${qty}.` : 'Opcional.'}</p>
+      <ul className="sd-extras">
+        {shown.map((e) => {
+          const count = countOf(e.id);
+          return (
+            <li key={e.id} className={count ? 'is-on' : undefined}>
+              <span><b>{e.name}</b>+ {formatBRL(e.price)}</span>
+              {count
+                ? <Quantity value={count} min={0} max={full ? count : MAX_EXTRAS} label={e.name} onChange={(d) => change(e.id, d)} />
+                : <button type="button" disabled={full} onClick={() => change(e.id, 1)} aria-label={`Adicionar ${e.name}, ${formatBRL(e.price)}`} className="sd-round"><Plus className="sd-ic" /></button>}
+            </li>
+          );
+        })}
+      </ul>
+      {!all && <button type="button" onClick={() => setAll(true)} className="sd-ghost sd-more">Ver todos os {extras.length} adicionais</button>}
+    </div>
+  );
+}
+
 const MEAT: Record<string, string> = { MAL_PASSADA: '#d8485a', AO_PONTO: '#c97a72', BEM_PASSADA: '#8a5540' };
 
 export interface SandubaProductProps {
-  product: Product; editing: boolean; qty: number; setQty: (update: (q: number) => number) => void;
+  product: Product; editing: boolean; /** Preço de um, já com os adicionais. */ unitPrice: number;
+  extras: MenuExtra[]; picked: ExtraChoice[]; onPicked: (update: (picked: ExtraChoice[]) => ExtraChoice[]) => void; qty: number; setQty: (update: (q: number) => number) => void;
   donenessOptions: { id: MeatDoneness; label: string }[]; doneness: MeatDoneness | null; onDoneness: (id: MeatDoneness) => void; flagDoneness: boolean;
   /** Sabores do dia (suco...): um por unidade. */
   flavors: string[]; choices: (string | null)[]; onChoice: (index: number, value: string | null) => void; flagChoice: boolean;
   notes: string; setNotes: (value: string) => void; error: string | null; missing: string | null; onClose: () => void; onSubmit: () => void;
 }
 
-export function SandubaProductView({ product, editing, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
+export function SandubaProductView({ product, editing, unitPrice, extras, picked, onPicked, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
   const photo = goodPhoto(product);
   const choicesRef = useRef<HTMLDivElement>(null);
   const submit = () => {
@@ -184,13 +217,14 @@ export function SandubaProductView({ product, editing, qty, setQty, donenessOpti
             </div>
           )}
         </div>
+        {extras.length > 0 && <Extras extras={extras} picked={picked} onPicked={onPicked} qty={qty} />}
         <div className="sd-blk"><label htmlFor="pm-notes">Observação <i>(opcional)</i></label><input id="pm-notes" value={notes} maxLength={140} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: sem cebola" /></div>
       </div>
       <div className="sd-foot">
         {error && <p role="alert" className="sd-err mb-2">{error}</p>}
         <div className="sd-buy">
           <Quantity value={qty} onChange={(d) => setQty((q) => Math.max(1, q + d))} />
-          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(product.price * qty)}</span></>}</button>
+          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(unitPrice * qty)}</span></>}</button>
         </div>
       </div>
     </Sheet>

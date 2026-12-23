@@ -23,6 +23,7 @@ import { TableSettlementModal } from '../cashier/TableSettlementModal';
 import { TableTransferModal } from './TableTransferModal';
 import { TabItemsPanel } from './TabItemsPanel';
 import { PizzaSheet } from '../pizza/PizzaSheet';
+import { extrasFor } from '../../lib/extras';
 import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { ProductThumb } from './ProductThumb';
@@ -90,6 +91,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   // Pizza: tamanho e sabores numa folha própria
   const [pizzaProduct, setPizzaProduct] = useState<Product | null>(null);
   const pizzaSizes = useSettingsStore((s) => s.settings.pizza_sizes);
+  const menuExtras = useSettingsStore((s) => s.settings.menu_extras);
   const sizesOf = (product: Product) => pizzaSizesFor(product, storeCategories, pizzaSizes);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
@@ -137,6 +139,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           doneness: item.doneness,
           notes: item.notes || undefined,
           pizza: item.product.pizza,
+          extras: item.product.extras,
         })),
         currentProfile.id,
         undefined,
@@ -253,7 +256,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
     }
   };
   // Espeto com ponto, Completo (arroz do dia), suco: cada unidade passa pela folha de escolhas
-  const needsChoices = (product: Product) => product.allows_doneness || /acompanhamento|arroz|suco|refresco|jarra/i.test(product.name) || productFlavors(product.description).length > 0 || sizesOf(product).length > 0;
+  const needsChoices = (product: Product) => product.allows_doneness || /acompanhamento|arroz|suco|refresco|jarra/i.test(product.name) || productFlavors(product.description).length > 0 || sizesOf(product).length > 0 || extrasFor(product, menuExtras).length > 0;
   const handleAdd = (product: Product) => {
     setOrderSent(false);
     if (sizesOf(product).length) {
@@ -280,16 +283,17 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
       updateQuantity(table.id, line.id, -1);
     }
   };
-  const handleDonenessConfirm = (doneness: MeatDoneness | null, notes: string, quantity: number, multiDoneness?: { doneness: MeatDoneness | null; quantity: number; notes?: string }[]) => {
-    if (!modalProduct) return;
+  const handleDonenessConfirm = (doneness: MeatDoneness | null, notes: string, quantity: number, multiDoneness?: { doneness: MeatDoneness | null; quantity: number; notes?: string }[], chosen?: Product) => {
+    const product = chosen ?? modalProduct;
+    if (!product) return;
     if (multiDoneness && multiDoneness.length > 0) {
       for (const item of multiDoneness) {
         if (item.quantity > 0) {
-          addItem(table.id, modalProduct, item.quantity, item.doneness, item.notes ?? notes);
+          addItem(table.id, product, item.quantity, item.doneness, item.notes ?? notes);
         }
       }
     } else {
-      addItem(table.id, modalProduct, quantity, doneness, notes);
+      addItem(table.id, product, quantity, doneness, notes);
     }
   };
 

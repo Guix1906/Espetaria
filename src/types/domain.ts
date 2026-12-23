@@ -57,6 +57,25 @@ export interface PizzaChoice {
   flavors: string[];
 }
 
+/** Adicional escolhido num item (Sanduba do Del). */
+export interface ExtraChoice {
+  id: string;
+  qty: number;
+}
+
+export interface MenuExtra {
+  id: string;
+  name: string;
+  price: number;
+  active: boolean;
+}
+
+/** Adicionais pagos (restaurant_settings.menu_extras): a lista e os produtos (ids) que aceitam adicionais. */
+export interface MenuExtras {
+  products: string[];
+  items: MenuExtra[];
+}
+
 /** Tamanho de pizza (restaurant_settings.pizza_sizes, só Sanduba do Del). */
 export interface PizzaSize {
   id: string;
@@ -88,6 +107,8 @@ export interface Product {
   display_order: number;
   /** Só na sacola: pizza montada (tamanho e sabores). Nome e preço do produto já são os dela. */
   pizza?: PizzaChoice;
+  /** Só na sacola: adicionais escolhidos. Nome e preço do produto já contam com eles. */
+  extras?: ExtraChoice[];
   created_at: string;
   updated_at: string;
 }
@@ -379,6 +400,8 @@ export interface RestaurantSettings {
   daily_juice_flavors?: string[];
   /** Tamanhos de pizza e preços (Sanduba do Del, 005_pizza_tamanhos.sql). */
   pizza_sizes?: PizzaSize[] | null;
+  /** Adicionais pagos (Sanduba do Del, 011_adicionais.sql). */
+  menu_extras?: MenuExtras | null;
   updated_at: string;
 }
 

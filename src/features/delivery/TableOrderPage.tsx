@@ -13,6 +13,7 @@ import { menuFlavors } from '../../lib/productAvailability';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { extrasFor } from '../../lib/extras';
 
 interface TableInfo { table_number: number; waiting_bill: boolean; is_open: boolean }
 interface Line { key: string; product: Product; quantity: number; doneness: MeatDoneness | null; notes?: string }
@@ -32,6 +33,7 @@ export function TableOrderPage({ token }: { token: string }) {
   const [flavored, setFlavored] = useState<Product | null>(null);
   const juices = useSettingsStore((s) => s.settings.daily_juice_flavors) ?? [];
   const pizzaSizes = useSettingsStore((s) => s.settings.pizza_sizes);
+  const menuExtras = useSettingsStore((s) => s.settings.menu_extras);
   const [reviewing, setReviewing] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +74,7 @@ export function TableOrderPage({ token }: { token: string }) {
 
   const add = (product: Product, doneness: MeatDoneness | null, count = 1, notes = '') => {
     if (remaining(product) < count) return;
-    const key = `${product.id}:${doneness ?? ''}${product.pizza ? `:${product.name}:${notes}` : notes ? `:${notes}` : ''}`;
+    const key = `${product.id}:${doneness ?? ''}${product.pizza || product.extras ? `:${product.name}:${notes}` : notes ? `:${notes}` : ''}`;
     setLines((cur) => cur.some((l) => l.key === key)
       ? cur.map((l) => (l.key === key ? { ...l, quantity: l.quantity + count } : l))
       : [...cur, { key, product, quantity: count, doneness, notes }]);
@@ -95,7 +97,7 @@ export function TableOrderPage({ token }: { token: string }) {
     const { data, error: rpcError } = await supabase.rpc('create_table_qr_order', {
       p_token: token,
       p_idempotency_key: orderKey.current,
-      p_items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, doneness: l.doneness, notes: l.notes || null, pizza: l.product.pizza })),
+      p_items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, doneness: l.doneness, notes: l.notes || null, pizza: l.product.pizza, extras: l.product.extras })),
     });
     setSending(false);
     if (rpcError) {
@@ -157,7 +159,7 @@ export function TableOrderPage({ token }: { token: string }) {
                       {p.description && <p className="text-[13px] text-ink-muted">{p.description}</p>}
                       <p className="mt-0.5 font-mono text-sm">{sizes.length > 1 && 'desde '}{formatBRL(sizes.length ? minPizzaPrice(p, sizes) : p.price)}</p>
                     </div>
-                    <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (sizes.length ? setPizza(p) : BRAND.id === 'pontox' && menuFlavors(p, juices).length ? setFlavored(p) : p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
+                    <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (sizes.length ? setPizza(p) : BRAND.id === 'pontox' && (menuFlavors(p, juices).length || extrasFor(p, menuExtras).length) ? setFlavored(p) : p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
                       {soldOut ? 'Limite' : <Plus className="h-4 w-4" aria-hidden="true" />}
                     </button>
                   </li>
@@ -181,9 +183,9 @@ export function TableOrderPage({ token }: { token: string }) {
 
       {flavored && (
         <ProductSheet product={flavored} riceOptions={[]} juiceOptions={juices} onClose={() => setFlavored(null)}
-          onAdd={(chosen) => {
+          onAdd={(chosen, item) => {
             if (remaining(flavored) < chosen.reduce((s, l) => s + l.qty, 0)) return 'Não há essa quantidade disponível.';
-            chosen.forEach((l) => add(flavored, l.doneness, l.qty, l.notes));
+            chosen.forEach((l) => add(item, l.doneness, l.qty, l.notes));
             setFlavored(null);
             return null;
           }} />

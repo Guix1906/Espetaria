@@ -1,4 +1,5 @@
 import { isPizzaItemName, pizzaChoiceFromName } from '../../lib/pizza';
+import { extrasFromName } from '../../lib/extras';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isLocalTable } from '../../lib/localTables';
 import { VoidTabButton } from '../tables/VoidTabButton';
@@ -66,6 +67,11 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
       notify('Esta pizza mudou no cardápio. Peça de novo pela lista de pizzas.', 'error');
       return;
     }
+    const extras = pizza ? [] : extrasFromName(item.product_name, useSettingsStore.getState().settings.menu_extras);
+    if (!extras) {
+      notify('Um adicional deste item saiu do cardápio. Peça de novo pela lista.', 'error');
+      return;
+    }
     if (!prod.available) {
       notify(`${item.product_name} está esgotado no momento.`, 'error');
       return;
@@ -81,6 +87,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
           doneness: item.doneness || undefined,
           notes: item.notes || undefined,
           pizza: pizza ?? undefined,
+          extras,
         }],
         currentProfile.id
       );

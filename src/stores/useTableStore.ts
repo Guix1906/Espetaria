@@ -1,5 +1,6 @@
 import { resolvePizza } from '../lib/pizza';
-import type { PizzaChoice } from '../types/domain';
+import { resolveExtras } from '../lib/extras';
+import type { ExtraChoice, PizzaChoice } from '../types/domain';
 import { useSettingsStore } from './useSettingsStore';
 import { tableShortLabel } from '../lib/localTables';
 import { create } from 'zustand';
@@ -61,6 +62,8 @@ interface OrderItemInput {
   notes?: string;
   /** Pizza montada: tamanho e sabores. */
   pizza?: PizzaChoice;
+  /** Adicionais pagos escolhidos. */
+  extras?: ExtraChoice[];
 }
 
 interface TableState {
@@ -280,9 +283,17 @@ export const useTableStore = create<TableState>((set, get) => ({
     const now = new Date().toISOString();
     const orderId = generateId();
 
-    const pizzaSizes = useSettingsStore.getState().settings.pizza_sizes;
+    const { pizza_sizes: pizzaSizes, menu_extras: menuExtras } = useSettingsStore.getState().settings;
     if (items.some((i) => i.pizza && !resolvePizza(i.pizza, products, pizzaSizes))) {
       throw new Error('Um tamanho ou sabor de pizza saiu do cardápio. Monte a pizza de novo.');
+    }
+    const productOf = (i: OrderItemInput) => {
+      if (i.pizza) return resolvePizza(i.pizza, products, pizzaSizes);
+      const base = products.find((p) => p.id === i.productId);
+      return base ? resolveExtras(base, i.extras, menuExtras) : null;
+    };
+    if (items.some((i) => i.extras?.length && !productOf(i))) {
+      throw new Error('Um adicional saiu do cardápio. Escolha os adicionais de novo.');
     }
 
     // EXECUTA BAIXA ATÔMICA NO ESTOQUE (Se faltar 1 item, falha tudo e não cria pedido!)
@@ -291,7 +302,7 @@ export const useTableStore = create<TableState>((set, get) => ({
     // Cria os OrderItems
     let orderSubtotalCents = 0;
     const newItems: OrderItem[] = items.map((i) => {
-      const prod = i.pizza ? resolvePizza(i.pizza, products, pizzaSizes)! : products.find((p) => p.id === i.productId)!;
+      const prod = productOf(i)!;
       orderSubtotalCents += toCents(prod.price) * i.quantity;
 
       return {
@@ -371,6 +382,7 @@ export const useTableStore = create<TableState>((set, get) => ({
         doneness: item.doneness,
         notes: item.notes,
         pizza: items[index]!.pizza,
+        extras: items[index]!.extras,
       })),
       p_idempotency_key: newOrder.idempotency_key,
       p_notes: newOrder.notes,

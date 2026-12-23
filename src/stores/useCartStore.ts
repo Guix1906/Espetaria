@@ -90,8 +90,8 @@ interface CartState {
   ) => void;
   updateQuantity: (tableId: string, draftItemId: string, delta: number) => void;
   removeItem: (tableId: string, draftItemId: string) => void;
-  /** Troca ponto, observação e quantidade de um item do rascunho (revisão do pedido). */
-  updateItem: (tableId: string, draftItemId: string, changes: { quantity: number; doneness: MeatDoneness | null; notes: string | null }) => void;
+  /** Troca ponto, observação, quantidade e adicionais (product) de um item do rascunho (revisão do pedido). */
+  updateItem: (tableId: string, draftItemId: string, changes: { quantity: number; doneness: MeatDoneness | null; notes: string | null; product?: Product }) => void;
   clearCart: (tableId: string) => void;
   /** Devolve ao carrinho os itens de um pedido que o banco não confirmou. */
   restoreItems: (tableId: string, items: CartItem[]) => void;
@@ -125,7 +125,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       const existingIndex = currentList.findIndex(
         (item) =>
           item.product.id === product.id &&
-          item.product.name === product.name && // pizza: tamanho e sabores ficam no nome
+          item.product.name === product.name && // pizza (tamanho e sabores) e adicionais ficam no nome
           item.doneness === doneness &&
           item.notes === (notes || null)
       );
@@ -187,21 +187,22 @@ export const useCartStore = create<CartState>((set, get) => ({
     set({ tableCarts: carts });
   },
 
-  updateItem: (tableId, draftItemId, { quantity, doneness, notes }) => {
+  updateItem: (tableId, draftItemId, { quantity, doneness, notes, product: changed }) => {
     set((state) => {
       const carts = { ...state.tableCarts };
       const currentList = carts[tableId] || [];
       const target = currentList.find((item) => item.id === draftItemId);
       if (!target) return state;
+      const product = changed ?? target.product;
       const others = currentList.filter((item) => item.id !== draftItemId);
       // Estoque conferido sem contar a quantidade antiga deste item; se falhar, nada muda
-      assertStock(target.product, others, quantity);
+      assertStock(product, others, quantity);
       const normalizedNotes = notes?.trim() || null;
       // Se ficou igual a outro item do rascunho (mesmo ponto e observação), junta os dois
-      const twin = others.find((item) => item.product.id === target.product.id && item.product.name === target.product.name && item.doneness === doneness && item.notes === normalizedNotes);
+      const twin = others.find((item) => item.product.id === product.id && item.product.name === product.name && item.doneness === doneness && item.notes === normalizedNotes);
       carts[tableId] = twin
         ? others.map((item) => (item.id === twin.id ? { ...item, quantity: item.quantity + quantity } : item))
-        : currentList.map((item) => (item.id === draftItemId ? { ...item, quantity, doneness, notes: normalizedNotes } : item));
+        : currentList.map((item) => (item.id === draftItemId ? { ...item, product, quantity, doneness, notes: normalizedNotes } : item));
       savePersistedCarts(carts);
       return { tableCarts: carts };
     });

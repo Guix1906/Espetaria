@@ -155,6 +155,13 @@
 .sd-flavors [aria-pressed='true'] .sd-thumb { transform: rotate(180deg); }
 .sd-flavors small { display: block; margin-top: 3px; font-size: 15px; font-weight: 500; line-height: 1.3; opacity: .85; }
 .sd-flavors .sd-r { margin-left: auto; font-size: 16px; font-weight: 800; white-space: nowrap; }
+.sd-extras { margin-top: 10px; }
+.sd-extras li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; border-bottom: 1px solid var(--sd-line); font-size: 16px; color: var(--sd-soft); }
+.sd-extras b { display: block; font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--sd-ivory); }
+.sd-extras .is-on b { color: var(--sd-gold); }
+.sdel .sd-extras .sd-round { background: none; box-shadow: inset 0 0 0 2px var(--sd-gold); color: var(--sd-gold); }
+.sdel .sd-extras .sd-round:disabled { opacity: .35; }
+.sdel .sd-more { margin-top: 14px; }
 .sd-thumb { display: block; flex: none; border-radius: 50%; background-size: cover; background-position: center; }
 .sd-need { animation: sd-shake .4s; }
 @keyframes sd-shake { 25% { translate: -7px; } 75% { translate: 7px; } }

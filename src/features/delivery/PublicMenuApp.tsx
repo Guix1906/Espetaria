@@ -30,6 +30,8 @@ import { isPizzaCategory, minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 import { goodPhoto } from './sanduba/art';
 import { SandubaBag, SandubaBagLines, SandubaCheckout, type BagLine } from './sanduba/SandubaCheckout';
 import { SandubaMenu, flyToBag } from './sanduba/SandubaMenu';
+import { extrasFor, withExtras, withoutExtras } from '../../lib/extras';
+import type { ExtraChoice } from '../../types/domain';
 import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
 import { SandubaProductView } from './sanduba/SandubaSheets';
 import './sanduba/sanduba.css';
@@ -231,7 +233,11 @@ export function sheetLines(qty: number, choices: (string | null)[], doneness: Me
 }
 
 /* ---------- produto (folha no celular, modal no notebook) ---------- */
-export function ProductSheet({ product, riceOptions, juiceOptions, initial, onClose, onAdd }: { product: Product; riceOptions: string[]; juiceOptions: string[]; initial?: { qty: number; doneness: MeatDoneness | null; notes: string }; onClose: () => void; onAdd: (lines: { qty: number; doneness: MeatDoneness | null; notes: string }[]) => string | null }) {
+export function ProductSheet({ product: given, riceOptions, juiceOptions, initial, onClose, onAdd }: { product: Product; riceOptions: string[]; juiceOptions: string[]; initial?: { qty: number; doneness: MeatDoneness | null; notes: string }; onClose: () => void; /** item: o produto com os adicionais escolhidos (nome e preço). */ onAdd: (lines: { qty: number; doneness: MeatDoneness | null; notes: string }[], item: Product) => string | null }) {
+  const product = withoutExtras(given, useStockStore((s) => s.products));
+  const extras = extrasFor(product, useSettingsStore((s) => s.settings.menu_extras));
+  const [picked, setPicked] = useState<ExtraChoice[]>(given.extras ?? []);
+  const chosen = withExtras(product, picked, extras);
   const flavors = menuFlavors(product, juiceOptions);
   const parsed = parseComboNotes(initial?.notes ?? '', flavors.length ? flavors : riceOptions);
   const [qty, setQty] = useState(initial?.qty ?? 1);
@@ -274,9 +280,9 @@ export function ProductSheet({ product, riceOptions, juiceOptions, initial, onCl
       scrollToCenter(riceRef.current);
       return;
     }
-    const e = onAdd(sheetLines(qty, needsRice ? choices : [], doneness, removedSides, notes)); if (e) setErr(e); };
+    const e = onAdd(sheetLines(qty, needsRice ? choices : [], doneness, removedSides, notes), chosen); if (e) setErr(e); };
   if (SANDUBA && !isCombo) return (
-    <SandubaProductView product={product} editing={!!initial} qty={qty} setQty={setQty} donenessOptions={DONENESS} doneness={doneness} flagDoneness={flagDoneness}
+    <SandubaProductView product={product} unitPrice={chosen.price} extras={extras} picked={picked} onPicked={setPicked} editing={!!initial} qty={qty} setQty={setQty} donenessOptions={DONENESS} doneness={doneness} flagDoneness={flagDoneness}
       onDoneness={(id) => { setDoneness(id); setErr(null); setFlagDoneness(false); }} flavors={flavors} choices={choices} onChoice={pickChoice} flagChoice={flagRice && missingRice}
       notes={notes} setNotes={setNotes} error={err} missing={missingDoneness ? 'Escolha o ponto' : missingRice ? (choiceLabel(product.description) === 'Bebida' ? 'Escolha a bebida' : 'Escolha o sabor') : null} onClose={onClose} onSubmit={submit} />
   );
@@ -578,7 +584,7 @@ export function PublicMenuApp() {
       if (isDineIn && dineInTables) {
         const { checkoutKey } = useDeliveryStore.getState();
         const { data, error } = await supabase.rpc('create_local_order', {
-          p_items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza })),
+          p_items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza, extras: c.product.extras })),
           p_idempotency_key: checkoutKey,
           p_customer_name: customer.name.trim(),
           p_phone: customer.phone.trim(),
@@ -1223,11 +1229,11 @@ export function PublicMenuApp() {
       )}
       {editingItem && !editingItem.product.pizza && (
         <ProductSheet key={editingItem.id} product={editingItem.product} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} initial={{ qty: editingItem.quantity, doneness: editingItem.doneness ?? null, notes: editingItem.notes || '' }} onClose={() => setEditingItem(null)}
-          onAdd={(lines) => {
+          onAdd={(lines, item) => {
             // Troca o item: se o estoque recusar, a sacola volta como estava
             const before = useDeliveryStore.getState().cart;
             updateCartQuantity(editingItem.id, -editingItem.quantity);
-            const e = addLines(editingItem.product, lines, before);
+            const e = addLines(item, lines, before);
             if (!e) setEditingItem(null);
             return e;
           }} />
@@ -1236,7 +1242,7 @@ export function PublicMenuApp() {
         <PizzaSheet publicMenu product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e && SANDUBA && !isDesktop) flyToBag(pizza, true); return e; }} />
       )}
       {sheetProduct && !sizesOf(sheetProduct).length && (
-        <ProductSheet product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines) => { const e = addLines(sheetProduct, lines, useDeliveryStore.getState().cart); if (!e) { if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
+        <ProductSheet product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
       )}
     </div>
   );
