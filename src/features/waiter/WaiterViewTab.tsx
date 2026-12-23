@@ -1,4 +1,5 @@
 import { tableLabel } from '../../lib/localTables';
+import { BRAND } from '../../lib/brand';
 import {
   CheckCircle2,
   Printer,
@@ -30,7 +31,12 @@ interface WaiterViewTabProps {
   onRequestBill: () => void;
   onSettleTab?: () => void;
   onTransferTable?: () => void;
+  /** Celular do garçom no Sanduba: sem alterar o que já foi lançado. */
+  locked?: boolean;
 }
+
+/** Onde sai a conta da mesa: o Sanduba só tem a impressora da cozinha. */
+const billPrinter = BRAND.id === 'pontox' ? 'da cozinha' : 'da churrasqueira';
 
 export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   table,
@@ -39,6 +45,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   onRequestBill,
   onSettleTab,
   onTransferTable,
+  locked = false,
 }) => {
   const { tabs, getTabOrderItems } = useTableStore();
   const { notify } = useFeedback();
@@ -95,7 +102,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
     setPrinting(true);
     const ok = await usePrintStore.getState().printBill(table.id);
     setPrinting(false);
-    notify(ok ? 'Conta enviada para a impressora da churrasqueira.' : 'Não foi possível imprimir a conta.', ok ? 'success' : 'error');
+    notify(ok ? `Conta enviada para a impressora ${billPrinter}.` : 'Não foi possível imprimir a conta.', ok ? 'success' : 'error');
   };
 
   if (!isOpen) return null;
@@ -152,7 +159,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
         {/* Computador: pedidos à esquerda ocupando a altura toda, conta e botões à direita. Celular: tudo em uma rolagem só. */}
         <div className="space-y-4 md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_340px] md:gap-5 md:space-y-0">
         <div className="md:min-h-0 md:overflow-y-auto md:pr-1">
-          <TabItemsPanel table={table} compact />
+          <TabItemsPanel table={table} compact locked={locked} />
         </div>
 
         {/* Resumo Financeiro da Mesa */}
@@ -201,7 +208,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
             )}
 
             {/* Botão de Reenviar Pedidos à Produção */}
-            {items.some((i: OrderItem) => i.status !== 'CANCELLED' && (i.sector === 'GRILL' || i.sector === 'KITCHEN')) && (
+            {!locked && items.some((i: OrderItem) => i.status !== 'CANCELLED' && (i.sector === 'GRILL' || i.sector === 'KITCHEN')) && (
               <button
                 type="button"
                 disabled={reprintingProduction}
@@ -269,7 +276,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
                   className="w-full py-3.5 rounded-md bg-surface border border-line-strong text-ink font-bold transition flex flex-col items-center justify-center gap-0.5 shadow-sm"
                   type="button">
                   <span className="flex items-center gap-2"><Receipt className="w-4 h-4 text-brand-700" />Pedir a conta</span>
-                  <span className="text-base font-medium text-ink-muted">A conta sai na impressora da churrasqueira</span>
+                  <span className="text-base font-medium text-ink-muted">A conta sai na impressora {billPrinter}</span>
                 </button>
               )}
               {!(canSettle && onSettleTab) && !isTabInClosing(currentTab) && (

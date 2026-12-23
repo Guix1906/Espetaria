@@ -81,6 +81,8 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   const { currentProfile } = useAuthStore();
   const canManageProducts = !dedicated && ['MASTER', 'GERENTE'].includes(currentProfile.role);
   const canCloseTab = canCloseTabs(currentProfile.role);
+  // Sanduba (23/12, pedido do dono): no celular o garçom só abre mesa, lança e pede a conta; o resto é no computador
+  const locked = dedicated && BRAND.id === 'pontox';
   const { products, dailyPrepStock, categories: storeCategories } = useStockStore();
   const { addItem, updateQuantity, removeItem, getCart, getCartItemsCount, getCartTotal, clearCart } = useCartStore();
   const { tabs, orderItems, addOrderAtomic } = useTableStore();
@@ -358,7 +360,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {activeTab && (
+            {activeTab && !(locked && !local) && (
               <button
                 type="button"
                 onClick={() => setIsTransferModalOpen(true)}
@@ -453,7 +455,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
             }} className="min-h-[44px] rounded-md px-3.5 text-[17px] font-semibold text-rose-700 hover:bg-rose-50 active:bg-rose-50">Liberar mesa</button>
           </div>
         )}
-        {activeTab && <TabItemsPanel table={table} />}
+        {activeTab && <TabItemsPanel table={table} locked={locked} />}
         <div id="waiter-catalog" className="flex scroll-mt-32 items-center gap-2">
           <label className="relative block flex-1">
             <span className="sr-only">Buscar produto no cardápio</span>
@@ -673,7 +675,8 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
         onRequestBill={() => { useTableStore.getState().requestBill(table.id); setBillRequested(true); setIsViewTabOpen(false); }}
         // Mesa só fecha no caixa (pedido do dono, 11/12): no celular do garçom não há "Receber e encerrar"
         onSettleTab={dedicated || !canCloseTab ? undefined : () => setIsSettlementOpen(true)}
-        onTransferTable={() => { setIsViewTabOpen(false); setIsTransferModalOpen(true); }}
+        onTransferTable={locked ? undefined : () => { setIsViewTabOpen(false); setIsTransferModalOpen(true); }}
+        locked={locked}
       />
       {activeTab && (
         <TableTransferModal

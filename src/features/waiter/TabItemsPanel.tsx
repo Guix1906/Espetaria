@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { isPizzaItemName, pizzaChoiceFromName } from '../../lib/pizza';
 import { extrasFromName } from '../../lib/extras';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -22,10 +23,12 @@ interface TabItemsPanelProps {
   table: RestaurantTable;
   /** Chamado depois de trocar um item */
   compact?: boolean;
+  /** Celular do garçom no Sanduba: depois de lançado, só dá para ver e pedir mais (alterar é no computador). */
+  locked?: boolean;
 }
 
 /** Itens já lançados na comanda da mesa, com servir, cancelar, trocar e reimprimir. */
-export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
+export function TabItemsPanel({ table, compact = false, locked = false }: TabItemsPanelProps) {
   const { tabs, getTabOrderItems, cancelOrderItemAtomic, reprintOrderItemProduction, reprintTableProduction, addOrderAtomic } = useTableStore();
   const { currentProfile } = useAuthStore();
   const { currentShift } = useShiftStore();
@@ -167,7 +170,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
   if (!compact && items.length === 0) return null;
 
   if (!compact && !expanded) {
-    const summary = [`${totalCount} ${isLocalTable(table) ? 'no pedido' : 'na mesa'}`, preparingCount ? `${preparingCount} na brasa` : null, readyCount ? `${readyCount} ${readyCount === 1 ? 'pronto' : 'prontos'}` : null].filter(Boolean).join(' · ');
+    const summary = [`${totalCount} ${isLocalTable(table) ? 'no pedido' : 'na mesa'}`, preparingCount ? `${preparingCount} ${BRAND.id === 'pontox' ? 'em preparo' : 'na brasa'}` : null, readyCount ? `${readyCount} ${readyCount === 1 ? 'pronto' : 'prontos'}` : null].filter(Boolean).join(' · ');
     return (
       <button type="button" onClick={() => setExpanded(true)} aria-expanded={false} className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-left">
         <span className="min-w-0 truncate text-[17px] text-ink"><span className="font-semibold">{summary}</span></span>
@@ -185,7 +188,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
             <ChevronDown className="h-4 w-4 rotate-180 text-ink-muted" aria-hidden="true" />
           </button>
           <div className="flex items-center gap-2 text-base">
-            {active.length > 0 && (
+            {!locked && active.length > 0 && (
               <button
                 type="button"
                 onClick={() => void handleReprintAllProduction()}
@@ -198,7 +201,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
               </button>
             )}
             <span className="text-ink-muted tabular-nums">{active.length} {active.length === 1 ? 'item' : 'itens'} · {formatBRL(tab.subtotal)}</span>
-            <VoidTabButton tab={tab} tableNumber={table.number} compact />
+            {!locked && <VoidTabButton tab={tab} tableNumber={table.number} compact />}
           </div>
         </div>
       )}
@@ -209,10 +212,10 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
           {active.map((item) => {
             const status = getOrderItemStatusConfig(item.status);
             // Qualquer garçom ou gerente pode trocar o item antes da entrega
-            const canSwap = item.status !== 'DELIVERED';
+            const canSwap = !locked && item.status !== 'DELIVERED';
             // Apenas gerente/master cancela sem troca; vale também para entregue (bebida da mesa já nasce entregue)
-            const canCancelDirect = isManager;
-            const canReprint = item.sector === 'GRILL' || item.sector === 'KITCHEN';
+            const canCancelDirect = isManager && !locked;
+            const canReprint = !locked && (item.sector === 'GRILL' || item.sector === 'KITCHEN');
 
             const itemJobs = printJobs.filter((j) => j.order_id === item.order_id && j.sector === item.sector);
             const isPrinted = itemJobs.some((j) => j.status === 'PRINTED');
@@ -301,6 +304,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
           })}
         </ul>
       )}
+      {locked && active.length > 0 && <p className="text-base text-ink-muted">Item já lançado só é trocado ou excluído no computador do caixa.</p>}
       {cancelled.length > 0 && (
         <details className="text-base text-ink-muted">
           <summary className="cursor-pointer py-1">{cancelled.length} {cancelled.length === 1 ? 'item cancelado' : 'itens cancelados'}</summary>
