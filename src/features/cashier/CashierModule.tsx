@@ -1,3 +1,4 @@
+import { tabBalance } from '../../lib/tabBalance';
 import { isLocalTable } from '../../lib/localTables';
 import {
   AlertTriangle,
@@ -114,7 +115,8 @@ export const CashierModule: React.FC = () => {
         .sort((a, b) => (b.closed_at || b.opened_at).localeCompare(a.closed_at || a.opened_at))
     : [];
 
-  const openTotal = activeTables.reduce((s, t) => s + (openTabOf(t)?.total || 0), 0);
+  // Pagamento parcial já entrou em "Recebido": aqui fica só o que falta receber
+  const openTotal = activeTables.reduce((s, t) => s + tabBalance(openTabOf(t), payments).due, 0);
   const closedTotal = closedTabs.reduce((s, t) => s + (t.total || 0), 0);
   const avgTicket = closedTabs.length ? closedTotal / closedTabs.length : 0;
   const oldestBill = [...waitingBillTables].sort((a, b) => a.updated_at.localeCompare(b.updated_at))[0];
@@ -262,6 +264,7 @@ export const CashierModule: React.FC = () => {
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {shownTables.map((table) => {
               const currentTab = openTabOf(table);
+              const { paid, due } = tabBalance(currentTab, payments);
               const isWaitingBill = table.status === 'AGUARDANDO_CONTA';
               const items = currentTab ? getTabOrderItems(currentTab.id) : [];
               const itemCount = items.filter((i) => i.status !== 'CANCELLED').length;
@@ -304,6 +307,7 @@ export const CashierModule: React.FC = () => {
                       <div className="text-right">
                         <p className="text-xs text-ink-muted">Total</p>
                         <p className="font-mono text-2xl font-bold tabular-nums text-ink">{formatBRL(currentTab?.total || 0)}</p>
+                        {paid > 0 && <p className="text-sm font-semibold tabular-nums text-emerald-700">{due > 0 ? `Pago ${formatBRL(paid)} · falta ${formatBRL(due)}` : 'Tudo pago: falta encerrar'}</p>}
                       </div>
                     </div>
 

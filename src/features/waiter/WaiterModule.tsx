@@ -24,7 +24,8 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { useTableStore } from '../../stores/useTableStore';
 import { useNavFocusStore } from '../../stores/useNavFocusStore';
-import type { OrderItem, RestaurantTable, Tab } from '../../types/domain';
+import type { OrderItem, Payment, RestaurantTable, Tab } from '../../types/domain';
+import { tabBalance } from '../../lib/tabBalance';
 import { isLocalTable, localTabPhone, tableShortLabel, tabCustomerName } from '../../lib/localTables';
 import { SectionTabs } from '../../components/ui/SectionTabs';
 import type { TableStatus } from '../../types/enums';
@@ -46,10 +47,13 @@ type Section = 'tables' | 'local' | 'ready' | 'settings';
 type TableFilter = 'occupied' | 'mine' | 'free' | 'all';
 type SalonFilter = 'ACTIVE' | 'ALL' | 'READY' | TableStatus;
 const pad2 = (n: number) => String(n).padStart(2, '0');
+const NO_PAYMENTS: Payment[] = [];
 
 export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: WaiterModuleProps = {}) {
   // Só o que a tela mostra: pagamento ou aviso de outro aparelho não redesenha as mesas
   const { tables, tabs, openTab, orders, orderItems } = useTableStore(useShallow((s) => ({ tables: s.tables, tabs: s.tabs, openTab: s.openTab, orders: s.orders, orderItems: s.orderItems })));
+  // Só o painel mostra dinheiro em aberto: no celular do garçom o pagamento não redesenha as mesas
+  const payments = useTableStore((s) => (dedicated ? NO_PAYMENTS : s.payments));
   const { currentShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
   const { names: staffNames, me } = useStaffNameMap(tabs.filter((t) => t.status === 'OPEN').flatMap((t) => [t.payment_received_by, t.bill_requested_by]));
@@ -279,7 +283,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
           title="Salão"
           description={
             occupiedTables.length > 0
-              ? `${occupiedTables.length} ${occupiedTables.length === 1 ? 'mesa em atendimento' : 'mesas em atendimento'} · ${formatBRL(tabs.filter((tab) => tab.status === 'OPEN').reduce((sum, tab) => sum + tab.total, 0))} em aberto`
+              ? `${occupiedTables.length} ${occupiedTables.length === 1 ? 'mesa em atendimento' : 'mesas em atendimento'} · ${formatBRL(tabs.filter((tab) => tab.status === 'OPEN').reduce((sum, tab) => sum + tabBalance(tab, payments).due, 0))} em aberto`
               : 'Nenhuma mesa em atendimento no momento.'
           }
           icon={LayoutGrid}

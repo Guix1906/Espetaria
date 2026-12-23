@@ -1,6 +1,7 @@
 import { ChevronRight, Clock, Plus, Users } from 'lucide-react';
 import { formatBRL, getTableStatusConfig } from '../../lib/formatters';
 import type { RestaurantTable, Tab } from '../../types/domain';
+import { useTabBalance } from '../../lib/tabBalance';
 import { STATUS_STYLES, tableStatusKind } from '../../lib/statusStyles';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
 import { firstName, isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
@@ -38,6 +39,7 @@ export function TableCard({
 }: TableCardProps) {
   const isFree = table.status === 'LIVRE';
   const { names, me } = useStaffNameMap([tab?.payment_received_by, tab?.bill_requested_by]);
+  const { paid, due } = useTabBalance(tab);
   const baseStatus = getTableStatusConfig(table.status);
   const billBy = firstName(staffNameOf(tab?.bill_requested_by, names, me));
   // Garçom já recebeu do cliente: "Em fechamento — Lucas" até o caixa encerrar; conta pedida: "Conta pedida — Lucas"
@@ -109,7 +111,10 @@ export function TableCard({
           <li className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" aria-hidden="true" />{local ? '' : `${tab?.people_count || 1} ${(tab?.people_count || 1) === 1 ? 'pessoa' : 'pessoas'} · `}{itemCount} {itemCount === 1 ? 'item' : 'itens'}</li>
           {opened && <li className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" aria-hidden="true" />{local ? (opened === '0 min' ? 'Pediu agora' : `Pediu há ${opened}`) : opened === '0 min' ? 'Aberta agora' : `Aberta há ${opened}`}</li>}
         </ul>
-        <span className="font-mono text-xl font-bold tabular-nums text-ink">{formatBRL(tab?.total || 0)}</span>
+        <span className="text-right">
+          <span className="block font-mono text-xl font-bold tabular-nums text-ink">{formatBRL(tab?.total || 0)}</span>
+          {paid > 0 && <span className="block text-[13px] font-semibold tabular-nums text-emerald-700">{due > 0 ? `Falta ${formatBRL(due)}` : 'Tudo pago'}</span>}
+        </span>
       </div>
     </button>
   );

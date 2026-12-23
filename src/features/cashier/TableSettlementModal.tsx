@@ -1,3 +1,5 @@
+import { BRAND } from '../../lib/brand';
+import { perPersonShare } from '../../lib/tabBalance';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { pizzaSizesFor } from '../../lib/pizza';
 import { extrasFor } from '../../lib/extras';
@@ -64,7 +66,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
     setPrintingBill(true);
     const ok = await usePrintStore.getState().printBill(table.id);
     setPrintingBill(false);
-    notify(ok ? 'Conta enviada para a impressora da churrasqueira.' : 'Não foi possível imprimir a conta.', ok ? 'success' : 'error');
+    notify(ok ? `Conta enviada para a impressora ${BRAND.id === 'pontox' ? 'da cozinha' : 'da churrasqueira'}.` : 'Não foi possível imprimir a conta.', ok ? 'success' : 'error');
   };
   const {
     tabs,
@@ -436,8 +438,8 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
           <p className="text-base font-semibold">Em fechamento — {receiverName}</p>
           <p className="text-sm">{receiptSummary(currentTab, staffNames, me)}</p>
           {currentTab.payment_received_notes && <p className="text-sm text-brand-800">Obs.: {currentTab.payment_received_notes}</p>}
-          {currentTab.payment_received_amount != null && Math.abs(Number(currentTab.payment_received_amount) - currentTab.total) > 0.009 && (
-            <p className="mt-1 text-sm font-semibold text-amber-800">Atenção: o valor recebido é diferente do total da conta ({formatBRL(currentTab.total)}).</p>
+          {currentTab.payment_received_amount != null && remainingDue > 0 && Math.abs(Number(currentTab.payment_received_amount) - remainingDue) > 0.009 && (
+            <p className="mt-1 text-sm font-semibold text-amber-800">Atenção: o valor recebido é diferente do que falta pagar ({formatBRL(remainingDue)}).</p>
           )}
         </div>
       )}
@@ -568,13 +570,13 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm tabular-nums text-ink-secondary">
                 {([
-                  ['1/2', 2],
-                  ['1/3', 3],
-                  ...(currentTab.people_count > 1 && ![2, 3].includes(currentTab.people_count) ? [[`Por pessoa (${currentTab.people_count})`, currentTab.people_count] as const] : []),
-                ] as const).map(([label, parts]) => (
-                  <button key={label} type="button" onClick={() => setPaymentAmount((remainingDue / parts).toFixed(2))}
+                  ...(currentTab.people_count > 1 ? [[`Por pessoa (${currentTab.people_count})`, perPersonShare(currentTab.total, currentTab.people_count, remainingDue)] as const] : []),
+                  ['1/2', remainingDue / 2],
+                  ['1/3', remainingDue / 3],
+                ] as const).map(([label, value]) => (
+                  <button key={label} type="button" onClick={() => setPaymentAmount(value.toFixed(2))}
                     className="min-h-[44px] px-3 rounded-md bg-surface border border-line hover:bg-surface-muted transition">
-                    {label}: {formatBRL(remainingDue / parts)}
+                    {label}: {formatBRL(value)}
                   </button>
                 ))}
               </div>

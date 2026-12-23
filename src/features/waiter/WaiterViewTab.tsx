@@ -16,11 +16,13 @@ import { usePrintStore } from '../../stores/usePrintStore';
 import { formatBRL } from '../../lib/formatters';
 import { isFreshReady } from '../../lib/productionStatus';
 import { canCloseTabs } from '../../lib/tabPermissions';
-import { useTableStore } from '../../stores/useTableStore';
+import { paymentConfirmed, useTableStore } from '../../stores/useTableStore';
+import { METHOD_LABELS } from '../../lib/financeData';
+import { perPersonShare, useTabBalance } from '../../lib/tabBalance';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { TabItemsPanel } from './TabItemsPanel';
 import { WaiterReceivePaymentSheet } from './WaiterReceivePaymentSheet';
-import { isTabInClosing, receiptSummary, useStaffNameMap } from '../../lib/staffNames';
+import { firstName, isTabInClosing, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 import { RestaurantTable, OrderItem } from '../../types/domain';
 import type { PaymentMethod } from '../../types/enums';
 
@@ -57,7 +59,30 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   const [receiveBusy, setReceiveBusy] = React.useState(false);
   const [receiveError, setReceiveError] = React.useState<string | null>(null);
   const openTab = tabs.find((t) => t.table_id === table.id && t.status === 'OPEN');
-  const { names, me } = useStaffNameMap([openTab?.payment_received_by]);
+  const tabPayments = useTableStore((s) => s.payments).filter((p) => p.tab_id === openTab?.id && p.status === 'PAID');
+  const { paid, due } = useTabBalance(openTab);
+  const { names, me } = useStaffNameMap([openTab?.payment_received_by, ...tabPayments.map((p) => p.received_by)]);
+
+  /** Parte da conta (Sanduba): entra como pagamento na hora, com o nome de quem recebeu. */
+  const confirmPartial = async (data: { method: PaymentMethod; amount: number; notes: string }) => {
+    if (!openTab || receiveBusy) return;
+    setReceiveBusy(true);
+    setReceiveError(null);
+    try {
+      const notes = [data.notes.trim(), `Parte recebida por ${currentProfile.name}`].filter(Boolean).join(' • ');
+      useTableStore.getState().addPaymentAtomic(openTab.shift_id, openTab.id, data.amount, data.method, currentProfile.id, notes);
+      if (await paymentConfirmed(openTab.id)) {
+        setReceiving(false);
+        notify(`Parte de ${formatBRL(data.amount)} recebida. Falta ${formatBRL(due - data.amount)}.`, 'success');
+      } else {
+        setReceiveError('O pagamento NÃO foi gravado. Confira a internet e tente de novo.');
+      }
+    } catch (err) {
+      setReceiveError(err instanceof Error ? err.message : 'Não foi possível gravar o pagamento.');
+    } finally {
+      setReceiveBusy(false);
+    }
+  };
 
   const confirmReceived = async (data: { method: PaymentMethod; amount: number; notes: string }) => {
     if (!openTab) return;
@@ -186,10 +211,27 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
               </span>
             </div>
 
+            {/* Pagamento parcial: o que já entrou e o que falta */}
+            {paid > 0 && (
+              <div className="space-y-1.5 rounded-md bg-emerald-50 px-3 py-2.5 text-emerald-900">
+                <ul className="space-y-1">
+                  {tabPayments.map((p) => (
+                    <li key={p.id} className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0">{METHOD_LABELS[p.method] ?? p.method}{staffNameOf(p.received_by, names, me) ? ` · ${firstName(staffNameOf(p.received_by, names, me))}` : ''}</span>
+                      <span className="shrink-0 tabular-nums">{formatBRL(p.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="flex items-baseline justify-between gap-2 border-t border-emerald-200 pt-1.5 text-lg font-bold">
+                  <span>{due > 0 ? 'Falta pagar' : 'Conta toda paga'}</span><span className="tabular-nums">{formatBRL(due)}</span>
+                </p>
+              </div>
+            )}
+
             {/* Divisão por Pessoa */}
             <div className="flex items-center justify-between gap-2 rounded-md bg-surface-muted px-3 py-2.5 text-base text-ink">
               <span className="whitespace-nowrap">Por pessoa ({currentTab.people_count})</span>
-              <strong className="whitespace-nowrap text-base font-semibold text-brand-700 tabular-nums">{formatBRL(currentTab.total / Math.max(1, currentTab.people_count))}</strong>
+              <strong className="whitespace-nowrap text-base font-semibold text-brand-700 tabular-nums">{formatBRL(perPersonShare(currentTab.total, currentTab.people_count, currentTab.total))}</strong>
             </div>
 
             {/* Botão de Trocar Mesa */}
@@ -250,14 +292,14 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
                   )}
                 </div>
               )}
-              {!(canSettle && onSettleTab) && !isTabInClosing(currentTab) && (
+              {!(canSettle && onSettleTab) && !isTabInClosing(currentTab) && due > 0 && (
                 <button
                   type="button"
                   onClick={() => { setReceiveError(null); setReceiving(true); }}
                   className="btn-success w-full min-h-[52px] text-base font-bold"
                 >
                   <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                  <span>Recebi o pagamento</span>
+                  <span>{locked ? 'Receber pagamento' : 'Recebi o pagamento'}</span>
                 </button>
               )}
               {table.status === 'AGUARDANDO_CONTA' && (
@@ -280,7 +322,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
                 </button>
               )}
               {!(canSettle && onSettleTab) && !isTabInClosing(currentTab) && (
-                <p className="text-center text-sm text-ink-muted">Recebeu do cliente? Toque em "Recebi o pagamento". Quem encerra a mesa é o caixa.</p>
+                <p className="text-center text-sm text-ink-muted">{due <= 0 ? 'Conta paga. Avise o caixa para encerrar a mesa.' : locked ? 'Pode receber tudo ou só uma parte. Quem encerra a mesa é o caixa.' : 'Recebeu do cliente? Toque em "Recebi o pagamento". Quem encerra a mesa é o caixa.'}</p>
               )}
             </div>
           </div>
@@ -290,6 +332,8 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
           <WaiterReceivePaymentSheet
             table={table}
             tab={currentTab}
+            due={due}
+            onSubmitPartial={locked ? (data) => void confirmPartial(data) : undefined}
             busy={receiveBusy}
             error={receiveError}
             onClose={() => setReceiving(false)}

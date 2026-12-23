@@ -51,6 +51,13 @@ export function isTabOpening(tabId: string): boolean {
 /** Pagamentos a caminho do banco: encerrar a conta espera por eles, senão o banco recusa por pagamento insuficiente. */
 const pendingPayments = new Map<string, Promise<unknown>>();
 
+/** O último pagamento desta comanda chegou no banco? (na demonstração, sempre) */
+export async function paymentConfirmed(tabId: string): Promise<boolean> {
+  const sending = pendingPayments.get(tabId);
+  if (!isSupabaseConfigured || !sending) return true;
+  return (await sending) != null;
+}
+
 /** Espera pagamentos e encerramentos de comanda ainda a caminho do banco (antes de fechar o turno). */
 export async function waitPendingTabWrites(): Promise<void> {
   await Promise.allSettled([...pendingPayments.values()]);
@@ -1058,7 +1065,11 @@ export const useTableStore = create<TableState>((set, get) => ({
       p_amount: newPayment.amount,
       p_method: method,
       p_notes: newPayment.notes,
-    }, 'TableStore')).finally(() => {
+    }, 'TableStore')).then((result) => {
+      // Banco não confirmou: a tela não pode mostrar como pago
+      if (result == null && isSupabaseConfigured) set({ payments: get().payments.filter((p) => p.id !== newPayment.id) });
+      return result;
+    }).finally(() => {
       if (pendingPayments.get(tabId) === paying) pendingPayments.delete(tabId);
     });
     pendingPayments.set(tabId, paying);

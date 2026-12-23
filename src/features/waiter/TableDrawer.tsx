@@ -13,6 +13,7 @@ import { useTableStore } from '../../stores/useTableStore';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { askReturnToStock } from '../../lib/askReturnToStock';
 import { canCloseTabs } from '../../lib/tabPermissions';
+import { useTabBalance } from '../../lib/tabBalance';
 import type { OrderItem, RestaurantTable, Tab } from '../../types/domain';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
 import { billRequestSummary, firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
@@ -62,6 +63,7 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
   const { names, me } = useStaffNameMap([...[...orderById.values()].map((o) => o.created_by), tab?.payment_received_by, tab?.bill_requested_by]);
   const billSummary = billRequestSummary(tab, names, me);
   const inClosing = isTabInClosing(tab);
+  const { paid, due } = useTabBalance(tab);
 
   // Mesma regra da lista do garçom: motivo obrigatório, fica na auditoria e, se já estava na brasa, pergunta do estoque
   const cancelItem = async (item: OrderItem) => {
@@ -206,9 +208,15 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
             <span className="text-lg font-semibold text-ink">Total</span>
             <span className="font-mono text-3xl font-bold tabular-nums text-ink">{formatBRL(tab?.total ?? subtotal)}</span>
           </div>
+          {paid > 0 && (
+            <dl className="mt-1 space-y-0.5 text-base">
+              <div className="flex justify-between text-emerald-800"><dt>Já pago</dt><dd className="font-mono tabular-nums">{formatBRL(paid)}</dd></div>
+              <div className="flex justify-between font-semibold text-ink"><dt>Falta pagar</dt><dd className="font-mono tabular-nums">{formatBRL(due)}</dd></div>
+            </dl>
+          )}
           {!paying && canCloseTabs(currentProfile.role) && (
             <button type="button" onClick={() => setPaying(true)} className="btn-primary mt-3 min-h-[52px] w-full text-base">
-              <Receipt className="h-5 w-5" aria-hidden="true" />Cobrar
+              <Receipt className="h-5 w-5" aria-hidden="true" />Cobrar ou receber parte
             </button>
           )}
         </footer>
