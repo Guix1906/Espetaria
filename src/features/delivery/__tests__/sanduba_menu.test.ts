@@ -27,7 +27,7 @@ describe('fotos do cardápio do Sanduba', () => {
     }
   });
   it('foto borrada não aparece; foto nova enviada pelo painel aparece', () => {
-    expect(goodPhoto({ image_url: '/menu-sanduba/tropical.webp' })).toBeNull();
+    expect(goodPhoto({ image_url: '/menu-sanduba/combo-galera.webp' })).toBeNull();
     expect(goodPhoto({ image_url: '/menu-sanduba/tradicional.webp' })).toBe('/menu-sanduba/tradicional.webp');
     expect(goodPhoto({ image_url: 'https://x.supabase.co/storage/texas.webp' })).toBe('https://x.supabase.co/storage/texas.webp');
     expect(goodPhoto({ image_url: null })).toBeNull();

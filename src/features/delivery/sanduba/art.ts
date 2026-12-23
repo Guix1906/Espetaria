@@ -7,14 +7,7 @@ import type { Product } from '../../../types/domain';
  * - Pizza usa o recorte redondo (public/menu-sanduba/pizza), que também monta a pizza de vários sabores.
  * Foto nova enviada pelo painel tem outro endereço, então aparece sozinha.
  */
-export const LOW_RES_PHOTOS = new Set([
-  'batatao-do-del-grande', 'batatao-do-del-medio', 'chocolate-com-banana', 'chocolate-com-coco-ralado', 'combo-costela', 'combo-de-alcatra',
-  'combo-eu-e-voce', 'combo-familia-buscape', 'combo-familia', 'combo-galera', 'combo-mais-queridos', 'combo-mega', 'combo-minis', 'combo-picanha',
-  'combo-super-cheddar', 'combo-super-esfirras', 'combo-trio-ternura', 'costela-duplo', 'costela-supremo',
-  'delicia', 'esfirra-abacaxi', 'esfirra-bacon-cheddar', 'esfirra-camarao', 'esfirra-carne', 'esfirra-chocolate', 'esfirra-lampiao',
-  'esfirra-maria-bonita', 'esfirra-queijo-milho', 'hamburguer-alcatra', 'hamburguer-picanha', 'light-de-gado', 'mini-burguer',
-  'quarteirola', 'quatro-queijos-1-carne', 'quatro-queijos-duplo', 'salada-do-del', 'sanduba-nordestino', 'super-calabresa', 'tropical',
-]);
+export const LOW_RES_PHOTOS = new Set(['combo-galera', 'combo-super-esfirras']);
 
 export const PIZZA_CUTOUTS = new Set([
   'a-moda-do-del', 'alcatra-com-fritas', 'calabresa', 'calabresa-a-moda-paulista', 'calabresa-picante', 'carne-de-sol-nordestina', 'churrasco',
