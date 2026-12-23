@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { isOverrideActive, isWithinStoreHours, localDateKey } from '../../lib/storeHours';
+import { CLOSED_WEEKDAY, WEEKDAY_NAMES, isOverrideActive, isWithinStoreHours, localDateKey } from '../../lib/storeHours';
 
 /**
- * Horário do delivery (18h–23h, fechado às quartas) e a exceção "só hoje".
+ * Horário do delivery (18h–23h, fora o dia de folga) e a exceção "só hoje".
  * O banco recusa pedido fora do horário (00058); este botão libera o dia inteiro, uma vez.
  */
 export function DeliveryHoursCard() {
@@ -21,7 +21,7 @@ export function DeliveryHoursCard() {
       <div>
         <h3 id="delivery-hours-title" className="text-base font-bold text-ink">Horário do delivery</h3>
         <p className="text-sm text-ink-muted">
-          O cardápio só aceita pedido das 18h às 23h e fica fechado às quartas, mesmo se o turno ficar aberto.
+          O cardápio só aceita pedido das 18h às 23h e fica fechado às {WEEKDAY_NAMES[CLOSED_WEEKDAY]}s, mesmo se o turno ficar aberto.
         </p>
       </div>
       <p className="text-base text-ink">

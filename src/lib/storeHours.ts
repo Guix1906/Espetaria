@@ -1,7 +1,9 @@
-/** Horário do delivery informado pelo dono: 18h às 23h, fechado às quartas. */
+import { BRAND } from './brand';
+
+/** Horário do delivery informado pelo dono: 18h às 23h. Folga: quarta na Sabor da Carne, terça no Sanduba do Del (23/12). */
 export const OPENS_AT = 18;
 export const CLOSES_AT = 23;
-export const CLOSED_WEEKDAY = 3;
+export const CLOSED_WEEKDAY = BRAND.id === 'pontox' ? 2 : 3;
 export const WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 /**
@@ -73,7 +75,7 @@ export function isDeliveryManuallyClosed(
 
 /**
  * Dentro do horário do delivery? Vale mesmo que alguém esqueça o turno aberto:
- * na quarta e fora das 18h–23h o cardápio fica fechado.
+ * no dia de folga e fora das 18h–23h o cardápio fica fechado.
  */
 export function isWithinStoreHours(
   now: Date,
@@ -89,7 +91,7 @@ export function isWithinStoreHours(
 
 /**
  * Loja aberta para novos pedidos?
- * Deve obedecer fielmente ao horário de funcionamento estabelecido (18h às 23h, fechado às quartas),
+ * Deve obedecer fielmente ao horário de funcionamento estabelecido (18h às 23h, fora o dia de folga),
  * mesmo se o cliente esquecer o turno aberto de um dia para o outro.
  */
 export function isStoreOpen(

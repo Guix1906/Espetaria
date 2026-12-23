@@ -351,7 +351,7 @@ export function PublicMenuApp() {
   const deliveryEta = settings.delivery_eta?.trim() || DEFAULT_DELIVERY_ETA;
   const pickupEta = settings.pickup_eta?.trim() || DEFAULT_PICKUP_ETA;
   const isDesktop = useIsDesktop();
-  // Relógio de minuto em minuto: às 23h (ou à 0h de quarta) o cardápio fecha sozinho
+  // Relógio de minuto em minuto: às 23h (ou à 0h do dia de folga) o cardápio fecha sozinho
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(id); }, []);
   const isOpen = currentShift?.status === 'ABERTO' && isWithinStoreHours(now, settings.delivery_open_override_date, null, settings.updated_at);
