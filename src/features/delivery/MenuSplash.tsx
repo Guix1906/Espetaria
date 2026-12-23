@@ -3,7 +3,7 @@ import { BrandLoader } from '../../components/ui/BrandLoader';
 /** Abertura do cardápio: já com a cara final, enquanto os dados chegam. */
 export function MenuSplash() {
   if (BRAND.id === 'pontox') {
-    return <BrandLoader fullScreen dark size={112} label="Carregando cardápio..." />;
+    return <BrandLoader fullScreen dark label="Carregando cardápio..." />;
   }
   return (
     <div role="status" aria-label="Carregando cardápio" style={{ minHeight: '100vh', background: '#17120f', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 60 }}>

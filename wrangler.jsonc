@@ -3,6 +3,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "espetaria-sabor-da-carne",
   "compatibility_date": "2026-10-19",
+  // Só responde o que não é arquivo publicado (404 de verdade para arquivo que falta)
+  "main": "./cloudflare/worker.js",
   // Endereço oficial (zona pontopdv.tech está na Cloudflare)
   "routes": [{ "pattern": "sabordacarne.pontopdv.tech", "custom_domain": true }],
   "observability": {
@@ -10,6 +12,7 @@
   },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // /cardapio e as outras rotas do app abrem o index.html
     "not_found_handling": "single-page-application"
   }

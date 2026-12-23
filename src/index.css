@@ -474,12 +474,15 @@ select {
 .del-loader-float {
   position: relative;
   transform-style: preserve-3d;
-  animation: del-float 2.4s ease-in-out infinite;
+  will-change: transform;
+  animation: del-float 2.6s ease-in-out infinite;
 }
+/* Giro em velocidade constante e só com transform: não trava mesmo com o sistema carregando */
 .del-loader-coin {
   position: relative;
   transform-style: preserve-3d;
-  animation: del-spin-3d 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+  animation: del-spin-3d 2.6s linear infinite;
 }
 .del-loader-face {
   position: absolute;
@@ -489,21 +492,9 @@ select {
   object-fit: contain;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.28));
-}
-.del-loader-front {
-  transform: translateZ(3px);
 }
 .del-loader-back {
-  transform: rotateY(180deg) translateZ(3px);
-}
-.del-loader-rim {
-  position: absolute;
-  inset: 5%;
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.35), rgba(212, 212, 216, 0.85));
-  transform: translateZ(0px);
-  opacity: 0.45;
+  transform: rotateY(180deg);
 }
 .del-loader-shadow {
   position: absolute;
@@ -514,19 +505,17 @@ select {
   border-radius: 9999px;
   background: radial-gradient(ellipse at center, rgba(17, 17, 17, 0.28) 0%, rgba(17, 17, 17, 0) 72%);
   transform: translateX(-50%);
-  animation: del-shadow 2.4s ease-in-out infinite;
+  animation: del-shadow 2.6s ease-in-out infinite;
 }
 .del-loader-shadow-dark {
   background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.22) 0%, rgba(0, 0, 0, 0) 72%);
 }
 @keyframes del-spin-3d {
-  0%   { transform: rotateY(0deg) rotateX(6deg); }
-  50%  { transform: rotateY(180deg) rotateX(-6deg); }
-  100% { transform: rotateY(360deg) rotateX(6deg); }
+  to { transform: rotateY(360deg); }
 }
 @keyframes del-float {
   0%, 100% { transform: translateY(0px); }
-  50%      { transform: translateY(-10px); }
+  50%      { transform: translateY(-8px); }
 }
 @keyframes del-shadow {
   0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.85; }

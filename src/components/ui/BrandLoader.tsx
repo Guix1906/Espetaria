@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { BRAND } from '../../lib/brand';
 
 interface BrandLoaderProps {
   /** Texto discreto abaixo da logo girando. */
   label?: string;
-  /** Tamanho do medalhão em px (padrão 88). */
+  /** Tamanho do medalhão em px (padrão 88; tela cheia sempre 112, igual à abertura do index.html). */
   size?: number;
   /** Ocupa a altura mínima da tela toda (para rotas iniciais/splash). */
   fullScreen?: boolean;
@@ -19,11 +19,17 @@ interface BrandLoaderProps {
  */
 export const BrandLoader: React.FC<BrandLoaderProps> = ({
   label = 'Carregando...',
-  size = 88,
   fullScreen = false,
+  size = fullScreen ? 112 : 88,
   dark = false,
   className = '',
 }) => {
+  // Todos os carregamentos seguem o relógio da página: trocar um pelo outro não recomeça o giro
+  const stage = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    stage.current?.getAnimations?.({ subtree: true }).forEach((animation) => { animation.startTime = 0; });
+  }, []);
+
   if (BRAND.id !== 'pontox') {
     return (
       <p
@@ -41,7 +47,7 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
       aria-label={label}
       className={`flex flex-col items-center justify-center gap-4 ${fullScreen ? 'min-h-screen' : 'py-14'} ${dark ? 'bg-[#430c15] text-[#fff3dd]' : 'text-ink-muted'} ${className}`}
     >
-      <div className="del-loader-stage" style={{ width: size, height: size }}>
+      <div ref={stage} className="del-loader-stage" style={{ width: size, height: size }}>
         <div className="del-loader-float">
           <div className="del-loader-coin" style={{ width: size, height: size }}>
             {/* Face frontal */}
@@ -52,8 +58,6 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
               height={size}
               className="del-loader-face del-loader-front"
             />
-            {/* Borda neutra 3D intermediária */}
-            <div className="del-loader-rim" aria-hidden="true" />
             {/* Face traseira */}
             <img
               src={BRAND.logo}

@@ -4,12 +4,9 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 
-import { cloudflare } from "@cloudflare/vite-plugin";
-
 const buildTime = new Date().toISOString();
 
-// O plugin da Cloudflare só entra no build de produção (atrapalha os testes e o modo demonstração)
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
   // Loja do build: "pontox" = Sanduba do Del (nome e ícone próprios); qualquer outro valor = Sabor da Carne
   const isSanduba = loadEnv(mode, process.cwd(), 'VITE_').VITE_BRAND?.trim() === 'pontox';
   return {
@@ -112,8 +109,9 @@ export default defineConfig(({ command, mode }) => {
         cleanupOutdatedCaches: true,
       },
     }),
-    ...(command === 'build' && mode !== 'demo' && !process.env.VITEST ? [cloudflare(mode === 'pontox' ? { configPath: './wrangler.pontox.jsonc' } : undefined)] : [])
   ],
+  // "v2-": nomes novos para largar os arquivos que ficaram guardados errados nos aparelhos (23/12, ver cloudflare/worker.js)
+  build: { rollupOptions: { output: { entryFileNames: 'assets/v2-[name]-[hash].js', chunkFileNames: 'assets/v2-[name]-[hash].js', assetFileNames: 'assets/v2-[name]-[hash][extname]' } } },
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   server: { 
     port: 3002, 

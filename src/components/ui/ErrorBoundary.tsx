@@ -26,7 +26,11 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // Versão antiga aberta depois de uma publicação: recarrega sozinho uma vez
-    if (isChunkLoadError(error) && reloadForNewVersion()) return;
+    if (isChunkLoadError(error)) {
+      if (reloadForNewVersion()) return;
+      // A versão nova ainda está chegando ao servidor: tenta de novo sozinho, sem depender do botão
+      if (navigator.onLine) window.setTimeout(() => void hardReloadPage(), 15_000);
+    }
     logger.error({ context: 'ErrorBoundary', message: `Erro na tela ${this.props.area ?? 'principal'}`, error, data: { stack: info.componentStack } });
   }
 
@@ -52,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <h2 className="text-lg font-bold text-ink">{isChunk ? 'Nova atualização disponível' : 'Esta tela teve um problema'}</h2>
         <p className="text-sm text-ink-muted">
           {isChunk
-            ? 'O sistema foi atualizado enquanto esta aba estava aberta. Nenhum dado foi perdido — recarregue para abrir a versão nova.'
+            ? 'O sistema foi atualizado enquanto esta aba estava aberta. Nenhum dado foi perdido. Ele abre sozinho em alguns segundos, ou toque em Atualizar agora.'
             : 'Nenhum dado foi perdido. Tente abrir de novo. Se continuar, recarregue a página.'}
         </p>
         <p className="break-words font-mono text-[13px] text-ink-muted">Detalhe: {this.state.error.message.slice(0, 160)}</p>

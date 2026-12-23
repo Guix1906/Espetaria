@@ -8,6 +8,7 @@ import { MenuSplash } from './features/delivery/MenuSplash';
 import { BrandLoader } from './components/ui/BrandLoader';
 import { BRAND } from './lib/brand';
 import { useAuthStore } from './stores/useAuthStore';
+import { isPublicRoute } from './lib/pwaUpdate';
 
 // Cada tela é baixada só quando abre: o sistema inicia bem mais rápido
 const AdminWorkspace = lazyNamed(() => import('./AdminWorkspace'), 'AdminWorkspace');
@@ -19,6 +20,13 @@ const TableOrderPage = lazyNamed(() => import('./features/delivery/TableOrderPag
 
 const screenLoading = <BrandLoader fullScreen label="Carregando..." />;
 
+// Já baixa a próxima tela enquanto a sessão é conferida (a mesma busca é aproveitada quando ela abre)
+if (BRAND.id === 'pontox' && !isPublicRoute(window.location.pathname, window.location.hash) && !import.meta.env.VITEST) {
+  let logged = false;
+  try { logged = Object.keys(window.localStorage).some((key) => /^sb-.*-auth-token/.test(key)); } catch { /* sem armazenamento */ }
+  void (window.location.hash === '#/garcom' ? import('./features/waiter/WaiterPortal') : logged ? import('./AdminWorkspace') : import('./features/auth/LoginScreen')).catch(() => undefined);
+}
+
 declare global {
   interface Window { pontoDesktop?: { showWhatsApp: (visible: boolean) => void } }
 }
@@ -26,16 +34,10 @@ declare global {
 export function App() {
   useRealtimeSync();
   const [hash, setHash] = useState(() => window.location.hash);
-  const [bootDone, setBootDone] = useState(() => BRAND.id !== 'pontox');
   const { currentProfile, isAuthenticated, isInitializing, initialize } = useAuthStore();
   useEffect(() => {
     void initialize();
   }, [initialize]);
-  useEffect(() => {
-    if (BRAND.id !== 'pontox') return;
-    const timer = window.setTimeout(() => setBootDone(true), 800);
-    return () => window.clearTimeout(timer);
-  }, []);
   useEffect(() => {
     const change = () => setHash(window.location.hash);
     window.addEventListener('hashchange', change);
@@ -46,23 +48,20 @@ export function App() {
   // Endereço oficial: /cardapio (o antigo #/cardapio continua funcionando)
   const onMenuPath = window.location.pathname.replace(/\/+$/, '') === '/cardapio';
   if (hash.startsWith('#/cardapio') || (onMenuPath && !hash.startsWith('#/pedido/'))) {
-    if (!bootDone) return <MenuSplash />;
     return <Suspense fallback={<MenuSplash />}><PublicMenuPage /></Suspense>;
   }
   // Pedido do cliente pelo QR Code da mesa
   if (hash.startsWith('#/mesa/')) {
-    if (!bootDone) return screenLoading;
     return <Suspense fallback={screenLoading}><TableOrderPage token={hash.slice('#/mesa/'.length).split(/[?/]/)[0] ?? ''} /></Suspense>;
   }
   // Acompanhamento do pedido: link enviado na mensagem de WhatsApp
   if (hash.startsWith('#/pedido/')) {
-    if (!bootDone) return screenLoading;
     return <Suspense fallback={screenLoading}><PublicOrderTrackingPage orderId={hash.slice('#/pedido/'.length).split(/[?/]/)[0] ?? ''} /></Suspense>;
   }
 
-  if (isInitializing || !bootDone) {
+  if (isInitializing) {
     if (BRAND.id === 'pontox') {
-      return <BrandLoader fullScreen size={116} label="Carregando..." />;
+      return screenLoading;
     }
     // Mesma moldura do login: a tela não "pisca" trocando de layout enquanto a sessão carrega
     return <AuthShell><p className="py-10 text-center text-sm text-ink-muted" role="status">Verificando sessão...</p></AuthShell>;

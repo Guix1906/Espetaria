@@ -6,12 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "npm run build && wrangler dev",
+    "preview": "npm run build && wrangler dev -c wrangler.jsonc",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && wrangler deploy",
-    "deploy:pontox": "tsc --noEmit && vite build --mode pontox && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy -c wrangler.jsonc",
+    "deploy:pontox": "tsc --noEmit && vite build --mode pontox && wrangler deploy -c wrangler.pontox.jsonc"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.47.10",
