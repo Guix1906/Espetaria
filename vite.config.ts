@@ -66,6 +66,8 @@ export default defineConfig(({ mode }) => {
     },
     VitePWA({
       registerType: 'autoUpdate',
+      // Quem registra é src/lib/pwaUpdate.ts, que espera o garçom terminar antes de recarregar
+      injectRegister: false,
       includeAssets: isSanduba ? ['brand/sanduba-icone-apple-180.png', 'brand/logo-sanduba-do-del-288.webp'] : ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: isSanduba ? 'Sanduba do Del' : 'Ponto — Sabor da Carne',

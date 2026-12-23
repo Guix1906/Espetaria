@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('virtual:pwa-register', () => ({ registerSW: vi.fn() }));
-const { isUserInteracting } = await import('../pwaUpdate');
+const { isUserInteracting, nextAttempt } = await import('../pwaUpdate');
 const { appStorage } = await import('../storage');
 
 const screen = (found: string[], active: string | null = null) => vi.stubGlobal('document', {
@@ -22,5 +21,16 @@ describe('atualização automática espera a hora certa', () => {
     screen([]);
     appStorage.setItem('ponto_pedidos_a_enviar', '[{"id":"o1"}]');
     expect(isUserInteracting()).toBe(true);
+  });
+});
+
+describe('limite de recargas é por versão', () => {
+  it('versão nova sempre pode entrar, mesmo com várias publicações seguidas', () => {
+    expect(nextAttempt(null, 'v1')).toBe(1);
+    expect(nextAttempt('{"target":"v1","count":2}', 'v2')).toBe(1);
+  });
+  it('a mesma versão que não entra não fica recarregando sem parar', () => {
+    expect(nextAttempt('{"target":"v1","count":2}', 'v1')).toBe(3);
+    expect(nextAttempt('estragado', 'v1')).toBe(1);
   });
 });

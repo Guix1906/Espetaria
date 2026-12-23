@@ -1,4 +1,3 @@
-import { registerSW } from 'virtual:pwa-register';
 import { appStorage } from './storage';
 
 let isReloading = false;
@@ -17,24 +16,32 @@ export function isUserInteracting(): boolean {
   return Boolean(hasModal || isTyping);
 }
 
-function showUpdateToast(waiting = false) {
+/** Aviso no topo. Enquanto espera o garçom terminar, tocar nele atualiza na hora. */
+function showUpdateToast(onTap?: () => void) {
   if (typeof document === 'undefined') return;
-  const existing = document.getElementById('ponto-update-toast');
-  if (existing) {
-    if (waiting) {
-      existing.innerHTML = '<span>Nova versão pronta. Atualizando em instantes...</span>';
-    }
-    return;
-  }
-
-  const toast = document.createElement('div');
+  document.getElementById('ponto-update-toast')?.remove();
+  const toast = document.createElement('button');
+  toast.type = 'button';
   toast.id = 'ponto-update-toast';
-  toast.className = 'fixed top-3 left-1/2 -translate-x-1/2 z-[9999] px-4 py-2 bg-ink text-white text-sm font-medium rounded-md shadow-floating flex items-center gap-2';
-  toast.innerHTML = waiting
-    ? '<span>Nova versão pronta. Atualizando em instantes...</span>'
-    : '<span>Atualizando o sistema para a versão mais recente...</span>';
+  toast.className = 'fixed left-1/2 -translate-x-1/2 z-[9999] whitespace-nowrap px-4 py-3 bg-ink text-white text-sm font-medium rounded-md shadow-floating';
+  toast.style.top = 'calc(env(safe-area-inset-top, 0px) + 12px)';
+  toast.textContent = onTap ? 'Nova versão pronta. Toque para atualizar' : 'Atualizando o sistema...';
+  if (onTap) toast.addEventListener('click', onTap, { once: true });
   document.body.appendChild(toast);
 }
+
+const ATTEMPTS_KEY = 'ponto_update_attempts';
+/**
+ * Quantas vezes este aparelho já recarregou por causa da MESMA versão. O limite é por versão: antes era por tempo,
+ * e várias publicações seguidas deixavam o app parado na antiga (23/12).
+ */
+export function nextAttempt(raw: string | null, target: string): number {
+  try {
+    const saved = JSON.parse(raw ?? 'null') as { target?: string; count?: number } | null;
+    return saved?.target === target ? (saved.count ?? 0) + 1 : 1;
+  } catch { return 1; }
+}
+export const MAX_ATTEMPTS = 2;
 
 /** Telas do cliente (cardápio, QR da mesa, acompanhamento): abrem pelo link, sem instalar o sistema no celular dele. */
 export function isPublicRoute(pathname: string, hash: string): boolean {
@@ -54,20 +61,12 @@ export function initAutoUpdate() {
   let registrationRef: ServiceWorkerRegistration | undefined;
 
   const STUCK_MS = 40000;
-  const RELOAD_COOLDOWN_MS = 60000;
-  const MAX_RELOADS_IN_A_ROW = 3;
-  const RELOAD_COUNT_RESET_MS = 10 * 60000;
-
-  const doReload = () => {
-    try {
-      // O limite só freia recarga em sequência: o programa da loja fica aberto por dias
-      const previous = Number(sessionStorage.getItem('ponto_last_pwa_reload') || '0');
-      const count = Date.now() - previous > RELOAD_COUNT_RESET_MS ? 0 : Number(sessionStorage.getItem('ponto_pwa_reload_count') || '0');
-      sessionStorage.setItem('ponto_pwa_reload_count', String(count + 1));
-      sessionStorage.setItem('ponto_last_pwa_reload', String(Date.now()));
-    } catch {}
-    window.location.reload();
-  };
+  /** 4G fraco: enquanto a versão nova ainda está baixando, espera mais antes do plano B. */
+  const SLOW_DOWNLOAD_MS = 2 * 60000;
+  const CHECK_MS = 20000;
+  const MAX_WAIT_MS = 3 * 60000;
+  /** Versão nova já vista em /version.json (o service worker não diz qual é). */
+  let target = '';
 
   /**
    * Plano B: a versão nova está no ar há mais de 40 s e a tela continua na antiga (o service worker
@@ -93,63 +92,55 @@ export function initAutoUpdate() {
     return true;
   };
 
-  const triggerReload = (hard = false) => {
-    if (isReloading) return;
-    if (hard) {
-      isReloading = true;
-      const go = () => void hardReload().then((ok) => { if (ok) window.location.reload(); else isReloading = false; });
-      if (!isUserInteracting()) { showUpdateToast(false); go(); return; }
-      showUpdateToast(true);
-      let waited = 0;
-      const wait = window.setInterval(() => {
-        waited += 1;
-        if (!isUserInteracting() || waited >= 180) { window.clearInterval(wait); go(); }
-      }, 1000);
-      return;
-    }
-
-    // Proteção contra tela "piscando": se o aparelho não pegar a versão nova, para de insistir
+  /** Versão publicada agora no site, sem usar nada guardado no aparelho. null = sem resposta. */
+  const remoteBuild = async (): Promise<string | null> => {
     try {
-      const lastReload = Number(sessionStorage.getItem('ponto_last_pwa_reload') || '0');
-      const count = Number(sessionStorage.getItem('ponto_pwa_reload_count') || '0');
-      const elapsed = Date.now() - lastReload;
-      if (elapsed < RELOAD_COOLDOWN_MS || (count >= MAX_RELOADS_IN_A_ROW && elapsed < RELOAD_COUNT_RESET_MS)) {
-        return;
-      }
-    } catch {}
-
-    isReloading = true;
-
-    // No meio de uma digitação ou com janela aberta: espera terminar (limite de 3 min, nunca corta o garçom no meio)
-    if (isUserInteracting()) {
-      showUpdateToast(true);
-      let attempts = 0;
-      const interval = window.setInterval(() => {
-        attempts += 1;
-        if (!isUserInteracting() || attempts >= 180) {
-          window.clearInterval(interval);
-          doReload();
-        }
-      }, 1000);
-      return;
-    }
-
-    showUpdateToast(false);
-    setTimeout(doReload, 400);
+      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' } });
+      return res.ok ? ((await res.json()) as { buildTime?: string }).buildTime ?? null : null;
+    } catch { return null; }
   };
 
-  const updateSW = registerSW({
-    immediate: true,
-    onRegisteredSW(_swUrl, r) {
-      registrationRef = r;
-      // Checagem inicial após 3s
-      setTimeout(checkForUpdates, 3000);
-    },
-    onNeedRefresh() {
-      void updateSW(true);
-      triggerReload();
-    },
-  });
+  /** Recarrega agora ou, com o garçom ocupado, assim que ele terminar (no máximo 3 min; tocar no aviso adianta). */
+  const triggerReload = (hard = false) => {
+    if (isReloading) return;
+    if (!hard) {
+      // Já recarregou por esta versão e ela não entrou: não fica piscando; o plano B resolve
+      try {
+        if (nextAttempt(sessionStorage.getItem(ATTEMPTS_KEY), target) > MAX_ATTEMPTS) return;
+      } catch {}
+    }
+    isReloading = true;
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      window.clearInterval(wait);
+      showUpdateToast();
+      if (hard) {
+        void hardReload().then((ok) => {
+          if (ok) window.location.reload();
+          else { isReloading = false; document.getElementById('ponto-update-toast')?.remove(); }
+        });
+        return;
+      }
+      try {
+        sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify({ target, count: nextAttempt(sessionStorage.getItem(ATTEMPTS_KEY), target) }));
+      } catch {}
+      window.setTimeout(() => window.location.reload(), 300);
+    };
+    const since = Date.now();
+    const wait = window.setInterval(() => { if (!isUserInteracting() || Date.now() - since > MAX_WAIT_MS) go(); }, 1000);
+    if (isUserInteracting()) showUpdateToast(go);
+    else go();
+  };
+
+  // Registro direto: o `registerSW` do vite-plugin-pwa recarrega a página assim que a versão nova ativa, sem
+  // esperar o garçom terminar (23/12). O sw.js já assume sozinho (skipWaiting + clientsClaim).
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((r) => { registrationRef = r; }, () => undefined)
+      .finally(() => window.setTimeout(() => void checkForUpdates(), 3000));
+  }
 
   // Quando o novo Service Worker assume o controle dos clientes (clientsClaim).
   // Na primeira instalação não há versão antiga para trocar: nada de recarregar a tela.
@@ -157,12 +148,17 @@ export function initAutoUpdate() {
     let hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController) { hadController = true; return; }
-      triggerReload();
+      // Pergunta ao site qual é a versão: a tela só recarrega se a que está aberta for mesmo antiga
+      void remoteBuild().then((build) => {
+        if (build && build === currentBuildTime) return;
+        target = build ?? target;
+        triggerReload();
+      });
     });
   }
 
-  /** Guarda quando esta tela viu a versão nova pela primeira vez; true se já passou de 40 s sem entrar. */
-  const stuckOnOldVersion = (target: string) => {
+  /** Guarda quando esta tela viu a versão nova pela primeira vez; true se já passou do limite sem entrar. */
+  const stuckOnOldVersion = (target: string, limitMs: number) => {
     try {
       const raw = sessionStorage.getItem('ponto_update_target');
       const seen = raw ? (JSON.parse(raw) as { build: string; at: number }) : null;
@@ -170,7 +166,7 @@ export function initAutoUpdate() {
         sessionStorage.setItem('ponto_update_target', JSON.stringify({ build: target, at: Date.now() }));
         return false;
       }
-      return Date.now() - seen.at > STUCK_MS;
+      return Date.now() - seen.at > limitMs;
     } catch {
       return false;
     }
@@ -186,37 +182,18 @@ export function initAutoUpdate() {
       } catch {}
     }
 
-    // 2. Checagem direta do arquivo /version.json gerado no build (bypassa cache com cache: 'no-store')
-    if (currentBuildTime) {
-      try {
-        const res = await fetch(`/version.json?t=${Date.now()}`, {
-          cache: 'no-store',
-          headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' },
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { buildTime?: string };
-          if (data?.buildTime && data.buildTime !== currentBuildTime) {
-            // Nova versão no ar na Cloudflare!
-            if (stuckOnOldVersion(data.buildTime)) {
-              triggerReload(true);
-              return;
-            }
-            // Com a versão antiga guardada no aparelho, recarregar agora só traria ela de volta (21/12: a tela
-            // ficava presa). A troca acontece quando a nova termina de baixar (controllerchange); se não
-            // acontecer em 40 s, a próxima checagem busca direto do site.
-            if (registrationRef && navigator.serviceWorker?.controller) {
-              window.setTimeout(() => void checkForUpdates(), STUCK_MS + 1000);
-              return;
-            }
-            triggerReload();
-          }
-        }
-      } catch {}
-    }
+    // 2. Compara com a versão publicada (/version.json)
+    const build = currentBuildTime ? await remoteBuild() : null;
+    if (!build || build === currentBuildTime) return;
+    target = build;
+    // Com a versão antiga guardada no aparelho, recarregar agora só traria ela de volta (21/12: a tela ficava
+    // presa). A troca acontece quando a nova termina de baixar (controllerchange); se não acontecer, plano B.
+    if (stuckOnOldVersion(build, registrationRef?.installing ? SLOW_DOWNLOAD_MS : STUCK_MS)) triggerReload(true);
+    else if (!registrationRef || !navigator.serviceWorker?.controller) triggerReload();
   };
 
-  // Checa a cada minuto em segundo plano
-  setInterval(checkForUpdates, 60000);
+  // Checa o tempo todo com o app aberto (arquivo minúsculo)
+  setInterval(checkForUpdates, CHECK_MS);
 
   // Checa imediatamente ao desbloquear o celular / voltar para a aba
   document.addEventListener('visibilitychange', () => {
