@@ -59,10 +59,11 @@ const PAYMENTS: { id: DeliveryPaymentMethod; label: string; hint: string }[] = [
   { id: 'CARTAO_ENTREGA', label: 'Cartão na entrega', hint: 'Débito ou crédito na maquininha' },
   { id: 'DINHEIRO', label: 'Dinheiro', hint: 'Pague ao entregador' },
 ];
-/** Sanduba do Del com o Mercado Pago ligado: PIX e cartão são pagos antes; só dinheiro fica para a entrega. */
+/** Sanduba do Del com o Mercado Pago ligado: PIX e cartão online são pagos antes; dinheiro e maquininha ficam para a entrega. */
 const ONLINE_PAYMENTS: typeof PAYMENTS = [
   { id: 'PIX', label: 'PIX', hint: 'Confirma na hora, sem mandar comprovante' },
   { id: 'CARTAO_ONLINE', label: 'Cartão online', hint: 'Crédito ou débito, na página segura do Mercado Pago' },
+  { id: 'CARTAO_ENTREGA', label: 'Cartão na entrega', hint: 'Débito ou crédito na maquininha' },
   { id: 'DINHEIRO', label: 'Dinheiro', hint: 'Pague ao entregador' },
 ];
 // "X" e "X com acompanhamento" viram um card só, com as duas opções (o cadastro continua igual)
@@ -359,7 +360,7 @@ export function PublicMenuApp() {
   const deliveryEta = settings.delivery_eta?.trim() || DEFAULT_DELIVERY_ETA;
   const pickupEta = settings.pickup_eta?.trim() || DEFAULT_PICKUP_ETA;
   const isDesktop = useIsDesktop();
-  // Relógio de minuto em minuto: às 23h (ou à 0h do dia de folga) o cardápio fecha sozinho
+  // Relógio de minuto em minuto: no fim do horário (ou à 0h do dia de folga) o cardápio fecha sozinho
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 30_000); return () => window.clearInterval(id); }, []);
   const isOpen = currentShift?.status === 'ABERTO' && isWithinStoreHours(now, settings.delivery_open_override_date, null, settings.updated_at);
@@ -552,7 +553,9 @@ export function PublicMenuApp() {
 
   const saveCustomer = (patch: Partial<Customer>) => setCustomer((c) => { const n = { ...c, ...patch }; try { localStorage.setItem(SAVED_KEY, JSON.stringify(n)); } catch { /* sem armazenamento */ } return n; });
 
+  const minOrder = BRAND.id === 'pontox' ? Number(settings.min_delivery_order ?? 0) : 0;
   const validateDelivery = () => {
+    if (orderMode === 'DELIVERY' && subtotal < minOrder) return `O pedido mínimo para entrega é de ${formatBRL(minOrder)}, sem contar a taxa. Faltam ${formatBRL(minOrder - subtotal)}.`;
     if (customer.name.trim().length < 2) return 'Informe o seu nome.';
     if (!isValidWhatsApp(customer.phone)) return 'Confira o WhatsApp com DDD.';
     if (isDineIn && dineInTables) return null;
@@ -879,7 +882,7 @@ export function PublicMenuApp() {
     screen = <SandubaOrderStatus order={activeTrackingOrder} onBack={() => go('menu', true)} backLabel="Voltar ao cardápio" />;
   } else if (SANDUBA && step === 'cart') {
     screen = <SandubaBag cart={cart} subtotal={subtotal} isOpen={isOpen} error={cartError} isPizza={isPizza} onEdit={editLine} onChange={changeLine} onBack={back} onMenu={() => go('menu')}
-      feeNote={uniformFee !== null ? `Entrega: mais ${formatBRL(uniformFee)}. Retirar ou comer na loja: sem taxa.` : null}
+      feeNote={subtotal < minOrder ? `Pedido mínimo para entrega: ${formatBRL(minOrder)}. Retirar ou comer na loja não tem mínimo.` : uniformFee !== null ? `Entrega: mais ${formatBRL(uniformFee)}. Retirar ou comer na loja: sem taxa.` : null}
       suggestions={newDrinks.length ? newDrinks : side ? [side] : []}
       onSuggestion={(p) => { if (menuFlavors(p, juiceFlavors).length) { setSheetProduct(p); return; } setCartError(tryAdd(p, 1)); }}
       onContinue={() => { setCartError(null); setFormError(null); go('checkout'); }} />;

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Edit3, CheckCircle2, AlertCircle, MapPin } from 'lucide-react';
 import { callRpc } from '../../lib/remote';
+import { BRAND } from '../../lib/brand';
+import { MinOrderCard } from './MinOrderCard';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { logger } from '../../lib/logger';
 import { formatBRL } from '../../lib/formatters';
@@ -133,6 +135,8 @@ export const DeliveryZonesView: React.FC = () => {
           <p className="text-sm font-medium">{success}</p>
         </div>
       )}
+
+      {BRAND.id === 'pontox' && <MinOrderCard />}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

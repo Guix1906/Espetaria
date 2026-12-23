@@ -1,9 +1,11 @@
 import { BRAND } from './brand';
 
-/** Horário do delivery informado pelo dono: 18h às 23h. Folga: quarta na Sabor da Carne, terça no Sanduba do Del (23/12). */
+/** Horário do delivery informado pelo dono. Sabor da Carne: 18h às 23h, folga na quarta. Sanduba do Del: 18h às 23h30, folga na quinta (23/12). */
 export const OPENS_AT = 18;
-export const CLOSES_AT = 23;
-export const CLOSED_WEEKDAY = BRAND.id === 'pontox' ? 2 : 3;
+export const CLOSES_AT = BRAND.id === 'pontox' ? 23.5 : 23;
+/** 23.5 → "23h30". */
+export const hourLabel = (hour: number) => `${Math.floor(hour)}h${hour % 1 ? String(Math.round((hour % 1) * 60)).padStart(2, '0') : ''}`;
+export const CLOSED_WEEKDAY = BRAND.id === 'pontox' ? 4 : 3;
 export const WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 /**
@@ -86,7 +88,7 @@ export function isWithinStoreHours(
   if (isDeliveryManuallyClosed(now, cutoffTime, settingsUpdatedAt)) return false;
   const parts = getBrasiliaDateParts(now);
   if (overrideDate && overrideDate === parts.dateKey) return true;
-  return parts.dayOfWeek !== CLOSED_WEEKDAY && parts.hour >= OPENS_AT && parts.hour < CLOSES_AT;
+  return parts.dayOfWeek !== CLOSED_WEEKDAY && parts.hour >= OPENS_AT && parts.hour + parts.minute / 60 < CLOSES_AT;
 }
 
 /**
@@ -115,10 +117,10 @@ export function storeClosedText(
   }
   const parts = getBrasiliaDateParts(now);
   const day = parts.dayOfWeek;
-  const hour = parts.hour;
+  const hour = parts.hour + parts.minute / 60;
   if (day !== CLOSED_WEEKDAY) {
     if (hour < OPENS_AT) return `abre hoje às ${OPENS_AT}h`;
-    if (hour < CLOSES_AT) return `atendimento hoje até ${CLOSES_AT}h`;
+    if (hour < CLOSES_AT) return `atendimento hoje até ${hourLabel(CLOSES_AT)}`;
   }
   const tomorrow = (day + 1) % 7;
   if (tomorrow === CLOSED_WEEKDAY) return `abre ${WEEKDAY_NAMES[(tomorrow + 1) % 7]} às ${OPENS_AT}h`;

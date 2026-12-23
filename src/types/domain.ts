@@ -402,6 +402,8 @@ export interface RestaurantSettings {
   pizza_sizes?: PizzaSize[] | null;
   /** Adicionais pagos (Sanduba do Del, 011_adicionais.sql). */
   menu_extras?: MenuExtras | null;
+  /** Mínimo em produtos para entrega (Sanduba do Del, 012). */
+  min_delivery_order?: number | null;
   updated_at: string;
 }
 

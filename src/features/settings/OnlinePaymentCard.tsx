@@ -37,7 +37,7 @@ export function OnlinePaymentCard() {
           <span className="icon-tile"><CreditCard className="h-5 w-5" aria-hidden="true" /></span>
           <div>
             <h3 className="text-base font-bold text-ink">Pagamento online no delivery (Mercado Pago)</h3>
-            <p className="text-sm text-ink-muted">PIX e cartão são pagos na hora do pedido, que só vai para o preparo depois que o Mercado Pago confirma. Dinheiro continua sendo pago na entrega.</p>
+            <p className="text-sm text-ink-muted">PIX e cartão são pagos na hora do pedido, que só vai para o preparo depois que o Mercado Pago confirma. Dinheiro e cartão na maquininha continuam sendo pagos na entrega.</p>
           </div>
         </div>
       </div>
@@ -50,7 +50,7 @@ export function OnlinePaymentCard() {
           disabled={!enabled && !ok}
           title={!enabled && !ok ? 'A chave do Mercado Pago precisa estar funcionando para ligar' : undefined}
           onClick={() => {
-            if (enabled && !window.confirm('Desligar o pagamento online? O cardápio volta ao PIX comum e ao cartão na maquininha.')) return;
+            if (enabled && !window.confirm('Desligar o pagamento online? O cardápio volta ao PIX comum, conferido por vocês, e o cartão fica só na maquininha.')) return;
             updateSettings({ pix_auto_enabled: !enabled });
           }}
         >
