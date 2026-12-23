@@ -78,6 +78,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
             {count > 0 && <span className="sd-count">{count}</span>}
           </figure>
           <b>{pizza ? flavorLabel(p.name) : p.name}</b>
+          {p.description && <small>{p.description}</small>}
           {out ? <span className="sd-out">Esgotado</span> : <span className="sd-price">{priceTag(p)}</span>}
         </button>
       </li>

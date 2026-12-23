@@ -88,7 +88,7 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
       <div className="sd-grow pb-7">
         <div className="sd-head">
           <h2>{sizes.some((s) => s.max_flavors > 1) ? 'Monte sua pizza' : flavorLabel(base.name)}</h2>
-          <p aria-live="polite">{shown.length ? shown.map((f) => `${shown.length > 1 ? `1/${shown.length} ` : ''}${flavorLabel(f.name)}`).join(' + ') : 'Nenhum sabor escolhido'}</p>
+          <p aria-live="polite">{shown.length ? shown.map((f) => `${shown.length > 1 ? `1/${shown.length} ` : ''}${flavorLabel(f.name)}`).join(' + ') : 'Nenhum sabor escolhido'}</p>{shown.length === 1 && shown[0]!.description && <p className="sd-about">{shown[0]!.description}</p>}
         </div>
         <div className="sd-blk" ref={sizesRef}>
           <h3>Tamanho</h3>
@@ -112,7 +112,7 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
                     const on = flavors.some((f) => f.id === p.id);
                     return (
                       <button key={p.id} type="button" aria-pressed={on} disabled={!on && full} onClick={() => toggle(p.id)} className="sd-opt">
-                        <span className="sd-thumb" aria-hidden="true" style={{ backgroundImage: pizzaBackground(p, true) }} />{flavorLabel(p.name)}
+                        <span className="sd-thumb" aria-hidden="true" style={{ backgroundImage: pizzaBackground(p, true) }} /><span>{flavorLabel(p.name)}{p.description && <small>{p.description}</small>}</span>
                         <span className="sd-r">{on ? 'Tirar' : mixedPrices ? formatBRL(flavorPrice(size, p) ?? 0) : ''}</span>
                       </button>
                     );
