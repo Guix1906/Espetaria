@@ -15,11 +15,15 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { useStockStore } from '../../stores/useStockStore';
 import {
   DEFAULT_LOYALTY, WEEKDAY_NAMES, buildCards, daysSince, normalizeLoyalty,
-  type LoyaltyCard, type LoyaltyConfig, type LoyaltyOrder, type LoyaltyUse,
+  type LoyaltyCard, type LoyaltyConfig, type LoyaltyOrder, type LoyaltyStart, type LoyaltyUse,
 } from './loyalty';
+import { LoyaltyPerformance } from './LoyaltyPerformance';
+import { SectionTabs } from '../../components/ui/SectionTabs';
 
 type Filter = 'ALL' | 'PRIZE' | 'CASHBACK' | 'AWAY';
 export type Use = LoyaltyUse & { phone: string };
+export type Start = LoyaltyStart & { phone: string };
+const PAGE = 50;
 export const INPUT = 'h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base sm:text-sm text-ink';
 export const maskPhone = (p: string) => (p.length === 11 ? `(${p.slice(0, 2)}) ${p.slice(2, 7)}-${p.slice(7)}` : p.length === 10 ? `(${p.slice(0, 2)}) ${p.slice(2, 6)}-${p.slice(6)}` : p);
 export const dateOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
@@ -29,13 +33,16 @@ export async function loadLoyalty(days = 400) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   type OrderRow = { phone: string; customer_name: string; created_at: string; subtotal: number; status: string; order_type: string; paid_at: string | null; delivered_at: string | null; cashback_earned: number };
   type UseRow = { id: string; phone: string; kind: 'REWARD' | 'CASHBACK'; reward_at: number | null; cycle_no: number | null; amount: number; created_at: string; delivery_order_id: string | null };
-  const [settings, orders, uses] = await Promise.all([
+  const [settings, orders, uses, starts] = await Promise.all([
     supabase.from('restaurant_settings').select('loyalty').limit(1).maybeSingle(),
     fetchAll<OrderRow>((a, b) => supabase.from('delivery_orders').select('phone, customer_name, created_at, subtotal, status, order_type, paid_at, delivered_at, cashback_earned').gte('created_at', since).order('id').range(a, b) as never),
     fetchAll<UseRow>((a, b) => supabase.from('loyalty_redemptions').select('id, phone, kind, reward_at, cycle_no, amount, created_at, delivery_order_id').is('voided_at', null).order('id').range(a, b) as never),
+    // Progresso do Anota (016); sem a tabela, segue sem ele
+    fetchAll<Start>((a, b) => supabase.from('loyalty_start').select('phone, name, done, rewards').order('phone').range(a, b) as never).catch(() => [] as Start[]),
   ]);
   if (settings.error) throw new Error(/loyalty/.test(settings.error.message) ? 'A fidelidade ainda não foi instalada no banco (002_fidelidade.sql).' : settings.error.message);
   return {
+    starts,
     config: normalizeLoyalty(settings.data?.loyalty ?? DEFAULT_LOYALTY),
     orders: orders.map<LoyaltyOrder>((o) => ({ at: o.created_at, subtotal: Number(o.subtotal), status: o.status, type: o.order_type, paid: Boolean(o.paid_at), cashback: Number(o.cashback_earned), doneAt: o.delivered_at, customerName: o.customer_name, phone: o.phone })),
     uses: uses.map<Use>((u) => ({ id: u.id, phone: u.phone, kind: u.kind, reward_at: u.reward_at, cycle_no: u.cycle_no, amount: Number(u.amount), at: u.created_at, orderId: u.delivery_order_id })),
@@ -46,7 +53,9 @@ export async function loadLoyalty(days = 400) {
 export function LoyaltyView() {
   const role = useAuthStore((s) => s.currentProfile.role);
   const canEdit = role === 'MASTER' || role === 'GERENTE';
-  const [data, setData] = useState<{ config: LoyaltyConfig; orders: LoyaltyOrder[]; uses: Use[] } | null>(null);
+  const [data, setData] = useState<{ config: LoyaltyConfig; orders: LoyaltyOrder[]; uses: Use[]; starts: Start[] } | null>(null);
+  const [section, setSection] = useState<'cards' | 'performance'>('performance');
+  const [limit, setLimit] = useState(PAGE);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>('ALL');
@@ -55,14 +64,14 @@ export function LoyaltyView() {
   const [editing, setEditing] = useState(false);
 
   const reload = useCallback(async () => {
-    if (!isSupabaseConfigured) { setData({ config: DEFAULT_LOYALTY, orders: [], uses: [] }); setLoading(false); return; }
+    if (!isSupabaseConfigured) { setData((await import('../customers/demoCustomers')).demoCustomers()); setLoading(false); return; }
     setLoading(true); setError(null);
     try { setData(await loadLoyalty()); } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível carregar.'); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void reload(); }, [reload]);
 
-  const cards = useMemo(() => (data ? buildCards(data.orders, data.uses, data.config) : []), [data]);
+  const cards = useMemo(() => (data ? buildCards(data.orders, data.uses, data.config, new Date(), data.starts) : []), [data]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     const qd = q.replace(/\D/g, '');
@@ -99,6 +108,10 @@ export function LoyaltyView() {
         <KpiCard label="Sumidos há 30 dias" value={cards.filter((c) => (daysSince(c.lastOrderAt) ?? 0) >= 30).length} icon={Users} />
       </div>
 
+      <SectionTabs label="Seções da fidelidade" value={section} onChange={setSection}
+        items={[{ id: 'performance', label: 'Desempenho', icon: Gift }, { id: 'cards', label: 'Prêmios e cashback', icon: Wallet }]} />
+
+      {section === 'performance' ? <LoyaltyPerformance cards={cards} cfg={cfg} maskPhone={maskPhone} onOpen={setOpen} /> : <>
       <div className="flex flex-wrap items-center gap-2">
         <FilterChip active={filter === 'ALL'} onClick={() => setFilter('ALL')}>Todos</FilterChip>
         <FilterChip active={filter === 'PRIZE'} onClick={() => setFilter('PRIZE')}>Com prêmio</FilterChip>
@@ -124,7 +137,7 @@ export function LoyaltyView() {
               </tr>
             </thead>
             <tbody>
-              {shown.map((c) => {
+              {shown.slice(0, limit).map((c) => {
                 const away = daysSince(c.lastOrderAt) ?? 0;
                 return (
                   <tr key={c.phone} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-muted" onClick={() => setOpen(c)}>
@@ -143,6 +156,8 @@ export function LoyaltyView() {
           </table>
         </div>
       )}
+      {shown.length > limit && <div className="flex justify-center"><Button variant="secondary" onClick={() => setLimit((v) => v + PAGE)}>Mostrar mais {Math.min(PAGE, shown.length - limit)}</Button></div>}
+      </>}
 
       {openCard && <CustomerDialog card={openCard} cfg={cfg} uses={(data?.uses ?? []).filter((u) => u.phone === openCard.phone)} canVoid={canEdit} onClose={() => setOpen(null)} onChanged={reload} />}
       {editing && <RulesDialog cfg={cfg} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await reload(); }} />}
@@ -193,7 +208,7 @@ export function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }:
           <h3 className="mb-2 font-medium text-ink">Prêmios para usar</h3>
           {card.available.length === 0 ? <p className="text-sm text-ink-muted">Nenhum no momento.</p> : card.available.map((r) => (
             <div key={`${r.cycleNo}-${r.at}`} className="mb-2 flex items-center justify-between gap-3 rounded-md bg-surface-muted p-3">
-              <span className="text-sm">{r.at}ª compra: <b>{r.label}</b>{r.at === cfg.cycle && rewardProducts.length > 0 && <span className="block text-ink-muted">Vale para: {rewardProducts.join(', ')}</span>}</span>
+              <span className="text-sm">{r.cycleNo > 0 && `${r.at}ª compra: `}<b>{r.label}</b>{r.cycleNo > 0 && r.at === cfg.cycle && rewardProducts.length > 0 && <span className="block text-ink-muted">Vale para: {rewardProducts.join(', ')}</span>}</span>
               <Button size="md" disabled={busy} onClick={() => void run({ p_kind: 'REWARD', p_reward_at: r.at, p_cycle_no: r.cycleNo })}>Usar</Button>
             </div>
           ))}
@@ -217,7 +232,7 @@ export function CustomerDialog({ card, cfg, uses, canVoid, onClose, onChanged }:
             <ul className="space-y-1 text-sm">
               {[...uses].sort((a, b) => b.at.localeCompare(a.at)).map((u) => (
                 <li key={u.id} className="flex items-center justify-between gap-2">
-                  <span>{dateOf(u.at)} · {u.kind === 'REWARD' ? `prêmio da ${u.reward_at}ª compra` : `cashback ${formatBRL(Number(u.amount))}`}</span>
+                  <span>{dateOf(u.at)} · {u.kind === 'REWARD' ? (u.cycle_no === 0 ? 'prêmio do Anota' : `prêmio da ${u.reward_at}ª compra`) : `cashback ${formatBRL(Number(u.amount))}`}</span>
                   {u.orderId ? <span className="text-ink-muted">no cardápio</span> : canVoid && <button type="button" className="text-ink-muted underline" disabled={busy} onClick={() => void voidUse(u.id)}>Desfazer</button>}
                 </li>
               ))}

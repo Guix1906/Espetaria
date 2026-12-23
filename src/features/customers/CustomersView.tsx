@@ -13,7 +13,7 @@ import { downloadCsv, fetchAll } from '../../lib/financeData';
 import { formatBRL } from '../../lib/formatters';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { CustomerDialog, INPUT, LoyaltyView, Panel, dateOf, loadLoyalty, maskPhone, type Use } from '../loyalty/LoyaltyView';
+import { CustomerDialog, INPUT, LoyaltyView, Panel, dateOf, loadLoyalty, maskPhone, type Start, type Use } from '../loyalty/LoyaltyView';
 import { buildCards, normalizePhone, type LoyaltyConfig, type LoyaltyOrder } from '../loyalty/loyalty';
 import { buildCustomers, filterCustomers, safeCell, type CustomerFilter, type CustomerGroup, type CustomerRecord, type CustomerRow, type CustomerSort } from './customers';
 
@@ -29,7 +29,7 @@ const FILTERS: [CustomerFilter, string][] = [
   ['AWAY60', 'Sumidos 60 dias'], ['AWAY90', '90 dias'], ['AWAY180', '180 dias'],
 ];
 
-interface Data { records: CustomerRecord[]; orders: LoyaltyOrder[]; uses: Use[]; config: LoyaltyConfig }
+interface Data { records: CustomerRecord[]; orders: LoyaltyOrder[]; uses: Use[]; config: LoyaltyConfig; starts?: Start[] }
 
 async function loadCustomers(): Promise<Data> {
   const [records, loyalty] = await Promise.all([
@@ -77,7 +77,7 @@ function CustomerList() {
   const rows = useMemo(() => {
     if (!data) return [];
     const since = new Date(Date.now() - CARD_DAYS * 86_400_000).toISOString();
-    return buildCustomers(data.records, data.orders, buildCards(data.orders.filter((o) => o.at >= since), data.uses, data.config));
+    return buildCustomers(data.records, data.orders, buildCards(data.orders.filter((o) => o.at >= since), data.uses, data.config, new Date(), data.starts), new Date(), !!data.starts?.length);
   }, [data]);
   const shown = useMemo(() => filterCustomers(rows, filter, search, sort), [rows, filter, search, sort]);
   const count = (g: CustomerGroup) => rows.filter((r) => r.group === g).length;

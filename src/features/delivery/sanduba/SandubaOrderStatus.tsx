@@ -30,7 +30,8 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
   const done = order.status === 'DELIVERED';
   const awaiting = order.status === 'AWAITING_PAYMENT';
   const eta = parseEta(pickup ? settings.pickup_eta : settings.delivery_eta, pickup ? DEFAULT_PICKUP_ETA : DEFAULT_DELIVERY_ETA);
-  const card = useLoyaltyCard(done ? order.phone : '');
+  // Ao finalizar a compra o cliente já vê em que pedido está ("6 de 20")
+  const card = useLoyaltyCard(awaiting || cancelled ? '' : order.phone, true);
   const scene = sceneFor(order);
   const art = useMemo(() => ({ __html: SCENES[scene].art() }), [scene]);
   const payTitle = order.payment_method === 'CARTAO_ONLINE' ? 'Pague com cartão' : 'Pague o PIX';
@@ -95,10 +96,10 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
           ? <><span>Pronto desde</span><strong>{hhmm(order.ready_at) ?? 'agora'}</strong></>
           : <><span>{pickup ? 'Fica pronto entre' : 'Chega entre'}</span><strong>{hhmm(addMin(order.created_at, eta[0]))} e {hhmm(addMin(order.created_at, eta[1]))}</strong></>}
       </div>
-      {done && card && card.inCycle > 0 && (
+      {card && card.purchases > 0 && (
         <section className="sd-card">
           <h2>Seu cartão fidelidade</h2>
-          <p>{card.inCycle} de {card.cycle} compras. {card.progress}</p>
+          <p>{card.inCycle > 0 ? <><b>Você tem {card.inCycle} de {card.cycle} pedidos.</b> {card.missing === 1 ? 'Falta 1' : `Faltam ${card.missing}`} para completar o cartão.</> : <b>Você completou o cartão de {card.cycle} pedidos!</b>} {card.progress}</p>
           {card.cycle <= 30 && <div className="sd-stamps" aria-hidden="true">{Array.from({ length: card.cycle }, (_, i) => <i key={i} className={i < card.inCycle ? `is-on ${i === card.inCycle - 1 ? 'is-last' : ''}` : undefined} />)}</div>}
         </section>
       )}

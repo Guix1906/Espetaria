@@ -8,6 +8,8 @@
  *    com produtos (subtotal) a partir do valor mínimo.
  *  - No máximo 1 compra por dia; em dia de dobro (quarta e quinta) a compra vale 2.
  *  - O cartão tem `cycle` compras (20); as metas (5, 10, 20) dão prêmio uma vez por volta.
+ *  - Quem veio do Anota AI começa do progresso de lá (`loyalty_start`, 016). As metas que ficaram para trás
+ *    (5ª, 10ª) não dão prêmio de novo, e os prêmios já ganhos lá ficam guardados à parte (volta 0).
  *  - Cashback (014, regras do Anota AI) liga separado do cartão: % dos produtos do pedido pago online e
  *    concluído, gravado no pedido (`cashback_earned`). O saldo vale `cashback_days` dias e cada pedido
  *    que gera cashback renova o prazo do saldo inteiro. A mesma conta está no banco (`cashback_state`).
@@ -106,6 +108,12 @@ export interface LoyaltyUse {
   orderId?: string | null;
 }
 
+/** Progresso trazido do Anota AI: pedidos já feitos no cartão e prêmios ganhos e não usados. */
+export interface LoyaltyStart { done: number; rewards: number; name?: string | null }
+
+/** Regra do plano antigo (Sandubeiro Fiel), que vale para os prêmios já ganhos lá. */
+export const LEGACY_REWARD = '25% de desconto no Tradicional, Texas, Mega, Costela ou Super Cheddar (prêmio do Anota)';
+
 const DAY_MS = 86_400_000;
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -168,9 +176,9 @@ export interface LoyaltyCard {
   spent: number;
 }
 
-export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUse[], cfg: LoyaltyConfig, now = new Date()): LoyaltyCard {
+export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUse[], cfg: LoyaltyConfig, now = new Date(), start: LoyaltyStart | null = null): LoyaltyCard {
   const valid = orders.filter((o) => orderCounts(o, cfg)).sort((a, b) => a.at.localeCompare(b.at));
-  const name = [...orders].sort((a, b) => b.at.localeCompare(a.at)).find((o) => o.customerName)?.customerName ?? '';
+  const name = [...orders].sort((a, b) => b.at.localeCompare(a.at)).find((o) => o.customerName)?.customerName ?? start?.name ?? '';
 
   // Selos: 1 por dia (2 em dia de dobro)
   const days = new Map<string, number>();
@@ -178,17 +186,22 @@ export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUs
     const { key, weekday } = localDay(o.at);
     if (!days.has(key)) days.set(key, cfg.double_weekdays.includes(weekday) ? 2 : 1);
   }
-  const purchases = [...days.values()].reduce((s, v) => s + v, 0);
+  const startDone = start?.done ?? 0;
+  const purchases = startDone + [...days.values()].reduce((s, v) => s + v, 0);
   const cycle = cfg.cycle;
   const cycleNo = Math.floor(purchases / cycle) + 1;
   const inCycle = purchases % cycle;
 
   const rewardUses = uses.filter((u) => u.kind === 'REWARD');
   const rewards: EarnedReward[] = [];
+  for (let i = 1; i <= (start?.rewards ?? 0); i += 1) {
+    const use = rewardUses.find((u) => u.cycle_no === 0 && u.reward_at === i);
+    rewards.push({ at: i, label: LEGACY_REWARD, cycleNo: 0, used: Boolean(use), useId: use?.id });
+  }
   for (let c = 1; c <= cycleNo; c += 1) {
     const reached = c < cycleNo ? cycle : inCycle;
     for (const r of cfg.rewards) {
-      if (r.at > reached) continue;
+      if (r.at > reached || (c === 1 && r.at <= startDone)) continue;
       const use = rewardUses.find((u) => u.cycle_no === c && u.reward_at === r.at);
       rewards.push({ at: r.at, label: r.label, cycleNo: c, used: Boolean(use), useId: use?.id });
     }
@@ -209,7 +222,7 @@ export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUs
 }
 
 /** Todos os clientes, a partir dos pedidos com WhatsApp. */
-export function buildCards(orders: LoyaltyOrder[], uses: (LoyaltyUse & { phone: string })[], cfg: LoyaltyConfig, now = new Date()): LoyaltyCard[] {
+export function buildCards(orders: LoyaltyOrder[], uses: (LoyaltyUse & { phone: string })[], cfg: LoyaltyConfig, now = new Date(), starts: (LoyaltyStart & { phone: string })[] = []): LoyaltyCard[] {
   const byPhone = new Map<string, LoyaltyOrder[]>();
   for (const o of orders) {
     const p = normalizePhone(o.phone);
@@ -218,9 +231,14 @@ export function buildCards(orders: LoyaltyOrder[], uses: (LoyaltyUse & { phone: 
     list.push(o);
     byPhone.set(p, list);
   }
+  const startOf = new Map(starts.map((s) => [s.phone, s]));
+  for (const phone of startOf.keys()) if (!byPhone.has(phone)) byPhone.set(phone, []);
+  // Agrupado uma vez: são milhares de clientes
+  const usesOf = new Map<string, LoyaltyUse[]>();
+  for (const u of uses) { const p = normalizePhone(u.phone); usesOf.set(p, [...(usesOf.get(p) ?? []), u]); }
   return [...byPhone.entries()]
-    .map(([phone, list]) => buildCard(phone, list, uses.filter((u) => normalizePhone(u.phone) === phone), cfg, now))
-    .filter((c) => c.orders > 0)
+    .map(([phone, list]) => buildCard(phone, list, usesOf.get(phone) ?? [], cfg, now, startOf.get(phone)))
+    .filter((c) => c.orders > 0 || startOf.has(c.phone))
     .sort((a, b) => (b.lastOrderAt ?? '').localeCompare(a.lastOrderAt ?? ''));
 }
 
@@ -231,7 +249,7 @@ export function daysSince(iso: string | null, now = new Date()): number | null {
 /** Frase curta para o cliente (cardápio). */
 export function progressText(card: LoyaltyCard, cfg: LoyaltyConfig): string {
   const parts: string[] = [];
-  if (card.available.length) parts.push(`Você tem ${card.available.length === 1 ? 'um prêmio' : `${card.available.length} prêmios`}: ${card.available.map((r) => r.label.toLowerCase()).join(', ')}. Peça para usar no próximo pedido.`);
+  if (card.available.length) parts.push(`Você tem ${card.available.length === 1 ? 'um prêmio' : `${card.available.length} prêmios`}: ${[...new Set(card.available.map((r) => r.label.toLowerCase()))].join(', ')}. Peça para usar no próximo pedido.`);
   if (card.next) parts.push(`Faltam ${card.next.missing} ${card.next.missing === 1 ? 'compra' : 'compras'} para: ${card.next.label.toLowerCase()}.`);
   if (cfg.double_weekdays.length) parts.push(`${cfg.double_weekdays.map((d) => WEEKDAY_NAMES[d]?.toLowerCase()).join(' e ')} a compra vale em dobro.`.replace(/^./, (c) => c.toUpperCase()));
   return parts.join(' ');

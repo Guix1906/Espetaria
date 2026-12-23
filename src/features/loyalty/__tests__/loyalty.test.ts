@@ -49,6 +49,31 @@ describe('fidelidade', () => {
     expect(card.available.map((r) => `${r.cycleNo}:${r.at}`)).toEqual(['1:5', '1:10', '1:20']);
   });
 
+  it('começa do progresso do Anota: soma os pedidos novos e não repete as metas que ficaram para trás', () => {
+    const start = { done: 5, rewards: 0 };
+    const card = buildCard('x', [order(7)], [], cfg, now, start);
+    expect([card.inCycle, card.available.length]).toEqual([6, 0]); // já passou da 5ª lá
+    expect(card.next).toMatchObject({ at: 10, missing: 4 });
+    // 9 lá + 1 aqui = 10ª compra: ganha só a da 10ª
+    expect(buildCard('x', [order(7)], [], cfg, now, { done: 9, rewards: 0 }).available.map((r) => r.at)).toEqual([10]);
+    // 19 lá + 1 aqui completa o cartão e começa outro
+    const full = buildCard('x', [order(7)], [], cfg, now, { done: 19, rewards: 0 });
+    expect([full.cycleNo, full.inCycle, full.available.map((r) => r.at)]).toEqual([2, 0, [20]]);
+  });
+
+  it('prêmios já ganhos no Anota ficam guardados e são usados um a um', () => {
+    const start = { done: 3, rewards: 2 };
+    expect(buildCard('x', [], [], cfg, now, start).available).toHaveLength(2);
+    const used = buildCard('x', [], [{ id: 'u', kind: 'REWARD', reward_at: 1, cycle_no: 0, at: day(9) }], cfg, now, start);
+    expect(used.available.map((r) => [r.cycleNo, r.at])).toEqual([[0, 2]]);
+  });
+
+  it('lista quem veio do Anota mesmo sem pedido novo', () => {
+    const cards = buildCards([{ ...order(7), phone: '99900000001' }], [], cfg, now, [{ phone: '99900000002', name: 'Bia', done: 12, rewards: 1 }]);
+    expect(cards.find((c) => c.phone === '99900000002')).toMatchObject({ name: 'Bia', inCycle: 12, orders: 0 });
+    expect(cards).toHaveLength(2);
+  });
+
   it('cashback: cada pedido concluído renova o prazo do saldo inteiro', () => {
     const list = [order(1, 200, { cashback: 2 }), order(12, 300, { cashback: 3 })];
     expect(cashbackLedger(list, [], 15, now)).toMatchObject({ earned: 5, balance: 5, expired: 0, expiresAt: day(27) });

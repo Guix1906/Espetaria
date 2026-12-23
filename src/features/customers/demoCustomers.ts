@@ -18,5 +18,6 @@ export function demoCustomers() {
   const orders: LoyaltyOrder[] = Array.from({ length: 6 }, (_, i) => ({
     phone: '99900000001', customerName: 'Bruno Exemplo', at: new Date(now - (i + 1) * DAY).toISOString(), subtotal: 120, status: 'DELIVERED', type: i % 2 ? 'PICKUP' : 'DELIVERY',
   }));
-  return { records, orders, uses: [], config: { ...DEFAULT_LOYALTY, enabled: true } };
+  const starts = records.filter((r) => r.phone && r.legacy_orders > 0).map((r, i) => ({ phone: r.phone!, name: r.name, done: r.legacy_orders % 20, rewards: i % 9 === 0 ? 1 + (i % 2) : 0 }));
+  return { records, orders, starts, uses: [], config: { ...DEFAULT_LOYALTY, enabled: true } };
 }

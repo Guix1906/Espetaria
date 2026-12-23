@@ -35,7 +35,7 @@ export interface CustomerRow {
 /** Pedido que vale como compra do cliente (o que falta pagar online ou foi cancelado não vale). */
 const isPurchase = (o: LoyaltyOrder) => o.status !== 'CANCELLED' && o.status !== 'AWAITING_PAYMENT';
 
-export function buildCustomers(records: CustomerRecord[], orders: LoyaltyOrder[], cards: LoyaltyCard[], now = new Date()): CustomerRow[] {
+export function buildCustomers(records: CustomerRecord[], orders: LoyaltyOrder[], cards: LoyaltyCard[], now = new Date(), pointsImported = false): CustomerRow[] {
   const byPhone = new Map<string, { count: number; lastAt: string; name: string }>();
   for (const o of orders) {
     const phone = normalizePhone(o.phone);
@@ -58,7 +58,7 @@ export function buildCustomers(records: CustomerRecord[], orders: LoyaltyOrder[]
       legacyOrders, newOrders: bought?.count ?? 0, orders: total, lastAt, days,
       group: total === 0 ? 'POTENTIAL' : days !== null && days <= ACTIVE_DAYS ? 'ACTIVE' : 'INACTIVE',
       card: cardOf.get(phone) ?? null,
-      pointsPending: legacyOrders > 0,
+      pointsPending: legacyOrders > 0 && !pointsImported,
     };
   };
 
