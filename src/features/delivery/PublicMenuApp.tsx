@@ -26,14 +26,22 @@ import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { generateId } from '../../lib/utils';
 import { LoyaltyNotice } from '../loyalty/LoyaltyNotice';
 import { PizzaSheet } from '../pizza/PizzaSheet';
-import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
+import { isPizzaCategory, minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
+import { goodPhoto } from './sanduba/art';
+import { SandubaBag, SandubaBagLines, SandubaCheckout, type BagLine } from './sanduba/SandubaCheckout';
+import { SandubaMenu, flyToBag } from './sanduba/SandubaMenu';
+import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
+import { SandubaProductView } from './sanduba/SandubaSheets';
+import './sanduba/sanduba.css';
 
 /*
  * Cardápio digital do cliente (/cardapio). Celular: telas por etapa
  * (cardápio → pedido → entrega → pagamento → revisão → acompanhamento), e o
  * botão voltar do navegador volta uma etapa. Notebook (≥1024px): cardápio com
  * painel do pedido ao lado e finalização em uma página só.
+ * Sanduba do Del (22/12): mesma lógica, telas próprias em ./sanduba, com a finalização em uma página só também no celular.
  */
+const SANDUBA = BRAND.id === 'pontox';
 
 type OrderMode = 'DELIVERY' | 'DINE_IN' | 'PICKUP';
 const MODE_OPTIONS: { id: OrderMode; label: string }[] = [{ id: 'DELIVERY', label: 'Entrega' }, { id: 'DINE_IN', label: 'Consumir no local' }, { id: 'PICKUP', label: 'Retirada no local' }];
@@ -265,6 +273,11 @@ function ProductSheet({ product, riceOptions, juiceOptions, initial, onClose, on
       return;
     }
     const e = onAdd(sheetLines(qty, needsRice ? choices : [], doneness, removedSides, notes)); if (e) setErr(e); };
+  if (SANDUBA && !isCombo) return (
+    <SandubaProductView product={product} editing={!!initial} qty={qty} setQty={setQty} donenessOptions={DONENESS} doneness={doneness} flagDoneness={flagDoneness}
+      onDoneness={(id) => { setDoneness(id); setErr(null); setFlagDoneness(false); }} flavors={flavors} choices={choices} onChoice={pickChoice} flagChoice={flagRice && missingRice}
+      notes={notes} setNotes={setNotes} error={err} missing={missingDoneness ? 'Escolha o ponto' : missingRice ? 'Escolha o sabor' : null} onClose={onClose} onSubmit={submit} />
+  );
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(43,33,28,.5)] lg:items-center lg:p-6" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={product.name} onClick={(e) => e.stopPropagation()}
@@ -395,9 +408,9 @@ export function PublicMenuApp() {
   const back = () => window.history.back();
   useEffect(() => { saveMenuForm({ orderMode, payment, changeFor, noChange, otherChange }); }, [orderMode, payment, changeFor, noChange, otherChange]);
   // Voltar para uma etapa depois de enviar o pedido (sacola vazia): volta ao cardápio, nunca a uma tela vazia
-  useEffect(() => { if (!sending && !cart.length && (step === 'delivery' || step === 'payment' || step === 'review')) go('menu', true); }, [sending, cart.length, step, go]);
+  useEffect(() => { if (!sending && !cart.length && (step === 'delivery' || step === 'payment' || step === 'review' || (SANDUBA && step === 'checkout'))) go('menu', true); }, [sending, cart.length, step, go]);
   // Notebook: etapas do celular viram a página única de finalização
-  useEffect(() => { if (isDesktop && (step === 'cart' || step === 'delivery' || step === 'payment' || step === 'review')) setStep('checkout'); if (!isDesktop && step === 'checkout') setStep('cart'); }, [isDesktop, step]);
+  useEffect(() => { if (SANDUBA) { if ((isDesktop && step === 'cart') || step === 'delivery' || step === 'payment' || step === 'review') setStep('checkout'); return; } if (isDesktop && (step === 'cart' || step === 'delivery' || step === 'payment' || step === 'review')) setStep('checkout'); if (!isDesktop && step === 'checkout') setStep('cart'); }, [isDesktop, step]);
 
   const stockOf = (p: Product) => {
     const availability = getProductAvailability(p, dailyPrepStock.find((s) => s.product_id === p.id));
@@ -840,7 +853,62 @@ export function PublicMenuApp() {
 
   let screen: ReactNode;
 
-  if (step === 'sent' && dineInDone) {
+  /* Sanduba do Del: telas próprias */
+  const isPizza = (p: Product) => isPizzaCategory(catName.get(p.category_id));
+  const priceOf = (p: Product) => { const sizes = sizesOf(p); return { price: sizes.length ? minPizzaPrice(p, sizes) : p.price, from: sizes.length > 1 }; };
+  const changeLine = (line: BagLine, delta: number) => {
+    setCartError(null);
+    if (delta < 0) { updateCartQuantity(line.id, delta); return; }
+    const e = tryAdd(line.product, delta, line.doneness ?? null, line.notes || '');
+    if (e) setCartError(e);
+  };
+  const editLine = (id: string) => setEditingItem(cart.find((c) => c.id === id) ?? null);
+  const side = products.find((p) => p.active && /batata|porç/i.test(catName.get(p.category_id) ?? '') && goodPhoto(p) && stockOf(p).isAvailable && !qtyInCart(p.id));
+  const newDrinks = drinks.filter((d) => !qtyInCart(d.id)).slice(0, 2);
+
+  if (SANDUBA && step === 'sent' && !dineInDone && activeTrackingOrder) {
+    screen = <SandubaOrderStatus order={activeTrackingOrder} onBack={() => go('menu', true)} backLabel="Voltar ao cardápio" />;
+  } else if (SANDUBA && step === 'cart') {
+    screen = <SandubaBag cart={cart} subtotal={subtotal} isOpen={isOpen} error={cartError} isPizza={isPizza} onEdit={editLine} onChange={changeLine} onBack={back} onMenu={() => go('menu')}
+      feeNote={uniformFee !== null ? `Entrega: mais ${formatBRL(uniformFee)}. Retirar ou comer na loja: sem taxa.` : null}
+      suggestions={newDrinks.length ? newDrinks : side ? [side] : []}
+      onSuggestion={(p) => { if (menuFlavors(p, juiceFlavors).length) { setSheetProduct(p); return; } setCartError(tryAdd(p, 1)); }}
+      onContinue={() => { setCartError(null); setFormError(null); go('checkout'); }} />;
+  } else if (SANDUBA && step === 'checkout') {
+    screen = <SandubaCheckout cart={cart} subtotal={subtotal} fee={fee} feeKnown={feeKnown} total={total} mode={orderMode} modes={modeOptions} onMode={(m) => { setOrderMode(m); setFormError(null); }}
+      address={settings.address?.trim()} eta={isPickup ? pickupEta : deliveryEta} tableMode={tableMode}
+      dinePayment={canPayPix ? <OptionGroup title="Como prefere pagar?" options={['Pagar no caixa ao final', 'Pagar agora pelo PIX']} value={dinePay === 'PIX' ? 'Pagar agora pelo PIX' : 'Pagar no caixa ao final'} onChange={(v) => setDinePay(v === 'Pagar agora pelo PIX' ? 'PIX' : 'CAIXA')} /> : <p>{dinePayText}</p>}
+      customer={customer} saveCustomer={saveCustomer} maskPhone={maskPhone} validPhone={isValidWhatsApp} zones={zones}
+      payments={payments.map((p) => (isPickup ? { ...p, label: p.id === 'CARTAO_ENTREGA' ? 'Cartão no local' : p.label, hint: p.id === 'DINHEIRO' ? 'Pague no balcão' : p.hint } : p))} payment={payment} onPayment={(id) => { setPayment(id); setFormError(null); }} cashFields={cashFields}
+      isOpen={isOpen} sending={sending} error={formError ?? cartError} onBack={back} onSend={() => void send()} />;
+  } else if (SANDUBA && !dineInDone) {
+    const menu = (
+      <SandubaMenu groups={groups} isOpen={isOpen} query={query} setQuery={setQuery} priceOf={priceOf} qtyInCart={qtyInCart} isSoldOut={(p) => isOpen && !stockOf(p).isAvailable}
+        statusText={!isOpen ? storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at) : deliveryPaused ? 'Entrega pausada: só retirada e consumo local' : `Entrega em ${deliveryEta}`}
+        onPick={(p) => { if (!isOpen) { setMenuError('A loja está fechada agora. Os pedidos voltam no horário de funcionamento.'); return; } setMenuError(null); setSheetProduct(p); }}
+        tracking={tracking} onTracking={() => go('sent')} />
+    );
+    screen = isDesktop ? (
+      <div className="sd-desk">
+        <main className="min-w-0">{menu}</main>
+        <aside className="sd-side">
+          <h2>Sua sacola</h2>
+          <div>
+            {cartError && <p role="alert" className="sd-err">{cartError}</p>}
+            {cart.length ? <SandubaBagLines cart={cart} isPizza={isPizza} onEdit={editLine} onChange={changeLine} /> : <p>Escolha os itens no cardápio.</p>}
+          </div>
+          <div className="sd-foot"><button type="button" disabled={!cart.length || !isOpen} onClick={() => { setFormError(null); go('checkout'); }} className="sd-gold">{isOpen ? <>Finalizar pedido<span className="sd-r">{formatBRL(subtotal)}</span></> : 'Loja fechada no momento'}</button></div>
+        </aside>
+      </div>
+    ) : (
+      <main className="sd-page sd-narrow">
+        {menu}
+        {count > 0 && (
+          <div className="sd-barbox"><button type="button" onClick={() => { setCartError(null); go('cart'); }} className="sd-bar" aria-label={`Ver sacola, ${count} ${count === 1 ? 'item' : 'itens'}, ${formatBRL(subtotal)}`}><span key={count} className="sd-n">{count}</span>Ver sacola<span className="sd-r">{formatBRL(subtotal)}</span></button></div>
+        )}
+      </main>
+    );
+  } else if (step === 'sent' && dineInDone) {
     screen = (
       <div className="mx-auto max-w-xl px-5 pb-10">
         <TopBar title="Pedido enviado" onBack={() => { setDineInDone(null); go('menu', true); }} />
@@ -1138,7 +1206,7 @@ export function PublicMenuApp() {
   }
 
   return (
-    <div className="menu-dark min-h-screen bg-surface font-sans text-ink">
+    <div className={`menu-dark min-h-screen bg-surface font-sans text-ink ${SANDUBA ? 'sdel' : ''}`}>
       {screen}
       {/* Erro ao adicionar: fica à vista em qualquer ponto da rolagem */}
       {menuError && step === 'menu' && <div className="fixed inset-x-4 bottom-[88px] z-40 mx-auto max-w-md lg:bottom-6"><Alert>{menuError}</Alert></div>}
@@ -1162,10 +1230,10 @@ export function PublicMenuApp() {
           }} />
       )}
       {sheetProduct && sizesOf(sheetProduct).length > 0 && (
-        <PizzaSheet publicMenu product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart)} />
+        <PizzaSheet publicMenu product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e && SANDUBA && !isDesktop) flyToBag(pizza, true); return e; }} />
       )}
       {sheetProduct && !sizesOf(sheetProduct).length && (
-        <ProductSheet product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines) => { const e = addLines(sheetProduct, lines, useDeliveryStore.getState().cart); if (!e) setSheetProduct(null); return e; }} />
+        <ProductSheet product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines) => { const e = addLines(sheetProduct, lines, useDeliveryStore.getState().cart); if (!e) { if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
       )}
     </div>
   );

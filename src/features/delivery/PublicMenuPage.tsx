@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BRAND } from '../../lib/brand';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { useLivePolling } from '../../lib/useLivePolling';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
@@ -21,7 +22,8 @@ export function PublicMenuPage() {
 
   useEffect(() => {
     document.title = `Cardápio | ${restaurant}`;
-    document.querySelector('meta[name="description"]')?.setAttribute('content', `Peça online: espetos na brasa, porções e bebidas de ${restaurant}. Entrega ou retirada.`);
+    document.querySelector('meta[name="description"]')?.setAttribute('content', `Peça online: ${BRAND.id === 'pontox' ? 'pizzas, hambúrgueres e batatas do' : 'espetos na brasa, porções e bebidas de'} ${restaurant}. Entrega ou retirada.`);
+    if (BRAND.id === 'pontox') document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#5c1420');
   }, [restaurant]);
 
   useEffect(() => {

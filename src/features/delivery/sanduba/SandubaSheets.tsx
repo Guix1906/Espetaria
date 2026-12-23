@@ -1,0 +1,197 @@
+import { Minus, Plus, X } from 'lucide-react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { OptionGroup } from '../../../components/ui/OptionGroup';
+import { formatBRL } from '../../../lib/formatters';
+import { flavorLabel, flavorPrice } from '../../../lib/pizza';
+import type { PizzaSize, Product } from '../../../types/domain';
+import type { MeatDoneness } from '../../../types/enums';
+import { goodPhoto, pizzaBackground } from './art';
+import './sanduba.css';
+
+/** Janela que sobe do rodapé: tela cheia no celular, centralizada no notebook. */
+function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="sdel sd-shade" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={label} className="sd-sheet no-scrollbar" onClick={(e) => e.stopPropagation()}>{children}</div>
+    </div>
+  );
+}
+const Close = ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose} aria-label="Fechar" className="sd-round sd-close"><X className="sd-ic" /></button>;
+
+export function Quantity({ value, onChange, min = 1, max = 99, label }: { value: number; onChange: (delta: number) => void; min?: number; max?: number; label?: string }) {
+  return (
+    <div className="sd-step">
+      <button type="button" disabled={value <= min} onClick={() => onChange(-1)} aria-label={`Diminuir${label ? ` ${label}` : ''}`}><Minus className="h-5 w-5" /></button>
+      <b aria-live="polite">{value}</b>
+      <button type="button" disabled={value >= max} onClick={() => onChange(1)} aria-label={`Aumentar${label ? ` ${label}` : ''}`}><Plus className="h-5 w-5" /></button>
+    </div>
+  );
+}
+
+/* ---------- pizza ---------- */
+
+/** A pizza se forma com a foto de cada sabor escolhido. Só desenho: preço e nome vêm da PizzaSheet. */
+function PizzaPie({ flavors, scale, slice }: { flavors: Product[]; scale: number; slice: boolean }) {
+  // Só o sabor que acabou de entrar vem deslizando
+  const seen = useRef(new Set(flavors.map((f) => f.id)));
+  const fresh = flavors.filter((f) => !seen.current.has(f.id)).map((f) => f.id);
+  useEffect(() => { seen.current = new Set(flavors.map((f) => f.id)); });
+  if (!flavors.length) return <div className="sd-pie"><div className="sd-none">Escolha o primeiro sabor</div></div>;
+  const angle = slice ? 60 : 360 / flavors.length;
+  return (
+    <div className="sd-pie" aria-hidden="true" style={{ transform: `scale(${scale})` }}>
+      {flavors.map((flavor, i) => {
+        const from = slice ? 150 : i * angle;
+        const middle = ((from + angle / 2) * Math.PI) / 180;
+        const [dx, dy] = [Math.sin(middle), -Math.cos(middle)];
+        const gap = flavors.length > 1 ? 4 : 0;
+        const mask = angle < 360 ? `conic-gradient(from ${from}deg, #000 0 ${angle}deg, transparent ${angle + 0.3}deg)` : undefined;
+        return (
+          <div key={flavor.id} className={fresh.includes(flavor.id) ? 'is-new' : undefined} style={{
+            backgroundImage: pizzaBackground(flavor), WebkitMaskImage: mask, maskImage: mask,
+            left: dx * gap, right: -dx * gap, top: dy * gap, bottom: -dy * gap,
+            ...(slice ? { transform: 'translateY(-70px) scale(1.7)', transformOrigin: '50% 75%' } : {}),
+            ['--dx' as string]: `${dx * 190}px`, ['--dy' as string]: `${dy * 190}px`,
+          }} />
+        );
+      })}
+    </div>
+  );
+}
+
+export interface SandubaPizzaProps {
+  base: Product; sizes: PizzaSize[]; size: PizzaSize | null; flavors: Product[]; max: number; full: boolean; mixedPrices: boolean;
+  groups: { name: string; items: Product[] }[];
+  quantity: number; notes: string; error: string | null; missing: string | null; total: number; editing: boolean;
+  chooseSize: (id: string) => void; toggle: (id: string) => void; setQuantity: (update: (q: number) => number) => void; setNotes: (value: string) => void;
+  onClose: () => void; onSubmit: () => void;
+}
+
+export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedPrices, groups, quantity, notes, error, missing, total, editing, chooseSize, toggle, setQuantity, setNotes, onClose, onSubmit }: SandubaPizzaProps) {
+  // Sem tamanho escolhido ainda não há lista de sabores: mostra o que foi tocado no cardápio
+  const shown = size ? flavors : [base];
+  const slice = !!size && /fatia/i.test(size.label);
+  const whole = sizes.filter((s) => !/fatia/i.test(s.label));
+  const position = size ? whole.findIndex((s) => s.id === size.id) : whole.length - 1;
+  const scale = slice ? 0.8 : 0.76 + 0.24 * (whole.length > 1 ? Math.max(position, 0) / (whole.length - 1) : 1);
+  const sizesRef = useRef<HTMLDivElement>(null);
+  const submit = () => {
+    if (!missing) { onSubmit(); return; }
+    const el = sizesRef.current;
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.classList.remove('sd-need'); void el?.offsetWidth; el?.classList.add('sd-need');
+  };
+  return (
+    <Sheet label="Montar pizza" onClose={onClose}>
+      <div className="sd-stage"><div className="sd-rays" aria-hidden="true" /><Close onClose={onClose} /><PizzaPie flavors={shown} scale={scale} slice={slice} /></div>
+      <div className="sd-grow pb-7">
+        <div className="sd-head">
+          <h2>{sizes.some((s) => s.max_flavors > 1) ? 'Monte sua pizza' : flavorLabel(base.name)}</h2>
+          <p aria-live="polite">{shown.length ? shown.map((f) => `${shown.length > 1 ? `1/${shown.length} ` : ''}${flavorLabel(f.name)}`).join(' + ') : 'Nenhum sabor escolhido'}</p>
+        </div>
+        <div className="sd-blk" ref={sizesRef}>
+          <h3>Tamanho</h3>
+          <div role="radiogroup" aria-label="Tamanho da pizza" className="sd-three">
+            {sizes.map((s) => (
+              <button key={s.id} type="button" role="radio" aria-checked={s.id === size?.id} onClick={() => chooseSize(s.id)} className="sd-opt">
+                <b>{s.label}</b>{formatBRL(flavorPrice(s, base) ?? 0)}<small>{s.max_flavors > 1 ? `até ${s.max_flavors} sabores` : '1 sabor'}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+        {size && max > 1 && (
+          <div className="sd-blk" role="group" aria-label="Sabores">
+            <h3>Sabores</h3>
+            <p aria-live="polite">{flavors.length} de até {max}. {full ? 'Para trocar, tire um dos escolhidos.' : mixedPrices ? 'Vale o preço do sabor mais caro.' : 'Misture como quiser.'}</p>
+            {groups.map((group) => (
+              <div key={group.name}>
+                <p className="sd-group">{group.name}</p>
+                <div className="sd-flavors">
+                  {group.items.map((p) => {
+                    const on = flavors.some((f) => f.id === p.id);
+                    return (
+                      <button key={p.id} type="button" aria-pressed={on} disabled={!on && full} onClick={() => toggle(p.id)} className="sd-opt">
+                        <span className="sd-thumb" aria-hidden="true" style={{ backgroundImage: pizzaBackground(p, true) }} />{flavorLabel(p.name)}
+                        <span className="sd-r">{on ? 'Tirar' : mixedPrices ? formatBRL(flavorPrice(size, p) ?? 0) : ''}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="sd-blk"><label htmlFor="pizza-notes">Observação <i>(opcional)</i></label><input id="pizza-notes" value={notes} maxLength={140} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: sem cebola" /></div>
+      </div>
+      <div className="sd-foot">
+        {error && <p role="alert" className="sd-err mb-2">{error}</p>}
+        <div className="sd-buy">
+          <Quantity value={quantity} max={30} onChange={(d) => setQuantity((q) => q + d)} />
+          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(total)}</span></>}</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------- lanche, combo, batata... ---------- */
+
+const MEAT: Record<string, string> = { MAL_PASSADA: '#d8485a', AO_PONTO: '#c97a72', BEM_PASSADA: '#8a5540' };
+
+export interface SandubaProductProps {
+  product: Product; editing: boolean; qty: number; setQty: (update: (q: number) => number) => void;
+  donenessOptions: { id: MeatDoneness; label: string }[]; doneness: MeatDoneness | null; onDoneness: (id: MeatDoneness) => void; flagDoneness: boolean;
+  /** Sabores do dia (suco...): um por unidade. */
+  flavors: string[]; choices: (string | null)[]; onChoice: (index: number, value: string | null) => void; flagChoice: boolean;
+  notes: string; setNotes: (value: string) => void; error: string | null; missing: string | null; onClose: () => void; onSubmit: () => void;
+}
+
+export function SandubaProductView({ product, editing, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
+  const photo = goodPhoto(product);
+  const choicesRef = useRef<HTMLDivElement>(null);
+  const submit = () => {
+    if (missing) {
+      const el = choicesRef.current;
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.classList.remove('sd-need'); void el?.offsetWidth; el?.classList.add('sd-need');
+    }
+    onSubmit();
+  };
+  return (
+    <Sheet label={product.name} onClose={onClose}>
+      {photo ? <div className="sd-photo"><img src={photo} alt="" /><Close onClose={onClose} /></div> : <div className="sd-plain"><button type="button" onClick={onClose} aria-label="Fechar" className="sd-round"><X className="sd-ic" /></button></div>}
+      <div className="sd-grow pb-7">
+        <div className="sd-head"><h2>{product.name}</h2>{product.description && <p>{product.description}</p>}</div>
+        <div ref={choicesRef}>
+          {product.allows_doneness && (
+            <div className="sd-blk">
+              <h3>Ponto da carne</h3>
+              {flagDoneness && !doneness ? <p role="alert" className="sd-err">Escolha o ponto da carne para continuar.</p> : <p>{qty > 1 ? `Vale para os ${qty}.` : 'Escolha um.'}</p>}
+              <div role="radiogroup" aria-label="Ponto da carne" className="sd-three">
+                {donenessOptions.map((d) => (
+                  <button key={d.id} type="button" role="radio" aria-checked={doneness === d.id} onClick={() => onDoneness(d.id)} className="sd-opt">
+                    <svg viewBox="0 0 72 34" width="72" height="34" aria-hidden="true"><rect width="72" height="34" rx="15" fill="#4a2012" /><rect x="6" y="7" width="60" height="20" rx="10" fill="#7b3d22" /><rect x="11" y="11" width="50" height="12" rx="6" fill={MEAT[d.id]} /></svg>{d.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {flavors.length > 0 && (
+            <div className="sd-blk space-y-4">
+              {Array.from({ length: qty }, (_, i) => <OptionGroup key={i} title={qty > 1 ? `Sabor do ${i + 1}º` : 'Sabor'} hint="escolha 1" options={flavors} value={choices[i] ?? null} onChange={(value) => onChoice(i, value)} />)}
+              {flagChoice && <p role="alert" className="sd-err">Escolha o sabor para continuar.</p>}
+            </div>
+          )}
+        </div>
+        <div className="sd-blk"><label htmlFor="pm-notes">Observação <i>(opcional)</i></label><input id="pm-notes" value={notes} maxLength={140} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: sem cebola" /></div>
+      </div>
+      <div className="sd-foot">
+        {error && <p role="alert" className="sd-err mb-2">{error}</p>}
+        <div className="sd-buy">
+          <Quantity value={qty} onChange={(d) => setQty((q) => Math.max(1, q + d))} />
+          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(product.price * qty)}</span></>}</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}

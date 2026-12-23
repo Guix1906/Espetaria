@@ -6,6 +6,7 @@ import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { DeliveryOrder } from '../../types/domain';
 import { OrderStatusView } from './OrderStatusView';
+import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
 
 const REFRESH_MS = 5_000;
 
@@ -95,8 +96,12 @@ export function PublicOrderTrackingPage({ orderId }: { orderId: string }) {
   const finished = order?.status === 'DELIVERED' || order?.status === 'CANCELLED';
   useLivePolling(load, REFRESH_MS, isSupabaseConfigured && state !== 'not_found' && !finished);
 
+  if (BRAND.id === 'pontox' && state !== 'not_found' && order) return (
+    <div className="menu-dark sdel"><SandubaOrderStatus order={order} onBack={() => window.location.assign('/cardapio')} backLabel="Ver cardápio" /></div>
+  );
+
   return (
-    <div className="menu-dark min-h-screen bg-surface font-sans text-ink">
+    <div className={`menu-dark min-h-screen bg-surface font-sans text-ink ${BRAND.id === 'pontox' ? 'sdel' : ''}`}>
       {/* Mesma identidade do cardápio digital: brasa acesa atrás da logo */}
       <header>
         <div aria-hidden="true" className="h-[120px]" style={{ background: 'radial-gradient(circle at 50% 100%,rgba(255,170,70,.55) 0%,rgba(232,96,40,.45) 18%,rgba(196,38,31,.28) 38%,rgba(120,30,20,.12) 58%,rgba(23,18,15,0) 78%)', WebkitMaskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)', maskImage: 'linear-gradient(180deg,#000 60%,transparent 100%)' }} />

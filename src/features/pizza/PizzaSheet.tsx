@@ -1,11 +1,13 @@
 import { Check, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
+import { BRAND } from '../../lib/brand';
 import { formatBRL } from '../../lib/formatters';
 import { flavorLabel, flavorPrice, flavorsFor, pizzaProduct, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useStockStore } from '../../stores/useStockStore';
 import type { Product } from '../../types/domain';
+import { SandubaPizzaView } from '../delivery/sanduba/SandubaSheets';
 import { WaiterSheet } from '../waiter/WaiterSheet';
 
 interface PizzaSheetProps {
@@ -71,6 +73,12 @@ export function PizzaSheet({ product, initial, publicMenu = false, onClose, onAd
     const problem = onAdd(pizza, quantity, notes.trim());
     if (problem) setError(problem); else onClose();
   };
+
+  // Cardápio do Sanduba: a pizza aparece se formando com a foto de cada sabor
+  if (publicMenu && BRAND.id === 'pontox') return (
+    <SandubaPizzaView base={base} sizes={sizes} size={size} flavors={flavors} max={max} full={full} mixedPrices={mixedPrices} groups={groups} quantity={quantity} notes={notes} error={error} missing={missing}
+      total={(pizza?.price ?? 0) * quantity} editing={!!initial} chooseSize={chooseSize} toggle={toggle} setQuantity={setQuantity} setNotes={setNotes} onClose={onClose} onSubmit={submit} />
+  );
 
   const content = (
     <>

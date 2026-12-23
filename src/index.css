@@ -342,16 +342,22 @@ html[data-brand="pontox"] {
   --tinta-400: 161 161 170; --tinta-500: 113 113 122; --tinta-600: 82 82 91; --tinta-700: 63 63 70;
   --tinta-800: 39 39 42; --tinta-900: 20 20 20; --tinta-950: 9 9 11;
 }
+/* Cardápio e acompanhamento: vinho, marfim e dourado da logo (ver delivery/sanduba/sanduba.css) */
 html[data-brand="pontox"] .menu-dark {
-  --color-canvas: 14 14 14; --color-surface: 22 22 22; --color-surface-soft: 28 28 28; --color-surface-muted: 38 38 38;
-  --color-line: 55 55 55; --color-line-strong: 75 75 75;
-  --color-brand-500: 63 63 70; --color-brand-600: 82 82 91; --color-brand-700: 244 244 245;
+  --color-canvas: 43 7 13; --color-surface: 67 12 21; --color-surface-soft: 92 20 32; --color-surface-muted: 116 28 42;
+  --color-ink: 255 243 221; --color-ink-secondary: 236 201 184; --color-ink-muted: 236 201 184;
+  --color-line: 138 53 65; --color-line-strong: 160 75 85;
+  --color-brand-50: 92 20 32; --color-brand-100: 116 28 42; --color-brand-200: 138 53 65;
+  --color-brand-500: 246 189 79; --color-brand-600: 255 209 112; --color-brand-700: 246 189 79; --color-brand-800: 255 243 221;
 }
+html[data-brand="pontox"] .menu-dark :is(.btn-primary, .bg-brand-500) { color: #2b070d; }
+html[data-brand="pontox"] .menu-dark .text-brand-500 { color: #f6bd4f; }
+html[data-brand="pontox"] .menu-dark .btn-primary { min-height: 54px; font-size: 17px; font-weight: 800; }
 html[data-brand="pontox"] .menu-dark button:disabled {
   opacity: 0.72;
-  color: rgb(212 212 216);
-  background-color: rgb(38 38 38);
-  border-color: rgb(75 75 75);
+  color: rgb(236 201 184);
+  background-color: rgb(92 20 32);
+  border-color: rgb(138 53 65);
 }
 html[data-brand="pontox"],
 html[data-brand="pontox"] body,

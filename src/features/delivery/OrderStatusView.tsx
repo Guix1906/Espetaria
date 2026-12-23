@@ -7,10 +7,10 @@ import { DEFAULT_DELIVERY_ETA, DEFAULT_PICKUP_ETA, parseEta } from '../../lib/et
 import type { DeliveryOrder } from '../../types/domain';
 import { AwaitingPaymentPanel, DeliveryPixPanel, openRestaurantWhatsApp } from './DeliveryTrackingModal';
 
-const hhmm = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null);
-const addMin = (iso: string, min: number) => new Date(new Date(iso).getTime() + min * 60_000).toISOString();
+export const hhmm = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null);
+export const addMin = (iso: string, min: number) => new Date(new Date(iso).getTime() + min * 60_000).toISOString();
 
-const PAY_LABEL: Record<string, string> = { PIX: 'PIX', CARTAO_ENTREGA: 'Cartão na entrega', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Cartão de crédito', DEBITO: 'Cartão de débito', DINHEIRO: 'Dinheiro' };
+export const PAY_LABEL: Record<string, string> = { PIX: 'PIX', CARTAO_ENTREGA: 'Cartão na entrega', CARTAO_ONLINE: 'Cartão online', CREDITO: 'Cartão de crédito', DEBITO: 'Cartão de débito', DINHEIRO: 'Dinheiro' };
 
 interface Step { title: string; desc: string; at: string | null | undefined }
 

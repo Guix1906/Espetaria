@@ -26,6 +26,7 @@ export default defineConfig(({ command, mode }) => {
           .replace('type="image/svg+xml" href="/favicon.svg"', 'type="image/webp" href="/brand/logo-sanduba-do-del-288.webp"')
           .replace('href="/apple-touch-icon.png"', 'href="/brand/sanduba-icone-apple-180.png"')
           .replace('Gestão operacional da Espetaria Sabor da Carne', 'Gestão operacional do Sanduba do Del')
+          .replace('family=Urbanist:wght@400;500;600;700', 'family=Gloock&family=Urbanist:wght@400;500;600;700;800')
           .replace('<title>Ponto</title>', '<title>Sanduba do Del</title>'),
       },
     }] : []),

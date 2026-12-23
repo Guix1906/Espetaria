@@ -34,6 +34,8 @@ async function copyText(text: string) {
   }
 }
 
+/** Nome do botão de WhatsApp que o cliente vê em cada loja. */
+const TALK_LABEL = BRAND.id === 'pontox' ? 'Falar com a loja' : 'Falar com a espetaria';
 const PIX_HOW_TO = 'Abra o app do banco e cole em PIX Copia e Cola.';
 
 /** Pagamento PIX do pedido: QR Code, Copia e Cola no valor exato e a chave da loja. */
@@ -42,7 +44,7 @@ export function DeliveryPixPanel({ order }: { order: DeliveryOrder }) {
   const [copied, setCopied] = useState<'code' | 'key' | null>(null);
   // Sem chave cadastrada (ou ainda carregando): não mostra QR Code de chave errada
   if (!settings.pix_key?.trim()) {
-    return <p className="notice border-amber-200 bg-amber-50 text-amber-900">Pagamento por PIX: peça a chave pelo botão <strong>Falar com a espetaria</strong>.</p>;
+    return <p className="notice border-amber-200 bg-amber-50 text-amber-900">Pagamento por PIX: peça a chave pelo botão <strong>{TALK_LABEL}</strong>.</p>;
   }
   const payload = generatePixPayload({
     pixKey: settings.pix_key,
@@ -110,7 +112,7 @@ export function AutoPixPanel({ order }: { order: DeliveryOrder }) {
       const res = (data ?? {}) as { qr_code?: string; expires_at?: string; error?: string; paid?: boolean };
       if (fnError || res.error || !res.qr_code) {
         if (res.paid) setPaid(true);
-        else setError('Não foi possível gerar o PIX agora. Toque em "Falar com a espetaria" ou tente recarregar a página.');
+        else setError(`Não foi possível gerar o PIX agora. Toque em "${TALK_LABEL}" ou tente recarregar a página.`);
         return;
       }
       setQr(res.qr_code);

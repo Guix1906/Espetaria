@@ -1,0 +1,115 @@
+import { Check, ChevronLeft } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import { isDineInOrder, isPickupOrder } from '../../../lib/deliveryStatus';
+import { DEFAULT_DELIVERY_ETA, DEFAULT_PICKUP_ETA, parseEta } from '../../../lib/eta';
+import { formatBRL, formatDoneness } from '../../../lib/formatters';
+import { useSettingsStore } from '../../../stores/useSettingsStore';
+import type { DeliveryOrder } from '../../../types/domain';
+import { useLoyaltyCard } from '../../loyalty/LoyaltyNotice';
+import { openRestaurantWhatsApp } from '../DeliveryTrackingModal';
+import { OrderPixBlock, PAY_LABEL, addMin, buildSteps, hhmm, statusTitle } from '../OrderStatusView';
+import { splitPizzaName } from './art';
+import { SCENES, type SceneKey } from './scenes';
+import './sanduba.css';
+
+const DELIVERY_SCENES: SceneKey[] = ['received', 'confirmed', 'preparing', 'ready', 'onWay', 'done'];
+const PICKUP_SCENES: SceneKey[] = ['received', 'confirmed', 'preparing', 'ready', 'done'];
+
+/** Desenho da etapa atual, na mesma ordem de buildSteps. */
+export function sceneFor(order: DeliveryOrder): SceneKey {
+  const { current } = buildSteps(order, true);
+  return (isPickupOrder(order) ? PICKUP_SCENES : DELIVERY_SCENES)[current] ?? 'received';
+}
+
+/** Acompanhamento do Sanduba: desenho animado da etapa, horário grande, linha do tempo e resumo. */
+export function SandubaOrderStatus({ order, onBack, backLabel }: { order: DeliveryOrder; onBack: () => void; backLabel: string }) {
+  const settings = useSettingsStore((s) => s.settings);
+  const pickup = isPickupOrder(order);
+  const { steps, current } = buildSteps(order, true);
+  const cancelled = order.status === 'CANCELLED';
+  const done = order.status === 'DELIVERED';
+  const awaiting = order.status === 'AWAITING_PAYMENT';
+  const eta = parseEta(pickup ? settings.pickup_eta : settings.delivery_eta, pickup ? DEFAULT_PICKUP_ETA : DEFAULT_DELIVERY_ETA);
+  const card = useLoyaltyCard(done ? order.phone : '');
+  const scene = sceneFor(order);
+  const art = useMemo(() => ({ __html: SCENES[scene].art() }), [scene]);
+  const payTitle = order.payment_method === 'CARTAO_ONLINE' ? 'Pague com cartão' : 'Pague o PIX';
+  // Etapa nova: volta ao alto, onde está o desenho
+  useEffect(() => { window.scrollTo(0, 0); }, [order.status]);
+
+  const summary = (
+    <>
+      <section className="sd-card">
+        <h2>{pickup ? (isDineInOrder(order) ? 'Consumir no local' : 'Retirar na loja') : 'Entregar em'}</h2>
+        <p className="text-[18px]">{pickup ? settings.address || 'No balcão da loja' : <>{order.address_street}, {order.address_number}<br />{order.address_neighborhood}{order.address_complement && <><br />{order.address_complement}</>}</>}</p>
+      </section>
+      <section className="sd-card">
+        <h2>Seu pedido</h2>
+        <ul className="sd-sum">
+          {order.items.map((item) => {
+            const { title, detail } = splitPizzaName(item.product_name);
+            const more = [detail, item.doneness && formatDoneness(item.doneness), item.notes && `“${item.notes}”`].filter(Boolean).join(' · ');
+            return <li key={item.id}><span>{item.quantity}x {title}{more && <small>{more}</small>}</span><span>{formatBRL(item.unit_price * item.quantity)}</span></li>;
+          })}
+          {!pickup && <li><span>Entrega</span><span>{formatBRL(order.delivery_fee)}</span></li>}
+          <li className="sd-tot"><span>Total</span><span>{formatBRL(order.total)}</span></li>
+          <li><span>Pagamento</span><span>{PAY_LABEL[order.payment_method] ?? order.payment_method}{order.paid_at ? ' · pago' : ''}</span></li>
+        </ul>
+      </section>
+    </>
+  );
+  const buttons = (
+    <>
+      <div className="sd-pad pt-5"><button type="button" onClick={onBack} className="sd-ghost">{backLabel}</button></div>
+      <div className="sd-foot mt-5"><button type="button" onClick={() => openRestaurantWhatsApp(order)} className="sd-ghost">Falar com a loja no WhatsApp</button></div>
+    </>
+  );
+
+  if (awaiting || cancelled) return (
+    <div className="sd-page sd-narrow">
+      <div className="sd-top"><button type="button" onClick={onBack} aria-label="Voltar" className="sd-round"><ChevronLeft className="sd-ic" /></button><h1>Pedido {order.order_number}</h1></div>
+      <div className="sd-now" role="status">
+        <h1>{awaiting ? payTitle : 'Pedido cancelado'}</h1>
+        <p>{awaiting ? 'Falta só isto. Seu pedido vai para o preparo assim que o pagamento for confirmado.' : order.cancel_reason ? `Motivo: ${order.cancel_reason}` : 'Se tiver dúvida, fale com a loja pelo WhatsApp.'}</p>
+      </div>
+      {awaiting && <><div className="sd-pad pt-5"><OrderPixBlock order={order} /></div><p className="sd-wait"><i aria-hidden="true" />Aguardando a confirmação do pagamento</p></>}
+      {summary}
+      {buttons}
+    </div>
+  );
+
+  return (
+    <div className="sd-page sd-narrow">
+      <div className="sd-scene" style={{ background: SCENES[scene].background }}>
+        <button type="button" onClick={onBack} aria-label={backLabel} className="sd-round sd-close"><ChevronLeft className="sd-ic" /></button>
+        <span className="sd-num">Pedido {order.order_number}</span>
+        <div key={scene} className="sd-art" dangerouslySetInnerHTML={art} />
+      </div>
+      <div className="sd-prog" aria-hidden="true">{steps.map((s, i) => <i key={s.title} className={i < current || done ? 'is-done' : i === current ? 'is-now' : undefined} />)}</div>
+      <div className="sd-now" role="status"><h1 key={order.status}>{statusTitle(order, true)}</h1><p>{steps[current]?.desc}</p></div>
+      <div className="sd-eta">
+        {done
+          ? <><span>{pickup ? 'Concluído às' : 'Entregue às'}</span><strong>{hhmm(order.delivered_at) ?? 'agora'}</strong></>
+          : pickup && order.status === 'READY'
+          ? <><span>Pronto desde</span><strong>{hhmm(order.ready_at) ?? 'agora'}</strong></>
+          : <><span>{pickup ? 'Fica pronto entre' : 'Chega entre'}</span><strong>{hhmm(addMin(order.created_at, eta[0]))} e {hhmm(addMin(order.created_at, eta[1]))}</strong></>}
+      </div>
+      {done && card && card.inCycle > 0 && (
+        <section className="sd-card">
+          <h2>Seu cartão fidelidade</h2>
+          <p>{card.inCycle} de {card.cycle} compras. {card.progress}</p>
+          {card.cycle <= 30 && <div className="sd-stamps" aria-hidden="true">{Array.from({ length: card.cycle }, (_, i) => <i key={i} className={i < card.inCycle ? `is-on ${i === card.inCycle - 1 ? 'is-last' : ''}` : undefined} />)}</div>}
+        </section>
+      )}
+      <ol aria-label="Andamento do pedido" className="sd-steps">
+        {steps.map((s, i) => {
+          const complete = i < current || done;
+          return <li key={s.title} aria-current={i === current && !done ? 'step' : undefined} className={complete ? 'is-done' : i === current ? 'is-now' : undefined}><i aria-hidden="true">{complete && <Check className="h-5 w-5" strokeWidth={3} />}</i><span>{s.title}</span><span>{i <= current ? hhmm(s.at) : ''}</span></li>;
+        })}
+      </ol>
+      {order.payment_method === 'PIX' && !order.paid_at && !done && <div className="sd-pad"><OrderPixBlock order={order} /></div>}
+      {summary}
+      {buttons}
+    </div>
+  );
+}

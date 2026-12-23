@@ -39,7 +39,7 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
     <div
       role="status"
       aria-label={label}
-      className={`flex flex-col items-center justify-center gap-4 ${fullScreen ? 'min-h-screen' : 'py-14'} ${dark ? 'bg-[#0E0E0E] text-zinc-200' : 'text-ink-muted'} ${className}`}
+      className={`flex flex-col items-center justify-center gap-4 ${fullScreen ? 'min-h-screen' : 'py-14'} ${dark ? 'bg-[#430c15] text-[#fff3dd]' : 'text-ink-muted'} ${className}`}
     >
       <div className="del-loader-stage" style={{ width: size, height: size }}>
         <div className="del-loader-float">
