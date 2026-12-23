@@ -18,6 +18,7 @@ import type { MeatDoneness } from '../../types/enums';
 import { ProductFormModal } from '../products/ProductFormModal';
 import { WaiterCartDrawer } from './WaiterCartDrawer';
 import { WaiterFooter } from './WaiterFooter';
+import { CategoryRail, sectionDomId } from './CategoryRail';
 import { WaiterDonenessModal } from './WaiterDonenessModal';
 import { WaiterViewTab } from './WaiterViewTab';
 import { TableSettlementModal } from '../cashier/TableSettlementModal';
@@ -221,9 +222,13 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
     .sort((a, b) => Number(a.level === 'out' && a.combo?.level !== 'ok' && a.combo?.level !== 'low') - Number(b.level === 'out' && b.combo?.level !== 'ok' && b.combo?.level !== 'low'));
 
   const selectedCatObj = categories.find((c) => c.id === selectedCategory);
-  const showBeverageSubFilters = BRAND.id === 'pontox' && !query && !!selectedCatObj && /^bebidas$/i.test(selectedCatObj.name.trim());
+  // Celular do garçom no Sanduba: cardápio corrido, uma categoria emenda na outra (pedido do dono, 23/12)
+  const continuous = locked;
+  const showBeverageSubFilters = BRAND.id === 'pontox' && !continuous && !query && !!selectedCatObj && /^bebidas$/i.test(selectedCatObj.name.trim());
   const sections: { id: string; title: string; rows: ReturnType<typeof sortRows> }[] = query
     ? [{ id: 'search', title: 'Resultados', rows: sortRows(activeProducts.filter((p) => p.name.toLocaleLowerCase('pt-BR').includes(query)).sort(byOrder)) }]
+    : continuous
+    ? [{ id: TOP, title: 'Mais pedidos', rows: sortRows(topProducts) }, ...categories.map((c) => ({ id: c.id, title: c.name, rows: sortRows(activeProducts.filter((p) => p.category_id === c.id).sort(byOrder)) }))]
     : selectedCategory === TOP
       ? [{ id: TOP, title: 'Mais pedidos', rows: sortRows(topProducts) }]
       : selectedCategory === 'GROUP_ESPETOS'
@@ -419,7 +424,10 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           </div>
         </div>
         {/* Atalhos principais do cardápio: Sanduba do Del usa as categorias reais do restaurante */}
-        {BRAND.id === 'pontox' ? (
+        {continuous ? (
+          <CategoryRail searching={!!query} onPick={() => { triggerHaptic(20); setSearchQuery(''); }}
+            items={[{ id: TOP, label: 'Mais pedidos' }, ...categories.map((c) => ({ id: c.id, label: shortCategoryName(c.name) }))]} />
+        ) : BRAND.id === 'pontox' ? (
           <div className={`mx-auto mt-2 flex gap-1.5 overflow-x-auto pb-0.5 ${maxW}`} aria-label="Categorias do cardápio">
             {[
               { id: TOP, label: 'Mais pedidos', icon: Star },
@@ -533,7 +541,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           </div>
         )}
         {sections.every((s) => !s.rows.length) ? <EmptyState title="Nenhum produto encontrado" description="Tente outro nome ou escolha uma categoria diferente." action={<button type="button" className="btn-secondary" onClick={() => { setSelectedCategory(TOP); setSearchQuery(''); }}>Limpar busca</button>} /> : sections.filter((s) => s.rows.length).map((section) => (
-          <section key={section.id} aria-label={section.title} className="space-y-2">
+          <section key={section.id} id={continuous ? sectionDomId(section.id) : undefined} aria-label={section.title} className={`space-y-2 ${continuous ? 'pb-3' : ''}`}>
             <h2 className={`pt-2 font-bold text-ink ${wide ? 'text-lg' : 'text-[20px]'}`}>{section.title}</h2>
             <ul className={`waiter-products grid grid-cols-1 gap-2 sm:grid-cols-2 ${wide ? 'lg:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3' : ''}`}>
               {section.rows.map(({ product, level, left, inCart, combo }) => {
