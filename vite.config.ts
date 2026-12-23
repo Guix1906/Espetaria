@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
           .replace('href="/apple-touch-icon.png"', 'href="/brand/sanduba-icone-apple-180.png"')
           .replace('Gestão operacional da Espetaria Sabor da Carne', 'Gestão operacional do Sanduba do Del')
           .replace('family=Urbanist:wght@400;500;600;700', 'family=Gloock&family=Urbanist:wght@400;500;600;700;800')
+          .replace('name="theme-color" content="#B5502E"', 'name="theme-color" content="#111111"')
           .replace('<title>Ponto</title>', '<title>Sanduba do Del</title>'),
       },
     }] : []),
@@ -70,8 +71,8 @@ export default defineConfig(({ mode }) => {
         name: isSanduba ? 'Sanduba do Del' : 'Ponto — Sabor da Carne',
         short_name: isSanduba ? 'Sanduba do Del' : 'Ponto',
         description: isSanduba ? 'Sistema de gestão do Sanduba do Del' : 'Sistema Integrado de Gestão Operacional para Espetaria',
-        theme_color: '#B5502E',
-        background_color: '#F5EFE6',
+        theme_color: isSanduba ? '#111111' : '#B5502E',
+        background_color: isSanduba ? '#111111' : '#F5EFE6',
         display: 'standalone',
         orientation: 'any',
         icons: isSanduba ? [
