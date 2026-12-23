@@ -229,7 +229,8 @@ export const useTableStore = create<TableState>((set, get) => ({
       p_customer_name: newTab.customer_name,
       p_people_count: newTab.people_count,
       p_notes: newTab.notes,
-    }, 'TableStore').finally(() => pendingTabOpens.delete(newTab.id));
+      // Insiste tanto quanto o pedido que vem atrás dela (orderOutbox): com 3 tentativas a mesa caía antes da internet voltar
+    }, 'TableStore', 80).finally(() => pendingTabOpens.delete(newTab.id));
     pendingTabOpens.set(newTab.id, opening);
 
     logger.info({
@@ -1435,7 +1436,7 @@ export const useTableStore = create<TableState>((set, get) => ({
       });
       if (error) {
         if (/function.*transfer_items_atomic.*does not exist/i.test(error.message)) {
-          throw new Error('Para transferir itens separados, execute primeiro o script SQL de atualização do Ponto X no Supabase.');
+          throw new Error('Para transferir itens separados, execute primeiro o script SQL de atualização do Sanduba do Del no Supabase.');
         }
         throw new Error(error.message);
       }

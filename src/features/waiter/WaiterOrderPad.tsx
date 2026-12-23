@@ -377,7 +377,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
             </button>
           </div>
         </div>
-        {/* Atalhos principais do cardápio: Ponto X usa as categorias reais do restaurante */}
+        {/* Atalhos principais do cardápio: Sanduba do Del usa as categorias reais do restaurante */}
         {BRAND.id === 'pontox' ? (
           <div className={`mx-auto mt-2 flex gap-1.5 overflow-x-auto pb-0.5 ${maxW}`} aria-label="Categorias do cardápio">
             {[

@@ -92,7 +92,7 @@ export function comboNotes(rice: string | null, removed: string[], notes: string
   return [rice, ...removed.map((side) => `Sem ${side.toLocaleLowerCase('pt-BR')}`), notes.trim()].filter(Boolean).join(', ');
 }
 export const CATEGORY_ORDER = [ESPETOS, 'Entradas', 'Acompanhamentos', 'Sem álcool', 'Cervejas', 'Drinks e doses', 'Sobremesas', 'Outros'];
-/** Ordem das abas: Ponto X usa os grupos cadastrados (na ordem do cadastro); a espetaria, a ordem fixa. */
+/** Ordem das abas: Sanduba do Del usa os grupos cadastrados (na ordem do cadastro); a espetaria, a ordem fixa. */
 export function groupOrder(categoryNames: string[]) {
   return BRAND.id === 'pontox' ? [...new Set(categoryNames.map((n) => n.trim()))] : CATEGORY_ORDER;
 }
@@ -100,7 +100,7 @@ const SAVED_KEY = 'ponto.cardapio.cliente';
 
 /** Aba do cardápio. Produtos da categoria "Entradas" do cadastro ganham aba própria. */
 export function categoryOf(p: Product, categoryName?: string) {
-  // Ponto X: abas com o nome do grupo cadastrado (Carnes, Bebidas...)
+  // Sanduba do Del: abas com o nome do grupo cadastrado (Carnes, Bebidas...)
   if (BRAND.id === 'pontox' && categoryName) return categoryName.trim();
   if (categoryName && /^entradas?$/i.test(categoryName.trim())) return 'Entradas';
   if (p.type === 'ESPETO') return ESPETOS;

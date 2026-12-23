@@ -1,5 +1,5 @@
 {
-  // Sanduba do Del (ex-Ponto X): mesmo sistema, dados na área "pontox" do banco. Publicar: npm run deploy:pontox
+  // Sanduba do Del: mesmo sistema, dados na área "pontox" do banco. Publicar: npm run deploy:pontox
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ponto-x",
   "compatibility_date": "2026-10-19",

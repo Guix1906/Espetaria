@@ -6,4 +6,5 @@ dist
 coverage
 impressoes-simuladas
 impressoes-simuladas/
+cupons-impressos-*.json*
 version.json

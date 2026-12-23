@@ -7,9 +7,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 vi.mock('../../../lib/brand', () => ({
   BRAND: {
     id: 'pontox',
-    name: 'Restaurante Ponto X',
-    shortName: 'Ponto X',
-    logo: '/brand/logo-ponto-x.svg',
+    name: 'Sanduba do Del',
+    shortName: 'Sanduba do Del',
+    logo: '/brand/logo-sanduba-do-del-288.webp',
     tagline: 'Restaurante desde 2004',
   },
 }));
@@ -46,14 +46,14 @@ const sampleProduct = (overrides: Partial<Product>): Product => ({
   ...overrides,
 });
 
-describe('ShiftOpenModal adaptado ao Restaurante Ponto X', () => {
+describe('ShiftOpenModal adaptado ao Sanduba do Del', () => {
   beforeEach(() => {
     useAuthStore.setState({
       isAuthenticated: true,
       isInitializing: false,
       currentProfile: {
         id: 'mgr-1',
-        name: 'Gerente Ponto X',
+        name: 'Gerente Sanduba',
         email: 'gerente@pontox.com',
         role: 'GERENTE',
         is_active: true,
@@ -73,7 +73,7 @@ describe('ShiftOpenModal adaptado ao Restaurante Ponto X', () => {
     });
   });
 
-  it('não exibe seleção de arroz nem abas de espetos/acompanhamentos no Ponto X', () => {
+  it('não exibe seleção de arroz nem abas de espetos/acompanhamentos no Sanduba do Del', () => {
     const html = renderToStaticMarkup(
       <FeedbackProvider>
         <ConfirmDialogProvider>
@@ -84,7 +84,7 @@ describe('ShiftOpenModal adaptado ao Restaurante Ponto X', () => {
 
     expect(html).toContain('Abrir turno');
     expect(html).toContain('Responsável:');
-    expect(html).toContain('Gerente Ponto X');
+    expect(html).toContain('Gerente Sanduba');
     expect(html).toContain('Cardápio de hoje — itens em falta (opcional)');
     expect(html).toContain('Cerveja Heineken 600 ml');
     expect(html).toContain('Reativar');

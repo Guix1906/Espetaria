@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { resolvePrinter } from './config.js';
 import { buildTicket, hasDrink } from './tickets.js';
 import { sendRaw, writeSimulated, probe } from './transport.js';
+import { createLedger } from './ledger.js';
 
 const log = (...args) => console.log(new Date().toLocaleTimeString('pt-BR'), ...args);
 
@@ -23,7 +24,15 @@ export function fetchWithTimeout(ms, baseFetch = globalThis.fetch) {
 
 /** Erro de login vencido/recusado (o banco responde 401 / "JWT expired"). */
 export function isAuthError(err) {
-  return /jwt|401|token|unauthori[sz]ed|PGRST30[0-9]/i.test(String(err?.message || err?.code || err || ''));
+  return /permission denied|42501|jwt|401|token|unauthori[sz]ed|PGRST30[0-9]/i.test(String(err?.message || err?.code || err || ''));
+}
+
+/**
+ * Desistir do cupom? Só se ele já tem mais de 3 horas. Antes era pelo número de tentativas e uma impressora
+ * desligada por uns 6 minutos deixava o cupom parado até alguém reenviar. Sem data confiável, continua tentando.
+ */
+export function giveUp(job, now = Date.now()) {
+  return Number(job.attempts || 1) >= 20 && now - Date.parse(job.created_at) > 3 * 3600 * 1000;
 }
 
 /** Repete uma chamada ao banco até dar certo (queda de internet), esperando cada vez mais, por até ~10 min. */
@@ -139,6 +148,7 @@ export class PrintWorker {
     });
     // No acesso restrito as RPCs passam pelos wrappers printer_* (checam se o usuário é a impressora)
     this.rpcName = (name) => (this.restricted ? `printer_${name}` : name);
+    this.ledger = createLedger(config.ledgerFile);
     this.running = false;
     this.busy = false;
     this.again = false;
@@ -160,7 +170,12 @@ export class PrintWorker {
    * esperar o relógio interno; se a renovação não der, faz o login de novo. No máximo 1 vez a cada 20 s.
    */
   async recoverSession(err) {
-    if (!this.restricted || !isAuthError(err)) return;
+    if (!this.restricted) return;
+    // Depois de horas sem internet o login some sem avisar que foi isso: confere se ainda existe
+    if (!isAuthError(err)) {
+      const session = await this.supabase.auth.getSession().then((r) => r.data?.session, () => true);
+      if (session) return;
+    }
     if (Date.now() - (this.lastRelogin || 0) < 20000) return;
     this.lastRelogin = Date.now();
     log('[bridge] Login vencido — renovando...');
@@ -176,7 +191,14 @@ export class PrintWorker {
   async start() {
     this.running = true;
     if (this.restricted) {
-      await this.signIn();
+      // Energia volta antes da internet: espera ligado, em vez de fechar e abrir em sequência
+      for (;;) {
+        try { await this.signIn(); break; } catch (err) {
+          log('[bridge] Ainda sem acesso ao banco (tento de novo em 5s):', err.message);
+          await new Promise((r) => setTimeout(r, 5000));
+          if (!this.running) return;
+        }
+      }
       log(`[bridge] Logado com acesso restrito (${this.config.printerEmail}).`);
     }
     log(`[bridge] Iniciado em modo ${this.config.mode.toUpperCase()} como "${this.config.workerName}".`);
@@ -406,9 +428,16 @@ export class PrintWorker {
 
   async handle(job) {
     const label = `${job.kind} #${job.order_number} [${job.sector}]`;
-    // ~15 min de tolerância (impressora sem energia/reiniciando) antes de desistir do cupom.
-    const maxRetries = 20;
     const attempt = Number(job.attempts || 1);
+    if (this.ledger.has(job.id)) {
+      // Já saiu no papel; a queda foi antes de avisar o banco
+      await this.complete(job.id, true, null, 'JA_IMPRESSO');
+      log(`[bridge] – ${label} já tinha sido impresso antes da queda: só dei baixa`);
+      return;
+    }
+    if (/^Reenvio após queda/.test(job.reprint_reason || '') && !/-REP-/.test(job.idempotency_key || '') && this.ledger.neverPrinted(job)) {
+      job = { ...job, is_reprint: false, reprint_reason: null };
+    }
     try {
       // Via de conferência/expedição do delivery e retirada:
       if (job.kind === 'DELIVERY_SUMMARY') {
@@ -445,6 +474,7 @@ export class PrintWorker {
       Object.assign(printConfig, etas);
       const enriched = { ...(await this.enrich(job)), ...(drinkNames ? { drink_names: drinkNames } : {}) };
       const result = await printJob(enriched, printConfig);
+      this.ledger.add(job.id);
       await this.complete(job.id, true, null, result.printer);
       this.stats.printed++;
       this.stats.lastJobAt = new Date().toISOString();
@@ -461,10 +491,11 @@ export class PrintWorker {
         }
       }
     } catch (err) {
-      if (attempt < maxRetries) {
-        const backoffSchedule = [3000, 5000, 8000, 12000, 20000, 30000, 45000, 60000];
+      if (!giveUp(job)) {
+        // No máximo 30 s de espera: impressora religada volta a imprimir quase na hora
+        const backoffSchedule = [3000, 5000, 8000, 12000, 20000, 30000];
         const backoffMs = backoffSchedule[Math.min(attempt - 1, backoffSchedule.length - 1)];
-        log(`[bridge] ↻ ${label} falhou (tentativa ${attempt}/${maxRetries}), retentando em ${backoffMs / 1000}s: ${err.message}`);
+        log(`[bridge] ↻ ${label} falhou (tentativa ${attempt}), retentando em ${backoffMs / 1000}s: ${err.message}`);
         // Sem internet o re-enfileirar falhava e o cupom ficava preso; agora insiste até o banco responder.
         setTimeout(() => {
           retryRpc(() => this.supabase.rpc(this.rpcName('requeue_print_job'), { p_job_id: job.id, p_error: err.message }))
@@ -474,7 +505,7 @@ export class PrintWorker {
         await this.complete(job.id, false, err.message, null);
         this.stats.failed++;
         this.stats.lastError = err.message;
-        log(`[bridge] ✖ ${label} falha permanente após ${maxRetries} tentativas (~15 min de tolerância): ${err.message}`);
+        log(`[bridge] ✖ ${label} falhou por mais de 3 horas, desisti: ${err.message}`);
       }
     }
   }

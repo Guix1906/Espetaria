@@ -1,9 +1,14 @@
 import { registerSW } from 'virtual:pwa-register';
+import { appStorage } from './storage';
 
 let isReloading = false;
 
-function isUserInteracting(): boolean {
+/** Momento ruim para recarregar: janela aberta, digitando, garçom montando pedido ou pedido ainda saindo do aparelho. */
+export function isUserInteracting(): boolean {
   if (typeof document === 'undefined') return false;
+  // Mesma chave de orderOutbox (sem importar o módulo: o cardápio do cliente também carrega este arquivo)
+  if (appStorage.getItem('ponto_pedidos_a_enviar')) return true;
+  if (document.querySelector('.waiter-shell #waiter-catalog')) return true;
   // Modal ou gaveta aberta (diálogo na tela)
   const hasModal = Boolean(document.querySelector('dialog[open], [role="dialog"], .dialog-panel'));
   // Usuário digitando em formulário ou observação de pedido

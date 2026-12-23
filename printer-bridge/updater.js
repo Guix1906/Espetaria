@@ -12,6 +12,14 @@ const VERSION_FILE = path.join(__dirname, 'version.json');
 const SRC_DIR = path.join(__dirname, 'src');
 const BACKUP_DIR = path.join(__dirname, 'src.anterior');
 const HEADERS = { 'User-Agent': 'Espetaria-Printer-Updater' };
+/** Sem limite de tempo, uma rede ruim ao ligar o computador segurava o início da impressão por minutos. */
+const options = () => ({ headers: HEADERS, signal: AbortSignal.timeout(15000) });
+
+/** Grava ao lado e troca no fim: energia caindo no meio não deixa o programa pela metade. */
+async function writeSafe(file, text) {
+  await fs.writeFile(`${file}.novo`, text, 'utf8');
+  await fs.rename(`${file}.novo`, file);
+}
 
 const SELF_FILES = ['runner.js', 'updater.js'];
 let selfUpdated = false;
@@ -37,14 +45,14 @@ async function readVersion() {
 
 async function writeVersion(data) {
   try {
-    await fs.writeFile(VERSION_FILE, JSON.stringify({ ...data, updated_at: new Date().toISOString() }, null, 2), 'utf8');
+    await writeSafe(VERSION_FILE, JSON.stringify({ ...data, updated_at: new Date().toISOString() }, null, 2));
   } catch (err) {
     log('Aviso: não foi possível salvar version.json:', err.message);
   }
 }
 
 async function fetchText(url) {
-  const res = await fetch(url, { headers: HEADERS });
+  const res = await fetch(url, options());
   if (!res.ok) throw new Error(`HTTP ${res.status} em ${url}`);
   return res.text();
 }
@@ -68,7 +76,7 @@ export function depsChanged(localPkg, remotePkg) {
  */
 export async function checkForUpdates() {
   try {
-    const res = await fetch(COMMITS_API, { headers: HEADERS });
+    const res = await fetch(COMMITS_API, options());
     if (!res.ok) {
       log(`Não foi possível checar atualizações no GitHub (HTTP ${res.status}).`);
       return false;
@@ -102,10 +110,10 @@ export async function checkForUpdates() {
     // Tudo baixado: guarda a versão atual e grava a nova
     await fs.rm(BACKUP_DIR, { recursive: true, force: true });
     await fs.cp(SRC_DIR, BACKUP_DIR, { recursive: true });
-    for (const [name, code] of Object.entries(files)) await fs.writeFile(path.join(SRC_DIR, name), code, 'utf8');
+    for (const [name, code] of Object.entries(files)) await writeSafe(path.join(SRC_DIR, name), code);
     for (const [name, code] of Object.entries(selfFiles)) {
       await fs.copyFile(path.join(__dirname, name), path.join(__dirname, `${name}.anterior`)).catch(() => {});
-      await fs.writeFile(path.join(__dirname, name), code, 'utf8');
+      await writeSafe(path.join(__dirname, name), code);
       log(`Supervisor atualizado: ${name}`);
     }
     selfUpdated = Object.keys(selfFiles).length > 0;

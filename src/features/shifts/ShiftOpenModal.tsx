@@ -64,16 +64,16 @@ const PONTOX_SECTOR_LABELS: Record<string, string> = {
 };
 
 export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose }) => {
-  const isPontoX = BRAND.id === 'pontox';
+  const isSanduba = BRAND.id === 'pontox';
   const { products, categories, updateProduct } = useStockStore();
   const { openShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
   const { settings, updateSettings } = useSettingsStore();
 
   const todayLabel = new Date().toLocaleDateString('pt-BR');
-  const suggestedPeriod = isPontoX && new Date().getHours() < 15 ? 'Almoço' : 'Noite';
+  const suggestedPeriod = isSanduba && new Date().getHours() < 15 ? 'Almoço' : 'Noite';
   const defaultShiftName = `${todayLabel} — ${suggestedPeriod}`;
-  const shiftPresets = isPontoX
+  const shiftPresets = isSanduba
     ? [
         `${todayLabel} — Almoço`,
         `${todayLabel} — Noite`,
@@ -102,7 +102,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
   const [newRice, setNewRice] = useState('');
   const [editingRice, setEditingRice] = useState<{ original: string; value: string } | null>(null);
   const [activeTab, setActiveTab] = useState<'skewers' | 'sides'>('skewers');
-  const [pontoXSectorTab, setPontoXSectorTab] = useState<'ALL' | 'KITCHEN' | 'BAR' | 'GRILL'>('ALL');
+  const [sandubaSectorTab, setSandubaSectorTab] = useState<'ALL' | 'KITCHEN' | 'BAR' | 'GRILL'>('ALL');
   const [showCombosPreview, setShowCombosPreview] = useState(false);
   const [stagedUnavailableIds, setStagedUnavailableIds] = useState<string[]>(() =>
     products.filter((p) => p.active && !p.available).map((p) => p.id)
@@ -133,7 +133,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
     setCashStart('');
     // A tela fica montada dias seguidos: a data do nome é a de hoje, não a de quando o site abriu
     const hourNow = new Date().getHours();
-    const openPeriod = isPontoX && hourNow < 15 ? 'Almoço' : 'Noite';
+    const openPeriod = isSanduba && hourNow < 15 ? 'Almoço' : 'Noite';
     setShiftName(`${new Date().toLocaleDateString('pt-BR')} — ${openPeriod}`);
     setCustomShiftName(false);
     setErrorMsg(null);
@@ -141,7 +141,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
     setSelectedRiceFlavors(settings.daily_rice_flavors ?? []);
     setNewRice('');
     setEditingRice(null);
-    setPontoXSectorTab('ALL');
+    setSandubaSectorTab('ALL');
     setMenuSearch('');
     setStagedUnavailableIds(products.filter((p) => p.active && !p.available).map((p) => p.id));
     // Só ao abrir: editar/excluir um arroz não pode desfazer o que já foi marcado.
@@ -234,7 +234,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
       setDisabledProducts(nextDisabled);
       setPortionsOverride(portions);
       if (last.cashStart) setCashStart(String(last.cashStart));
-      const noStockTracked = isPontoX && stockProducts.length === 0;
+      const noStockTracked = isSanduba && stockProducts.length === 0;
       setRepeatState({
         loading: false,
         message: noStockTracked
@@ -350,7 +350,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
         return;
       }
 
-      if (!isPontoX && selectedRiceFlavors.length === 0) {
+      if (!isSanduba && selectedRiceFlavors.length === 0) {
         setErrorMsg('Escolha os arrozes de hoje: toque nos botões em "Quais arrozes tem hoje?" (lá em cima).');
         document.getElementById('shift-open-rice')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
@@ -364,7 +364,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
         if (!window.confirm(`Confira estas quantidades, parecem muito altas:\n\n${lines}\n\nEstá certo? OK = abrir assim. Cancelar = corrigir.`)) return;
       }
 
-      if (!isPontoX) {
+      if (!isSanduba) {
         updateSettings({
           daily_rice_flavors: selectedRiceFlavors,
           saved_rice_flavors: allSavedRices,
@@ -493,8 +493,8 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
   const pontoXSectors = (['KITCHEN', 'BAR', 'GRILL'] as const).filter((sector) =>
     stockProducts.some((p) => p.sector === sector)
   );
-  const visiblePontoXStock =
-    pontoXSectorTab === 'ALL' ? stockProducts : stockProducts.filter((p) => p.sector === pontoXSectorTab);
+  const visibleSandubaStock =
+    sandubaSectorTab === 'ALL' ? stockProducts : stockProducts.filter((p) => p.sector === sandubaSectorTab);
 
   return (
     <Dialog label="Abrir turno" onClose={onClose}>
@@ -509,7 +509,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-bold text-ink leading-tight">Abrir turno</h2>
               <p className="text-xs text-ink-muted mt-0.5 truncate">
-                {isPontoX
+                {isSanduba
                   ? 'Inicie o caixa e confira a disponibilidade do cardápio'
                   : 'Inicie o caixa e prepare o cardápio da noite'}
               </p>
@@ -543,7 +543,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                 <span>Abertura rápida em 1 clique</span>
               </span>
               <p className="text-xs text-brand-800/80 mt-0.5">
-                {isPontoX && stockProducts.length === 0
+                {isSanduba && stockProducts.length === 0
                   ? 'Preenche o fundo de troco do último turno automaticamente.'
                   : 'Preenche o troco e as quantidades do último turno automaticamente.'}
               </p>
@@ -661,7 +661,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={
-                isPontoX
+                isSanduba
                   ? 'Ex.: reserva de grupo, falta de algum ingrediente, evento ou música ao vivo...'
                   : 'Ex.: previsão de chuva, evento especial ou música ao vivo...'
               }
@@ -669,7 +669,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
             />
           </div>
 
-          {isPontoX ? (
+          {isSanduba ? (
             <>
               {/* Cardápio de hoje: pausa rápida de itens em falta (100% opcional) */}
               <div className="p-4 rounded-xl border border-line bg-white space-y-3">
@@ -782,9 +782,9 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                     <div className="flex items-center gap-5">
                       <button
                         type="button"
-                        onClick={() => setPontoXSectorTab('ALL')}
+                        onClick={() => setSandubaSectorTab('ALL')}
                         className={`text-xs sm:text-sm pb-2.5 min-h-[38px] min-w-0 transition border-b-2 -mb-px ${
-                          pontoXSectorTab === 'ALL'
+                          sandubaSectorTab === 'ALL'
                             ? 'border-brand-600 text-brand-700 font-bold'
                             : 'border-transparent text-ink-muted hover:text-ink font-semibold'
                         }`}
@@ -795,9 +795,9 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                         <button
                           key={sector}
                           type="button"
-                          onClick={() => setPontoXSectorTab(sector)}
+                          onClick={() => setSandubaSectorTab(sector)}
                           className={`text-xs sm:text-sm pb-2.5 min-h-[38px] min-w-0 transition border-b-2 -mb-px ${
-                            pontoXSectorTab === sector
+                            sandubaSectorTab === sector
                               ? 'border-brand-600 text-brand-700 font-bold'
                               : 'border-transparent text-ink-muted hover:text-ink font-semibold'
                           }`}
@@ -808,7 +808,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {visiblePontoXStock.map(unitRow)}
+                    {visibleSandubaStock.map(unitRow)}
                   </div>
                 </div>
               )}

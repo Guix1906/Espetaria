@@ -14,7 +14,7 @@ interface HeaderProps {
   onOpenShiftClick: () => void;
   onMenuClick: () => void;
   isMenuOpen: boolean;
-  /** Telas que o perfil pode abrir e como trocar (atalhos do topo no Ponto X). */
+  /** Telas que o perfil pode abrir e como trocar (atalhos do topo no Sanduba do Del). */
   allowedTabs?: ActiveTab[];
   onNavigate?: (tab: ActiveTab) => void;
 }
@@ -115,7 +115,7 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
           <PrinterStatusWidget />
         </div>
         <div ref={profileRef} className={`relative shrink-0 ${overview ? 'lg:flex lg:items-center lg:gap-3.5' : ''}`}>
-          {/* Ponto X: atalhos no topo da Visão geral (pedido do dono, 13/12) */}
+          {/* Sanduba do Del: atalhos no topo da Visão geral (pedido do dono, 13/12) */}
           {overview && BRAND.id === 'pontox' && (
             <div className="hidden items-center gap-1 lg:flex">
               {allowedTabs.includes('settings') && onNavigate && (

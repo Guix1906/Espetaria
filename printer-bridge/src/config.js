@@ -75,6 +75,8 @@ export function loadConfig(env = process.env) {
     // Logo no topo do cupom (arquivo de tools/make-logo.mjs), ex.: LOGO_FILE=assets/logo-sanduba.bin
     logo: loadLogo(env.LOGO_FILE),
     restaurantTagline: env.RESTAURANT_TAGLINE || '',
+    // Cupons já impressos aqui (ledger.js): sobrevive a queda de internet e de energia
+    ledgerFile: path.join(BRIDGE_DIR, `cupons-impressos-${dbSchema}.json`),
     outputDir: env.OUTPUT_DIR || './impressoes-simuladas',
     beepOnOrder: (env.BEEP_ON_ORDER || 'false').toLowerCase() === 'true',
     port: parseInt(env.PORT || '4021', 10),

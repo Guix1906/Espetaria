@@ -6,20 +6,20 @@ import { lazyWithReload } from '../../lib/lazyWithReload';
 import { BRAND } from '../../lib/brand';
 const ReactApexChart = lazyWithReload(() => import('react-apexcharts'));
 
-const isPontoX = BRAND.id === 'pontox';
-const chartFont = isPontoX ? 'Urbanist, sans-serif' : 'Jost, sans-serif';
+const isSanduba = BRAND.id === 'pontox';
+const chartFont = isSanduba ? 'Urbanist, sans-serif' : 'Jost, sans-serif';
 
 /** Cores do financeiro e relatórios, adaptadas à identidade da marca. */
 export const CHART_COLORS = {
-  inflow: isPontoX ? '#2E9E62' : '#3F7A4E',
-  outflow: isPontoX ? '#D7141E' : '#9B2C2C',
+  inflow: isSanduba ? '#2E9E62' : '#3F7A4E',
+  outflow: isSanduba ? '#D7141E' : '#9B2C2C',
   inflowForecast: '#B6D2BD',
   outflowForecast: '#E3AEAE',
-  balance: isPontoX ? '#141012' : '#2B211C',
-  brand: isPontoX ? '#D7141E' : '#B5502E',
-  brandLight: isPontoX ? '#E8B64A' : '#E08A63',
-  accent: isPontoX ? '#2F6FD6' : '#C98A1B',
-  palette: isPontoX
+  balance: isSanduba ? '#141012' : '#2B211C',
+  brand: isSanduba ? '#D7141E' : '#B5502E',
+  brandLight: isSanduba ? '#E8B64A' : '#E08A63',
+  accent: isSanduba ? '#2F6FD6' : '#C98A1B',
+  palette: isSanduba
     ? ['#D7141E', '#141012', '#2E9E62', '#E8B64A', '#2F6FD6', '#7A4FD6', '#D97706', '#64748B']
     : ['#B5502E', '#2B211C', '#3F7A4E', '#C98A1B', '#E08A63', '#6B5D53', '#9B2C2C', '#A89A8C'],
 };
@@ -31,7 +31,7 @@ export const brlFull = (v: number) => v.toLocaleString('pt-BR', { style: 'curren
 export function baseOptions(extra: ApexOptions = {}, money = true): ApexOptions {
   return {
     chart: { fontFamily: chartFont, toolbar: { show: false }, zoom: { enabled: false }, animations: { speed: 350 }, background: 'transparent', ...extra.chart },
-    grid: { borderColor: isPontoX ? '#E5E7EB' : '#E4DACB', strokeDashArray: 3, padding: { left: 6, right: 12 }, ...extra.grid },
+    grid: { borderColor: isSanduba ? '#E5E7EB' : '#E4DACB', strokeDashArray: 3, padding: { left: 6, right: 12 }, ...extra.grid },
     dataLabels: { enabled: false, ...extra.dataLabels },
     legend: { position: 'top', horizontalAlign: 'left', fontSize: '13px', markers: { size: 6 }, itemMargin: { horizontal: 10 }, ...extra.legend },
     tooltip: {

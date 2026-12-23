@@ -274,19 +274,19 @@ function Products({ data }: { data: FinanceDataset }) {
 }
 
 function Waiters({ data }: { data: FinanceDataset }) {
-  const isPontoX = BRAND.id === 'pontox';
+  const isSanduba = BRAND.id === 'pontox';
   const rows = useMemo(() => {
     const map = new Map<string, { items: number; total: number; espetos: number; cancelled: number }>();
     data.items.filter((i) => i.channel === 'SALAO').forEach((i) => {
       const name = (i.waiter_id && data.staff[i.waiter_id]) || 'Não identificado';
       const r = map.get(name) ?? { items: 0, total: 0, espetos: 0, cancelled: 0 };
-      if (i.cancelled) r.cancelled += i.quantity; else { r.items += i.quantity; r.total += i.total; if (isPontoX ? (i.sector === 'KITCHEN' || i.sector === 'GRILL') : i.sector === 'GRILL') r.espetos += i.quantity; }
+      if (i.cancelled) r.cancelled += i.quantity; else { r.items += i.quantity; r.total += i.total; if (isSanduba ? (i.sector === 'KITCHEN' || i.sector === 'GRILL') : i.sector === 'GRILL') r.espetos += i.quantity; }
       map.set(name, r);
     });
     return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
-  }, [data, isPontoX]);
+  }, [data, isSanduba]);
   const receipts = useMemo(() => summarizeWaiterReceipts(data.waiterReceipts ?? [], data.staff), [data]);
-  const metricLabel = isPontoX ? 'Pratos (Cozinha)' : 'Espetos';
+  const metricLabel = isSanduba ? 'Pratos (Cozinha)' : 'Espetos';
   return (
     <div className="space-y-8">
       <Block title="Vendas lançadas por garçom">

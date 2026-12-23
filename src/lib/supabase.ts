@@ -29,7 +29,7 @@ const fetchWithTimeout: typeof fetch = (input, init) => {
 };
 
 /**
- * Cada restaurante tem a sua "área" no mesmo banco: Sabor da Carne = public, Ponto X = pontox.
+ * Cada restaurante tem a sua "área" no mesmo banco: Sabor da Carne = public, Sanduba do Del = pontox.
  * Definido no build pela VITE_DB_SCHEMA (padrão public, para não mudar nada da Sabor da Carne).
  */
 export const DB_SCHEMA: string = (import.meta.env.VITE_DB_SCHEMA as string | undefined)?.trim() || 'public';

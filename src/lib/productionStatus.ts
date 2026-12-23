@@ -6,7 +6,7 @@ export const READY_ALERT_MINUTES = 10;
 
 /**
  * Na espetaria, só a churrasqueira acompanha o pedido na tela ("Espeto pronto").
- * No Ponto X, cozinha e bar trabalham na fila de produção para avisar os garçons.
+ * No Sanduba do Del, cozinha e bar trabalham na fila de produção para avisar os garçons.
  */
 export function isPendingProduction(item: Pick<OrderItem, 'sector' | 'status'>) {
   const pending = item.status === 'RECEIVED' || item.status === 'IN_PREPARATION';
