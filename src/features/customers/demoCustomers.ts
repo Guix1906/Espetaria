@@ -19,5 +19,6 @@ export function demoCustomers() {
     phone: '99900000001', customerName: 'Bruno Exemplo', at: new Date(now - (i + 1) * DAY).toISOString(), subtotal: 120, status: 'DELIVERED', type: i % 2 ? 'PICKUP' : 'DELIVERY',
   }));
   const starts = records.filter((r) => r.phone && r.legacy_orders > 0).map((r, i) => ({ phone: r.phone!, name: r.name, done: r.legacy_orders % 20, rewards: i % 9 === 0 ? 1 + (i % 2) : 0 }));
-  return { records, orders, starts, uses: [], config: { ...DEFAULT_LOYALTY, enabled: true } };
+  const cash = records.filter((r) => r.phone && r.legacy_orders > 0).slice(0, 20).map((r, i) => ({ phone: r.phone!, name: r.name, earned: 1 + i * 0.7, redeemed: i % 3 ? 0 : i * 0.4, balance: i % 2 ? 0 : 0.5 + i * 0.2, orders: 1 + i, redeemed_orders: i % 3 ? 0 : i, imported_at: new Date(now - 2 * DAY).toISOString() }));
+  return { records, orders, starts, cash, uses: [], config: { ...DEFAULT_LOYALTY, enabled: true } };
 }

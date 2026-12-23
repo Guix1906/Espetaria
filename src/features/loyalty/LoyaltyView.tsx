@@ -18,6 +18,7 @@ import {
   type LoyaltyCard, type LoyaltyConfig, type LoyaltyOrder, type LoyaltyReward, type LoyaltyStart, type LoyaltyUse,
 } from './loyalty';
 import { LoyaltyPerformance } from './LoyaltyPerformance';
+import type { CashbackStart } from './cashback';
 import { SectionTabs } from '../../components/ui/SectionTabs';
 
 type Filter = 'ALL' | 'PRIZE' | 'CASHBACK' | 'AWAY';
@@ -31,20 +32,25 @@ export const dateOf = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
 /** `days`: até quando olhar para trás (o cartão usa 400 dias, igual ao cardápio). */
 export async function loadLoyalty(days = 400) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
-  type OrderRow = { phone: string; customer_name: string; created_at: string; subtotal: number; status: string; order_type: string; paid_at: string | null; delivered_at: string | null; cashback_earned: number };
+  type OrderRow = { phone: string; customer_name: string; created_at: string; subtotal: number; status: string; order_type: string; paid_at: string | null; delivered_at: string | null; cashback_earned: number; cashback_used: number };
   type UseRow = { id: string; phone: string; kind: 'REWARD' | 'CASHBACK'; reward_at: number | null; cycle_no: number | null; amount: number; created_at: string; delivery_order_id: string | null };
-  const [settings, orders, uses, starts] = await Promise.all([
+  const [settings, orders, uses, cards, cash] = await Promise.all([
     supabase.from('restaurant_settings').select('loyalty').limit(1).maybeSingle(),
-    fetchAll<OrderRow>((a, b) => supabase.from('delivery_orders').select('phone, customer_name, created_at, subtotal, status, order_type, paid_at, delivered_at, cashback_earned').gte('created_at', since).order('id').range(a, b) as never),
+    fetchAll<OrderRow>((a, b) => supabase.from('delivery_orders').select('phone, customer_name, created_at, subtotal, status, order_type, paid_at, delivered_at, cashback_earned, cashback_used').gte('created_at', since).order('id').range(a, b) as never),
     fetchAll<UseRow>((a, b) => supabase.from('loyalty_redemptions').select('id, phone, kind, reward_at, cycle_no, amount, created_at, delivery_order_id').is('voided_at', null).order('id').range(a, b) as never),
     // Progresso do Anota (016); sem a tabela, segue sem ele
     fetchAll<Start>((a, b) => supabase.from('loyalty_start').select('phone, name, done, rewards').order('phone').range(a, b) as never).catch(() => [] as Start[]),
+    fetchAll<CashbackStart>((a, b) => supabase.from('cashback_start').select('phone, name, earned, redeemed, balance, orders, redeemed_orders, imported_at').order('phone').range(a, b) as never)
+      .then((list) => list.map((c) => ({ ...c, earned: Number(c.earned), redeemed: Number(c.redeemed), balance: Number(c.balance) }))),
   ]);
   if (settings.error) throw new Error(/loyalty/.test(settings.error.message) ? 'A fidelidade ainda não foi instalada no banco (002_fidelidade.sql).' : settings.error.message);
+  // Todo mundo de cashback_start também está em loyalty_start (018)
+  const cashOf = new Map(cash.map((c) => [c.phone, c]));
+  const starts = cards.map<Start>((s) => { const c = cashOf.get(s.phone); return c && c.balance > 0 ? { ...s, cashback: c.balance, cashbackAt: c.imported_at } : s; });
   return {
-    starts,
+    starts, cash,
     config: normalizeLoyalty(settings.data?.loyalty ?? DEFAULT_LOYALTY),
-    orders: orders.map<LoyaltyOrder>((o) => ({ at: o.created_at, subtotal: Number(o.subtotal), status: o.status, type: o.order_type, paid: Boolean(o.paid_at), cashback: Number(o.cashback_earned), doneAt: o.delivered_at, customerName: o.customer_name, phone: o.phone })),
+    orders: orders.map<LoyaltyOrder>((o) => ({ at: o.created_at, subtotal: Number(o.subtotal), status: o.status, type: o.order_type, paid: Boolean(o.paid_at), cashback: Number(o.cashback_earned), cashbackUsed: Number(o.cashback_used), doneAt: o.delivered_at, customerName: o.customer_name, phone: o.phone })),
     uses: uses.map<Use>((u) => ({ id: u.id, phone: u.phone, kind: u.kind, reward_at: u.reward_at, cycle_no: u.cycle_no, amount: Number(u.amount), at: u.created_at, orderId: u.delivery_order_id })),
   };
 }

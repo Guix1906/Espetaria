@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Contact, Download, Gift, MessageCircle, RefreshCw, Search, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
+import { Contact, Download, Gift, MessageCircle, RefreshCw, Search, UserCheck, UserPlus, Users, UserX, Wallet } from 'lucide-react';
 import { BrandLoader } from '../../components/ui/BrandLoader';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -14,6 +14,7 @@ import { formatBRL } from '../../lib/formatters';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { CustomerDialog, INPUT, LoyaltyView, Panel, dateOf, loadLoyalty, maskPhone, type Start, type Use } from '../loyalty/LoyaltyView';
+import { CashbackView } from '../loyalty/CashbackView';
 import { buildCards, normalizePhone, type LoyaltyConfig, type LoyaltyOrder } from '../loyalty/loyalty';
 import { buildCustomers, filterCustomers, safeCell, type CustomerFilter, type CustomerGroup, type CustomerRecord, type CustomerRow, type CustomerSort } from './customers';
 
@@ -44,13 +45,13 @@ const cashbackText = (r: CustomerRow) => (r.card ? formatBRL(r.card.cashbackBala
 
 /** Clientes do Sanduba do Del: base, ficha e, na segunda aba, a Fidelidade. */
 export function CustomersView() {
-  const [tab, setTab] = useState<'list' | 'loyalty'>('list');
+  const [tab, setTab] = useState<'list' | 'loyalty' | 'cashback'>('list');
   return (
     <div className="page-layout">
       <PageHeader icon={Contact} title="Clientes" description="Quem compra, quem sumiu e os pontos de cada um." />
       <SectionTabs label="Seções de clientes" value={tab} onChange={setTab}
-        items={[{ id: 'list', label: 'Clientes', icon: Users }, { id: 'loyalty', label: 'Fidelidade', icon: Gift }]} />
-      {tab === 'list' ? <CustomerList /> : <LoyaltyView />}
+        items={[{ id: 'list', label: 'Clientes', icon: Users }, { id: 'loyalty', label: 'Fidelidade', icon: Gift }, { id: 'cashback', label: 'Cashback', icon: Wallet }]} />
+      {tab === 'list' ? <CustomerList /> : tab === 'loyalty' ? <LoyaltyView /> : <CashbackView />}
     </div>
   );
 }

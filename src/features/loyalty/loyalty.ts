@@ -104,6 +104,8 @@ export interface LoyaltyOrder {
   paid?: boolean;
   /** Cashback que este pedido gerou (gravado no banco ao concluir) e quando foi concluído. */
   cashback?: number;
+  /** Saldo usado neste pedido. */
+  cashbackUsed?: number;
   doneAt?: string | null;
   customerName?: string | null;
   phone?: string | null;
@@ -121,7 +123,7 @@ export interface LoyaltyUse {
 }
 
 /** Cliente antigo, com o que trouxe do Anota AI: pedidos já feitos no cartão e prêmios ganhos e não usados. */
-export interface LoyaltyStart { done: number; rewards: number; name?: string | null }
+export interface LoyaltyStart { done: number; rewards: number; name?: string | null; /** Saldo de cashback trazido (018) e quando entrou. */ cashback?: number; cashbackAt?: string }
 
 /** Regra do plano antigo (Sandubeiro Fiel), que vale para os prêmios já ganhos lá. */
 export const LEGACY_REWARD = '25% de desconto no Tradicional, Texas, Mega, Costela ou Super Cheddar (prêmio do Anota)';
@@ -138,8 +140,9 @@ export function localDay(iso: string): { key: string; weekday: number } {
 export interface CashbackLedger { earned: number; used: number; expired: number; balance: number; expiresAt: string | null }
 
 /** Saldo de cashback: entradas (pedidos concluídos) e usos em ordem; cada entrada renova o prazo do saldo todo. */
-export function cashbackLedger(orders: LoyaltyOrder[], uses: LoyaltyUse[], days: number, now = new Date()): CashbackLedger {
+export function cashbackLedger(orders: LoyaltyOrder[], uses: LoyaltyUse[], days: number, now = new Date(), start: { at: string; amount: number } | null = null): CashbackLedger {
   const events = [
+    ...(start ? [{ at: new Date(start.at).getTime(), amount: start.amount }] : []),
     ...orders.filter((o) => o.status === 'DELIVERED' && Number(o.cashback) > 0).map((o) => ({ at: new Date(o.doneAt ?? o.at).getTime(), amount: Number(o.cashback) })),
     ...uses.filter((u) => u.kind === 'CASHBACK').map((u) => ({ at: new Date(u.at).getTime(), amount: -(Number(u.amount) || 0) })),
   ].sort((a, b) => a.at - b.at || b.amount - a.amount);
@@ -227,7 +230,7 @@ export function buildCard(phone: string, orders: LoyaltyOrder[], uses: LoyaltyUs
   const nextReward = goals.find((r) => r.at > inCycle) ?? null;
   const next = nextReward ? { at: nextReward.at, label: nextReward.label, missing: nextReward.at - inCycle } : null;
 
-  const cash = cashbackLedger(orders, uses, cfg.cashback_days, now);
+  const cash = cashbackLedger(orders, uses, cfg.cashback_days, now, start?.cashback && start.cashbackAt ? { at: start.cashbackAt, amount: start.cashback } : null);
 
   return {
     phone, name, purchases, orders: valid.length, cycleNo, inCycle, returning: Boolean(start), goals, next, rewards,
@@ -251,13 +254,13 @@ export function buildCards(orders: LoyaltyOrder[], uses: (LoyaltyUse & { phone: 
   }
   const startOf = new Map(starts.map((s) => [s.phone, s]));
   // Antigo com o cartão zerado só aparece depois de comprar de novo
-  for (const s of starts) if ((s.done > 0 || s.rewards > 0) && !byPhone.has(s.phone)) byPhone.set(s.phone, []);
+  for (const s of starts) if ((s.done > 0 || s.rewards > 0 || (s.cashback ?? 0) > 0) && !byPhone.has(s.phone)) byPhone.set(s.phone, []);
   // Agrupado uma vez: são milhares de clientes
   const usesOf = new Map<string, LoyaltyUse[]>();
   for (const u of uses) { const p = normalizePhone(u.phone); usesOf.set(p, [...(usesOf.get(p) ?? []), u]); }
   return [...byPhone.entries()]
     .map(([phone, list]) => buildCard(phone, list, usesOf.get(phone) ?? [], cfg, now, startOf.get(phone)))
-    .filter((c) => c.purchases > 0 || c.rewards.length > 0)
+    .filter((c) => c.purchases > 0 || c.rewards.length > 0 || c.cashbackBalance > 0)
     .sort((a, b) => (b.lastOrderAt ?? '').localeCompare(a.lastOrderAt ?? ''));
 }
 
