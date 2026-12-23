@@ -123,6 +123,11 @@ export function buildTicket(job, config) {
     return r;
   }
 
+  if (config.logo && job.kind === 'BILL') {
+    brandedBillTicket(r, job, config);
+    return r;
+  }
+
   // ORDER e expedição no layout Anota têm cabeçalho próprio
   const anotaSummary = job.kind === 'DELIVERY_SUMMARY' && resolveTemplates(config.templates).EXPEDICAO.layout === 'ANOTA_COMPLETO';
   if (job.kind !== 'ORDER' && !anotaSummary) header(r, job, config);
@@ -376,6 +381,54 @@ export function brandedCustomerTicket(r, job, config) {
     for (const line of r.columns >= 48 ? ['Aponte a câmera para abrir o endereço no mapa'] : ['Aponte a câmera', 'para abrir no mapa']) r.line(line);
     r.align('left');
   }
+  r.feed(2).cut();
+}
+
+/** Conta da mesa no Sanduba: o garçom entrega ao cliente. Total grande, quanto falta e divisão por pessoa. */
+export function brandedBillTicket(r, job, config) {
+  const o = job.payload || {};
+  const num = (v) => Number(v || 0);
+  const money = (v) => num(v).toFixed(2).replace('.', ',');
+
+  reprintMark(r, job);
+  r.align('center');
+  if (config.logo) r.image(config.logo);
+  strip(r, isLocalTableJob(job) ? 'CONSUMO LOCAL' : `CONTA DA MESA ${job.table_number ?? '-'}`);
+  r.align('center').size(1).line('Confira os itens antes de pagar').line(formatDateFull(job.created_at));
+  r.align('left').divider('=');
+  // "Mesa 7" é o nome automático da comanda sem cliente: não precisa repetir
+  if (job.customer_name && !/^mesa \d+$/i.test(job.customer_name)) r.size(3).bold().line(job.customer_name).bold(false).size(1);
+  const waiter = o.requested_by || o.waiter;
+  if (waiter) r.line(`Atendimento: ${waiter}`);
+  if (o.opened_at) r.line(`Mesa aberta em ${formatTime(o.opened_at).replace(',', ' às')}`);
+
+  r.feed(1).line('CONSUMO').divider();
+  for (const item of job.items || []) {
+    r.size(3).bold();
+    priced(r, `${item.quantity}x ${itemTitle(item.name)}`, money(num(item.unit_price) * num(item.quantity)));
+    r.bold(false).size(1);
+    const { flavors } = pizzaParts(item.name);
+    if (flavors.length) r.line(`   ${flavors.join('  +  ')}`);
+    const { extras } = extraParts(item.name);
+    if (extras.length) r.line(`   + ${extras.join(', ')}`);
+    if (num(item.quantity) > 1) r.line(`   ${brl(item.unit_price)} cada`);
+  }
+  r.divider();
+  const paid = num(o.paid);
+  const left = Math.max(num(o.total) - paid, 0);
+  const hasExtraLines = num(o.service_fee) > 0 || num(o.discount) > 0;
+  if (hasExtraLines) r.pair('Subtotal', brl(o.subtotal));
+  if (num(o.service_fee) > 0) r.pair('Taxa de serviço', brl(o.service_fee));
+  if (num(o.discount) > 0) r.pair('Desconto', `- ${brl(o.discount)}`);
+  if (paid > 0) r.pair('Total', brl(o.total)).pair('Já pago', brl(paid));
+  r.feed(1);
+  strip(r, paid > 0 ? `FALTA PAGAR ${brl(left)}` : `TOTAL ${brl(o.total)}`);
+  const people = num(o.people_count);
+  // Com parte já paga não dá para saber quem falta: só o valor que resta
+  if (people > 1 && !paid) r.align('center').size(3).bold().line(`${people} pessoas: ${brl(left / people)} cada`).bold(false);
+  r.size(1);
+  if (o.pix_key) r.feed(1).align('center').line('Pague com PIX. Chave:').size(3).bold().line(String(o.pix_key)).bold(false).size(1);
+  r.feed(1).align('center').line('Obrigado pela preferência!').line('Não é documento fiscal').align('left');
   r.feed(2).cut();
 }
 

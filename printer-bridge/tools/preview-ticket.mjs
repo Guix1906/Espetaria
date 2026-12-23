@@ -1,6 +1,6 @@
 // Prévia em imagem de um cupom (como sai na térmica de 80 mm), sem imprimir.
 // Rodar na RAIZ do projeto (usa o sharp do site):
-//   node printer-bridge/tools/preview-ticket.mjs <saida.png> [dinheiro] [cozinha|mesa|local|retirada]
+//   node printer-bridge/tools/preview-ticket.mjs <saida.png> [dinheiro] [cozinha|mesa|local|retirada|conta [parcial]]
 // Usa um pedido de delivery de exemplo e as configurações de cupom do Sanduba (LOGO_FILE).
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -34,6 +34,9 @@ if (flags.includes('cozinha')) job.kind = 'ORDER';
 if (flags.includes('retirada')) job.payload.order_type = 'PICKUP';
 if (flags.includes('mesa')) Object.assign(job, { kind: 'ORDER', origin: 'SALAO', table_number: 7, payload: { waiter: 'Lucas' }, delivery: undefined });
 if (flags.includes('local')) Object.assign(job, { kind: 'ORDER', origin: 'SALAO', table_number: 901, payload: { waiter: 'Administrador', order_notes: 'PEDIDO DO CLIENTE (QR DA MESA)' }, delivery: undefined });
+if (flags.includes('conta')) Object.assign(job, { kind: 'BILL', origin: 'SALAO', table_number: 7, customer_name: 'Mesa 7', delivery: undefined,
+  items: [...job.items.map(({ notes, doneness, ...i }) => i), { name: 'Suco no Copo', quantity: 1, unit_price: 8 }],
+  payload: { subtotal: 144, service_fee: 0, discount: 0, total: 144, paid: flags.includes('parcial') ? 44 : 0, people_count: 4, requested_by: 'Lucas', opened_at: new Date(Date.now() - 80 * 60000).toISOString() } });
 const receipt = buildTicket(job, cfg);
 
 // 80 mm = 576 pontos; fonte A = 12 x 24 pontos (48 colunas)

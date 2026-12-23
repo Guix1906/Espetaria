@@ -27,11 +27,16 @@ describe('cupom com a marca do Sanduba', () => {
     expect(r.toText()).toContain('[ LOGO ]');
   });
 
-  it('com LOGO_FILE: logo + nome grande; sem: igual à Sabor da Carne', () => {
+  it('com LOGO_FILE: conta com a logo e o total em destaque; sem: igual à Sabor da Carne', () => {
     const sanduba = loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del' });
     const withBrand = buildTicket(bill, { ...sanduba, templates: null });
     expect(hasImage(withBrand.toBuffer())).toBe(true);
-    expect(withBrand.toText()).toContain('SANDUBA DO DEL');
+    expect(withBrand.toText()).toContain('CONTA DA MESA 3');
+    expect(withBrand.toText()).toContain('TOTAL R$ 30,00');
+    const partial = buildTicket({ ...bill, items: [{ name: 'Texas (+ Bacon, 2x Ovo)', quantity: 2, unit_price: 40 }], payload: { total: 80, paid: 30, people_count: 2 } }, { ...sanduba, templates: null }).toText();
+    expect(partial).toContain('+ Bacon, 2x Ovo');
+    expect(partial).toContain('FALTA PAGAR R$ 50,00');
+    expect(partial).not.toContain('pessoas');
 
     const sabor = loadConfig({ RESTAURANT_NAME: 'Espetaria Sabor da Carne' });
     const plain = buildTicket(bill, { ...sabor, templates: null });
