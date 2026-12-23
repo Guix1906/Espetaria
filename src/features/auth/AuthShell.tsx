@@ -1,8 +1,37 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, EyeOff, ShieldCheck, UserRound } from 'lucide-react';
 import { PontoLogo, PontoSymbol } from '../../components/layout/BrandMark';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { BRAND } from '../../lib/brand';
+
+const FrameContext = createContext<{ slot: HTMLElement | null; use: () => () => void } | null>(null);
+
+/**
+ * Guarda UMA moldura para as telas de entrada: ao trocar entre Proprietário e Garçom só o formulário muda.
+ * Antes cada aba criava a sua, a logo era desenhada de novo e a tela piscava no iPhone (23/12).
+ */
+export function AuthFrameHost({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [users, setUsers] = useState(0);
+  const use = useCallback(() => { setUsers((n) => n + 1); return () => setUsers((n) => n - 1); }, []);
+  const value = useMemo(() => ({ slot, use }), [slot, use]);
+  return (
+    <FrameContext.Provider value={value}>
+      {users > 0 && <AuthFrame><div ref={setSlot} /></AuthFrame>}
+      {children}
+    </FrameContext.Provider>
+  );
+}
+
+/** Tela de entrada: usa a moldura compartilhada; fora do AuthFrameHost, desenha a própria. */
+export function AuthShell({ children }: { children: ReactNode }) {
+  const host = useContext(FrameContext);
+  const use = host?.use;
+  useLayoutEffect(() => use?.(), [use]);
+  if (!host) return <AuthFrame>{children}</AuthFrame>;
+  return host.slot ? createPortal(children, host.slot) : null;
+}
 
 /**
  * Moldura das telas de acesso (layout "2d" da marca Ponto):
@@ -10,7 +39,7 @@ import { BRAND } from '../../lib/brand';
  * No celular o painel vira uma faixa fina só com o logo, para o formulário
  * caber na tela mesmo com o teclado aberto.
  */
-export function AuthShell({ children }: { children: ReactNode }) {
+function AuthFrame({ children }: { children: ReactNode }) {
   // Nome da loja vem de restaurant_settings (sem valor fixo no código)
   const storeLabel = useSettingsStore((s) => s.settings.name);
   if (BRAND.wideLogo) {

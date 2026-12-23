@@ -1,6 +1,6 @@
 import { Suspense, startTransition, useEffect, useState } from 'react';
 import { useRealtimeSync } from './hooks/useRealtimeSync';
-import { AuthShell } from './features/auth/AuthShell';
+import { AuthFrameHost, AuthShell } from './features/auth/AuthShell';
 import { lazyNamed } from './lib/lazyWithReload';
 import { RemoteErrorBanner } from './components/ui/RemoteErrorBanner';
 import { ConfirmDialogProvider } from './components/ui/ConfirmDialog';
@@ -85,7 +85,7 @@ export function App() {
 
   return (
     <ConfirmDialogProvider>
-      <Suspense fallback={screenLoading}>{screen}</Suspense>
+      <AuthFrameHost><Suspense fallback={screenLoading}>{screen}</Suspense></AuthFrameHost>
       <RemoteErrorBanner />
     </ConfirmDialogProvider>
   );
