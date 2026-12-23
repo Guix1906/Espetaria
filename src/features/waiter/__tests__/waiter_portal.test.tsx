@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WaiterPortal, isWaiterProfile } from '../WaiterPortal';
+import { WaiterPortal, canUseWaiterArea, isWaiterProfile } from '../WaiterPortal';
 import { WaiterModule } from '../WaiterModule';
 import { WaiterOrderPad } from '../WaiterOrderPad';
 import { WaiterDonenessModal } from '../WaiterDonenessModal';
@@ -40,6 +40,15 @@ describe('Area dedicada do garcom', () => {
     expect(isWaiterProfile({ ...waiter, is_active: false })).toBe(false);
     expect(isWaiterProfile({ role: 'GARCOM', is_active: true })).toBe(false);
     expect(isWaiterProfile(null)).toBe(false);
+  });
+
+  it('Master e Gerente ativos entram pela aba Garçom; os outros perfis não', () => {
+    expect(canUseWaiterArea(waiter)).toBe(true);
+    expect(canUseWaiterArea(master)).toBe(true);
+    expect(canUseWaiterArea({ ...master, role: 'GERENTE' })).toBe(true);
+    expect(canUseWaiterArea({ ...master, is_active: false })).toBe(false);
+    expect(canUseWaiterArea({ ...waiter, role: 'CAIXA' })).toBe(false);
+    expect(canUseWaiterArea(null)).toBe(false);
   });
 
   it('abre identificacao propria e informa a limitacao local sem expor o painel', () => {

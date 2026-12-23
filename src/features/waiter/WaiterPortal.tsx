@@ -29,6 +29,11 @@ function isManagerProfile(value: unknown): value is Profile {
     && 'is_active' in value && value.is_active === true;
 }
 
+/** Quem pode entrar pela aba Garçom: garçons, Master e Gerente ativos. */
+export function canUseWaiterArea(value: unknown): value is Profile {
+  return isWaiterProfile(value) || isManagerProfile(value);
+}
+
 /** Volta ao painel administrativo (garante a troca de tela mesmo se o evento de hash não disparar). */
 function goToPanel() {
   if (window.location.hash !== '#/') window.location.hash = '#/';
@@ -174,11 +179,11 @@ export function WaiterPortal() {
         await signIn(chosen ?? email, password);
         if (chosen) rememberEmail('waiter-login', chosen);
         profile = useAuthStore.getState().currentProfile;
-        if (!isWaiterProfile(profile)) await signOut();
+        if (!canUseWaiterArea(profile)) await signOut();
       } else {
         profile = profiles.find((staff) => staff.id === profileId);
       }
-      if (!isWaiterProfile(profile)) throw new Error(isSupabaseConfigured ? 'Esta conta não é de garçom. Use a aba Proprietário.' : 'Selecione seu nome para entrar.');
+      if (!canUseWaiterArea(profile)) throw new Error(isSupabaseConfigured ? 'Esta conta não é de garçom. Use a aba Proprietário.' : 'Selecione seu nome para entrar.');
       if (isSupabaseConfigured) rememberEmail('waiter', email);
       setProfile(profile);
       setPassword('');
