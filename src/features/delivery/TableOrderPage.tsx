@@ -7,7 +7,9 @@ import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useStockStore } from '../../stores/useStockStore';
 import type { MeatDoneness } from '../../types/enums';
 import type { Product } from '../../types/domain';
-import { DONENESS, categoryOf, groupOrder } from './PublicMenuApp';
+import { DONENESS, ProductSheet, categoryOf, groupOrder } from './PublicMenuApp';
+import { BRAND } from '../../lib/brand';
+import { menuFlavors } from '../../lib/productAvailability';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -27,6 +29,8 @@ export function TableOrderPage({ token }: { token: string }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [choosing, setChoosing] = useState<Product | null>(null);
   const [pizza, setPizza] = useState<Product | null>(null);
+  const [flavored, setFlavored] = useState<Product | null>(null);
+  const juices = useSettingsStore((s) => s.settings.daily_juice_flavors) ?? [];
   const pizzaSizes = useSettingsStore((s) => s.settings.pizza_sizes);
   const [reviewing, setReviewing] = useState(false);
   const [sending, setSending] = useState(false);
@@ -68,7 +72,7 @@ export function TableOrderPage({ token }: { token: string }) {
 
   const add = (product: Product, doneness: MeatDoneness | null, count = 1, notes = '') => {
     if (remaining(product) < count) return;
-    const key = `${product.id}:${doneness ?? ''}${product.pizza ? `:${product.name}:${notes}` : ''}`;
+    const key = `${product.id}:${doneness ?? ''}${product.pizza ? `:${product.name}:${notes}` : notes ? `:${notes}` : ''}`;
     setLines((cur) => cur.some((l) => l.key === key)
       ? cur.map((l) => (l.key === key ? { ...l, quantity: l.quantity + count } : l))
       : [...cur, { key, product, quantity: count, doneness, notes }]);
@@ -153,7 +157,7 @@ export function TableOrderPage({ token }: { token: string }) {
                       {p.description && <p className="text-[13px] text-ink-muted">{p.description}</p>}
                       <p className="mt-0.5 font-mono text-sm">{sizes.length > 1 && 'desde '}{formatBRL(sizes.length ? minPizzaPrice(p, sizes) : p.price)}</p>
                     </div>
-                    <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (sizes.length ? setPizza(p) : p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
+                    <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (sizes.length ? setPizza(p) : BRAND.id === 'pontox' && menuFlavors(p, juices).length ? setFlavored(p) : p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
                       {soldOut ? 'Limite' : <Plus className="h-4 w-4" aria-hidden="true" />}
                     </button>
                   </li>
@@ -173,6 +177,16 @@ export function TableOrderPage({ token }: { token: string }) {
       {pizza && (
         <PizzaSheet publicMenu product={pizza} onClose={() => setPizza(null)}
           onAdd={(item, count, notes) => { if (remaining(item) < count) return 'Não há essa quantidade disponível.'; add(item, null, count, notes); return null; }} />
+      )}
+
+      {flavored && (
+        <ProductSheet product={flavored} riceOptions={[]} juiceOptions={juices} onClose={() => setFlavored(null)}
+          onAdd={(chosen) => {
+            if (remaining(flavored) < chosen.reduce((s, l) => s + l.qty, 0)) return 'Não há essa quantidade disponível.';
+            chosen.forEach((l) => add(flavored, l.doneness, l.qty, l.notes));
+            setFlavored(null);
+            return null;
+          }} />
       )}
 
       {choosing && (

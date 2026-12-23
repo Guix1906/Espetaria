@@ -36,6 +36,8 @@ describe('sabores do produto', () => {
   it('lê os sabores da descrição', () => {
     expect(productFlavors('Sabores: Coca-Cola, Guaraná e Fanta')).toEqual(['Coca-Cola', 'Guaraná', 'Fanta']);
     expect(productFlavors('Lata 350ml gelada')).toEqual([]);
+    expect(productFlavors('Texas (pão, 2 carnes) + batata.\nBebida: Refrigerante Mini, Suco de Caju')).toEqual(['Refrigerante Mini', 'Suco de Caju']);
+    expect(productFlavors('Hambúrguer acompanhado de batata e bebida.')).toEqual([]);
     expect(productFlavors(null)).toEqual([]);
   });
 });

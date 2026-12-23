@@ -22,11 +22,14 @@ export function getStockLevel(isAvailable: boolean, left: number | null): StockL
   return left <= LOW_STOCK_THRESHOLD ? 'low' : 'ok';
 }
 
-/** Sabores do produto, escritos na descrição do cadastro: "Sabores: Coca-Cola, Guaraná, Fanta". */
+/** Opções escritas na descrição do cadastro: "Sabores: Coca-Cola, Guaraná" ou, nos combos, "Bebida: Suco de Caju, Refrigerante Mini". */
 export function productFlavors(description?: string | null): string[] {
-  const match = description?.match(/sabor(?:es)?\s*:\s*([^\n.]+)/i);
+  const match = description?.match(/(?:sabor(?:es)?|bebidas?)\s*:\s*([^\n.]+)/i);
   return match ? match[1]!.split(/,|\se\s/).map((flavor) => flavor.trim()).filter(Boolean) : [];
 }
+
+/** Como chamar a escolha na tela: "Bebida" nos combos, "Sabor" no resto. */
+export const choiceLabel = (description?: string | null) => (/bebidas?\s*:/i.test(description ?? '') ? 'Bebida' : 'Sabor');
 
 /** Opções de sabor: as da descrição do produto ou, nos sucos, as do dia (mesma lista do garçom). Suco de maracujá já diz o sabor no nome. */
 export function menuFlavors(product: { name: string; description?: string | null }, juiceFlavors: string[]): string[] {

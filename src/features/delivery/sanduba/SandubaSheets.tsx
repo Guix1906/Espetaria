@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { OptionGroup } from '../../../components/ui/OptionGroup';
 import { formatBRL } from '../../../lib/formatters';
 import { flavorLabel, flavorPrice } from '../../../lib/pizza';
+import { choiceLabel } from '../../../lib/productAvailability';
 import type { PizzaSize, Product } from '../../../types/domain';
 import type { MeatDoneness } from '../../../types/enums';
 import { goodPhoto, pizzaBackground } from './art';
@@ -178,8 +179,8 @@ export function SandubaProductView({ product, editing, qty, setQty, donenessOpti
           )}
           {flavors.length > 0 && (
             <div className="sd-blk space-y-4">
-              {Array.from({ length: qty }, (_, i) => <OptionGroup key={i} title={qty > 1 ? `Sabor do ${i + 1}º` : 'Sabor'} hint="escolha 1" options={flavors} value={choices[i] ?? null} onChange={(value) => onChoice(i, value)} />)}
-              {flagChoice && <p role="alert" className="sd-err">Escolha o sabor para continuar.</p>}
+              {Array.from({ length: qty }, (_, i) => <OptionGroup key={i} title={qty > 1 ? `${choiceLabel(product.description)} do ${i + 1}º` : choiceLabel(product.description)} hint="escolha 1" options={flavors} value={choices[i] ?? null} onChange={(value) => onChoice(i, value)} />)}
+              {flagChoice && <p role="alert" className="sd-err">{choiceLabel(product.description) === 'Bebida' ? 'Escolha a bebida para continuar.' : 'Escolha o sabor para continuar.'}</p>}
             </div>
           )}
         </div>

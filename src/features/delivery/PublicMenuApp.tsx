@@ -10,7 +10,7 @@ import { comboBlockedByBase } from '../../lib/comboStock';
 import { DINE_IN_NOTE } from '../../lib/deliveryStatus';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
 import { menuPhotoUrl } from '../../lib/imageOptimization';
-import { getProductAvailability, menuFlavors } from '../../lib/productAvailability';
+import { choiceLabel, getProductAvailability, menuFlavors } from '../../lib/productAvailability';
 import { isDeliveryManuallyClosed, isWithinStoreHours, storeClosedText } from '../../lib/storeHours';
 import { loadMenuForm, saveMenuForm } from '../../lib/menuDraft';
 import { expandUnits, groupUnits } from '../waiter/orderUnits';
@@ -229,7 +229,7 @@ export function sheetLines(qty: number, choices: (string | null)[], doneness: Me
 }
 
 /* ---------- produto (folha no celular, modal no notebook) ---------- */
-function ProductSheet({ product, riceOptions, juiceOptions, initial, onClose, onAdd }: { product: Product; riceOptions: string[]; juiceOptions: string[]; initial?: { qty: number; doneness: MeatDoneness | null; notes: string }; onClose: () => void; onAdd: (lines: { qty: number; doneness: MeatDoneness | null; notes: string }[]) => string | null }) {
+export function ProductSheet({ product, riceOptions, juiceOptions, initial, onClose, onAdd }: { product: Product; riceOptions: string[]; juiceOptions: string[]; initial?: { qty: number; doneness: MeatDoneness | null; notes: string }; onClose: () => void; onAdd: (lines: { qty: number; doneness: MeatDoneness | null; notes: string }[]) => string | null }) {
   const flavors = menuFlavors(product, juiceOptions);
   const parsed = parseComboNotes(initial?.notes ?? '', flavors.length ? flavors : riceOptions);
   const [qty, setQty] = useState(initial?.qty ?? 1);
@@ -276,7 +276,7 @@ function ProductSheet({ product, riceOptions, juiceOptions, initial, onClose, on
   if (SANDUBA && !isCombo) return (
     <SandubaProductView product={product} editing={!!initial} qty={qty} setQty={setQty} donenessOptions={DONENESS} doneness={doneness} flagDoneness={flagDoneness}
       onDoneness={(id) => { setDoneness(id); setErr(null); setFlagDoneness(false); }} flavors={flavors} choices={choices} onChoice={pickChoice} flagChoice={flagRice && missingRice}
-      notes={notes} setNotes={setNotes} error={err} missing={missingDoneness ? 'Escolha o ponto' : missingRice ? 'Escolha o sabor' : null} onClose={onClose} onSubmit={submit} />
+      notes={notes} setNotes={setNotes} error={err} missing={missingDoneness ? 'Escolha o ponto' : missingRice ? (choiceLabel(product.description) === 'Bebida' ? 'Escolha a bebida' : 'Escolha o sabor') : null} onClose={onClose} onSubmit={submit} />
   );
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(43,33,28,.5)] lg:items-center lg:p-6" onClick={onClose}>
