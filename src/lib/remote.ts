@@ -45,7 +45,8 @@ export async function callRpc<T = unknown>(
   fn: string,
   args: Record<string, unknown>,
   context: string,
-  retries = 3
+  retries = 3,
+  onRetry?: () => void
 ): Promise<T | null> {
   if (!isSupabaseConfigured) return null;
 
@@ -62,7 +63,8 @@ export async function callRpc<T = unknown>(
 
     if (attempt < retries && isTransient(error)) {
       logger.warn({ context, message: `Instabilidade ao chamar ${fn}. Retentativa ${attempt + 1}/${retries}...` });
-      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+      onRetry?.();
+      await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 500 * 2 ** attempt)));
       continue;
     }
     if (attempt > 0 && alreadyApplied(error)) return { duplicate: true } as T;

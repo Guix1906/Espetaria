@@ -14,6 +14,7 @@ import { audioService } from '../lib/audio';
 import { logger } from '../lib/logger';
 import { usePrintStore } from './usePrintStore';
 import { callRpc, useRemoteErrorStore } from '../lib/remote';
+import { sendOrder } from '../lib/orderOutbox';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { computeTabTotals, fromCents, getServiceFeeRate, sumMoney, toCents } from '../lib/utils';
 import { useAuthStore } from './useAuthStore';
@@ -371,7 +372,14 @@ export const useTableStore = create<TableState>((set, get) => ({
     });
 
     // Transação única no banco: pedido + itens + baixa de estoque com lock + totais
-    void Promise.resolve(pendingTabOpens.get(tab.id)).then(() => callRpc<{ order_id: string; order_number: number }>('create_order_atomic', {
+    // Fica guardado no aparelho até o banco confirmar (orderOutbox): internet caindo ou tela recarregando não perde o pedido
+    void sendOrder({
+      id: orderId,
+      tableId: table.id,
+      label: tableShortLabel(table, tab.customer_name),
+      at: Date.now(),
+      cart: items.map((i) => ({ id: generateId(), product: productOf(i)!, quantity: i.quantity, doneness: i.doneness ?? null, notes: i.notes ?? null })),
+      args: {
       p_order_id: newOrder.id,
       p_shift_id: shiftId,
       p_tab_id: tab.id,
@@ -386,7 +394,8 @@ export const useTableStore = create<TableState>((set, get) => ({
       })),
       p_idempotency_key: newOrder.idempotency_key,
       p_notes: newOrder.notes,
-    }, 'TableStore')).then((result) => {
+      },
+    }, pendingTabOpens.get(tab.id)).then((result) => {
       if (!result && isSupabaseConfigured) {
         const reason = useRemoteErrorStore.getState().lastError;
         useRemoteErrorStore.setState({ lastError: `Pedido de ${tableShortLabel(table, tab.customer_name)} NÃO foi enviado. ${reason ?? ''} Os itens voltaram para o carrinho.` });

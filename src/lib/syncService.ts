@@ -10,6 +10,8 @@ import { usePrintStore } from '../stores/usePrintStore';
 import { useDeliveryStore } from '../stores/useDeliveryStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useConnectionStore } from '../stores/useConnectionStore';
+import { useCartStore } from '../stores/useCartStore';
+import { isOrderPending, replayOutbox } from './orderOutbox';
 import type { RestaurantTable, Tab, Order, OrderItem, DailyPrepStock, Shift, Payment, Product, WhatsAppMessage, Category, PrinterStatusRecord } from '../types/domain';
 
 /** Lista grande de ids não cabe numa URL só: busca em partes e junta (também evita o limite de 1000 linhas). */
@@ -77,6 +79,9 @@ class SyncService {
       logger.debug({ context: 'SyncService', message: 'Sem sessão autenticada. Hidratação adiada até o login.' });
       return;
     }
+
+    // Pedido que ficou no caminho (internet caiu, tela recarregou): termina de enviar e atualiza a tela
+    void replayOutbox((tableId, items) => useCartStore.getState().restoreItems(tableId, items)).then((sent) => { if (sent) void this.hydrateAll(); });
 
     this.isHydrating = true;
     try {
@@ -176,6 +181,12 @@ class SyncService {
         };
       }) as OrderItem[];
 
+      // Pedido deste aparelho ainda a caminho do banco: continua na tela enquanto é enviado
+      const dbOrderIds = new Set(ordersList.map((o) => o.id));
+      const sending = useTableStore.getState().orders.filter((o) => isOrderPending(o.id) && !dbOrderIds.has(o.id));
+      const sendingIds = new Set(sending.map((o) => o.id));
+      const sendingItems = useTableStore.getState().orderItems.filter((i) => sendingIds.has(i.order_id));
+
       // Atualiza mesas associando comanda atual
       const mergedTables: RestaurantTable[] | null = dbTables && dbTables.length > 0
         ? dbTables.map((tbl) => {
@@ -196,8 +207,8 @@ class SyncService {
         ...(mergedTables ? { tables: mergedTables } : {}),
         tabs: activeTabs,
         payments: dbPayments.filter((p) => p.status === 'PAID').map((p) => ({ ...p, amount: Number(p.amount) })),
-        orders: ordersList,
-        orderItems: itemsList,
+        orders: [...sending, ...ordersList],
+        orderItems: [...sendingItems, ...itemsList],
       });
       useConnectionStore.getState().markTablesLoaded();
       useConnectionStore.getState().markOk();
@@ -320,7 +331,7 @@ class SyncService {
           'postgres_changes',
           { event: '*', schema: DB_SCHEMA, table: 'printer_status' },
           (payload) => {
-            this.recordActivity();
+            // Batimento da impressora não conta como atividade: adiava a conferência das mesas
             if (payload.new) {
               usePrintStore.getState().applyRemotePrinterStatus(payload.new as PrinterStatusRecord);
             }
@@ -586,6 +597,9 @@ class SyncService {
         const remote = byId.get(p.id);
         return remote && (remote.available !== p.available || remote.active !== p.active);
       });
+      // Nada mudou: não redesenha a tela do garçom à toa
+      const rowKey = (rows: DailyPrepStock[]) => rows.map((r) => `${r.id}:${r.current_quantity}:${r.is_exhausted}:${r.updated_at}`).sort().join('|');
+      if (!changed && rowKey(stock as DailyPrepStock[]) === rowKey(useStockStore.getState().dailyPrepStock)) return;
       useStockStore.setState({
         dailyPrepStock: stock as DailyPrepStock[],
         ...(changed
@@ -603,6 +617,8 @@ class SyncService {
   public async pollDeliveries(): Promise<void> {
     if (!isSupabaseConfigured || this.isHydrating || this.isPollingDeliveries) return;
     if (useAuthStore.getState().currentProfile?.role === 'GARCOM') return;
+    // Master/Gerente usando a área do garçom: também não precisa conferir o delivery
+    if (typeof window !== 'undefined' && window.location.hash === '#/garcom') return;
     this.isPollingDeliveries = true;
     try {
       await useDeliveryStore.getState().pollDeliveryOrders();

@@ -7,8 +7,10 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { logger } from '../lib/logger';
 
 export function useRealtimeSync() {
-  const { toggleExhaustProduct } = useStockStore();
-  const { currentProfile, isAuthenticated } = useAuthStore();
+  // Só o que este gancho usa: antes, cada conferência de estoque (10 s) redesenhava o sistema inteiro
+  const toggleExhaustProduct = useStockStore((s) => s.toggleExhaustProduct);
+  const currentProfile = useAuthStore((s) => s.currentProfile);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   // 0. Hidratação e assinatura do Postgres só após login (o RLS exige usuário autenticado)
   useEffect(() => {

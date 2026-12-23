@@ -8,7 +8,8 @@ import { TableSettlementModal } from '../cashier/TableSettlementModal';
 import { TableTransferModal } from './TableTransferModal';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { usePrintStore } from '../../stores/usePrintStore';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { TableDrawer } from './TableDrawer';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { FilterChip } from '../../components/ui/FilterChip';
@@ -47,7 +48,8 @@ type SalonFilter = 'ACTIVE' | 'ALL' | 'READY' | TableStatus;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: WaiterModuleProps = {}) {
-  const { tables, tabs, openTab, orders, orderItems } = useTableStore();
+  // Só o que a tela mostra: pagamento ou aviso de outro aparelho não redesenha as mesas
+  const { tables, tabs, openTab, orders, orderItems } = useTableStore(useShallow((s) => ({ tables: s.tables, tabs: s.tabs, openTab: s.openTab, orders: s.orders, orderItems: s.orderItems })));
   const { currentShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
   const { names: staffNames, me } = useStaffNameMap(tabs.filter((t) => t.status === 'OPEN').flatMap((t) => [t.payment_received_by, t.bill_requested_by]));
@@ -64,7 +66,15 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
     return null;
   });
 
+  // Celular do garçom: a mesa abre do começo e, ao voltar, a lista fica onde estava
+  const listScroll = useRef(0);
+  useLayoutEffect(() => {
+    const area = dedicated ? document.getElementById('waiter-content') : null;
+    if (area) area.scrollTop = selectedTableId ? 0 : listScroll.current;
+  }, [dedicated, selectedTableId]);
+
   const setSelectedTableId = (id: string | null) => {
+    if (id && !selectedTableId) listScroll.current = document.getElementById('waiter-content')?.scrollTop ?? 0;
     setSelectedTableIdState(id);
     try {
       if (id) {
@@ -783,7 +793,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
       <nav aria-label="Área do garçom" className="vv-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
         <div className="mx-auto grid max-w-5xl grid-cols-4">
           {navItems.map(({ key, label, icon: Icon, badge }) => (
-            <button key={key} type="button" onClick={() => { setSection(key); window.scrollTo({ top: 0 }); }} aria-current={section === key ? 'page' : undefined}
+            <button key={key} type="button" onClick={() => { setSection(key); document.getElementById('waiter-content')?.scrollTo({ top: 0 }); }} aria-current={section === key ? 'page' : undefined}
               className={`flex h-[62px] flex-col items-center justify-center gap-1 text-base ${section === key ? 'font-semibold text-brand-500' : 'text-ink-secondary'}`}>
               <span className="relative">
                 <Icon className="h-6 w-6" aria-hidden="true" />

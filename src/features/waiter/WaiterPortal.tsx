@@ -9,6 +9,7 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { staffApi } from '../../lib/staffApi';
+import { usePendingOrders } from '../../lib/orderOutbox';
 import type { Profile } from '../../types/domain';
 import { WaiterModule } from './WaiterModule';
 
@@ -78,6 +79,7 @@ export function WaiterPortal() {
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const connection = useConnectionProblem().problem;
+  const waitingOrders = usePendingOrders((s) => s.pending).filter((o) => o.waiting);
   const [audio, setAudio] = useState(() => audioService.getAudioEnabled());
   const [menuOpen, setMenuOpen] = useState(false);
   const profiles = availableProfiles.filter(isWaiterProfile);
@@ -118,24 +120,26 @@ export function WaiterPortal() {
     const vv = window.visualViewport;
     if (!vv) return;
     const root = document.documentElement;
-    let frame = 0;
+    let timer = 0;
+    let last = 0;
+    // Só depois que o movimento para: mexer na barra durante a rolagem fazia o menu tremer (23/12)
     const sync = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
         // Só desce a barra (nunca sobe por cima do teclado aberto)
         const offset = Math.max(0, Math.round(vv.offsetTop + vv.height - window.innerHeight));
+        if (offset === last) return;
+        last = offset;
         root.style.setProperty('--vv-bottom-offset', `${offset}px`);
-      });
+      }, 160);
     };
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
-    window.addEventListener('scroll', sync, { passive: true });
     sync();
     return () => {
-      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
       vv.removeEventListener('resize', sync);
       vv.removeEventListener('scroll', sync);
-      window.removeEventListener('scroll', sync);
       root.style.removeProperty('--vv-bottom-offset');
     };
   }, []);
@@ -244,7 +248,7 @@ export function WaiterPortal() {
   }
 
   return (
-    <div className="waiter-portal min-h-screen bg-canvas">
+    <div className="waiter-portal waiter-shell bg-canvas">
       <a href="#waiter-content" onClick={(event) => { event.preventDefault(); document.getElementById('waiter-content')?.focus(); }} className="skip-link">Pular para o atendimento</a>
       <header ref={headerRef} className="app-header">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
@@ -272,7 +276,7 @@ export function WaiterPortal() {
           )}
         </div>
       </header>
-      <main id="waiter-content" tabIndex={-1} className="mx-auto max-w-5xl outline-none">
+      <main id="waiter-content" tabIndex={-1} className="waiter-scroll outline-none"><div className="mx-auto max-w-5xl">
         {!isSupabaseConfigured && (
           <div className="mx-3 mt-3 space-y-2 sm:mx-4" role="status">
             <p className="rounded bg-amber-50 px-3 py-2 text-base text-amber-900">Demonstração local: pedidos não são sincronizados com outros aparelhos.</p>
@@ -280,6 +284,7 @@ export function WaiterPortal() {
         )}
         {/* Sem internet ou servidor sem responder: os pedidos não chegam à produção até voltar */}
         {identified && <ConnectionBanner className="mx-3 mt-3 rounded-md sm:mx-4" />}
+        {waitingOrders.length > 0 && <p role="status" className="mx-3 mt-3 rounded-md bg-amber-50 px-3 py-2 text-base text-amber-900 sm:mx-4">Aguardando internet para enviar: {[...new Set(waitingOrders.map((o) => o.label))].join(', ')}. O pedido está guardado e sai sozinho. Não lance de novo.</p>}
         {error && <p role="alert" className="mx-3 mt-3 rounded bg-rose-50 px-3 py-2 text-base text-rose-800 sm:mx-4">{error}</p>}
         <WaiterModule dedicated settings={
           <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
@@ -287,7 +292,7 @@ export function WaiterPortal() {
             <button type="button" className="flex min-h-[56px] w-full items-center gap-3 px-4 text-left text-[17px] text-ink" disabled={busy} onClick={() => void leave()}><LogOut className="h-5 w-5" aria-hidden="true" /><span className="flex-1">{isManager ? 'Voltar ao painel' : 'Sair da conta'}</span></button>
           </div>
         } />
-      </main>
+      </div></main>
     </div>
   );
 }
