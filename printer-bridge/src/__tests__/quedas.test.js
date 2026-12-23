@@ -142,6 +142,7 @@ describe('impressora nas quedas', () => {
     expect(bank.jobs.some((j) => j.status === 'FAILED')).toBe(false);
     await openPrinter();
     await settle(() => bank.jobs.every((j) => j.status === 'PRINTED'));
+    await settle(() => received.length === 2); // a impressora de mentira anota ao fechar a conexao
     expect(printedNumbers().sort()).toEqual([1, 2]);
     w.running = false;
   });
