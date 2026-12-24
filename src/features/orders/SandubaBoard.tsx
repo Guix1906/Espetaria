@@ -14,6 +14,7 @@ import type { DeliveryOrder, Tab } from '../../types/domain';
 import type { LiveBoardProps } from '../admin/LiveBoard';
 import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
+import { NewOrderButton } from './NewOrderButton';
 import { byReadyTime, deadline, isReadyColumn, orderStage, sendLabel, tabStage } from './orderBoard';
 
 const LEVEL = {
@@ -201,7 +202,8 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
   return (
     <div className="space-y-3">
       {searchSlot && createPortal(searchField, searchSlot)}
-      <div className={`flex flex-wrap items-center gap-3 ${awaiting.length > 0 ? '' : '2xl:hidden'}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <NewOrderButton label="Lançar entrega ou retirada" className="btn-secondary min-h-[40px] px-3.5" />
         <div className={`min-w-0 flex-1 sm:max-w-sm ${searchSlot ? '2xl:hidden' : ''}`}>{searchField}</div>
         {awaiting.length > 0 && (
           <button type="button" onClick={go ? () => go('delivery') : undefined} className="min-h-[40px] rounded-md bg-amber-50 px-3 text-sm font-semibold text-amber-900">

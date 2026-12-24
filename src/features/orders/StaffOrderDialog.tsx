@@ -1,0 +1,359 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bike, Check, CheckCircle2, Copy, MessageCircle, Minus, Pencil, Plus, Search, ShoppingBag, Store, Trash2, X, type LucideIcon } from 'lucide-react';
+import { Dialog } from '../../components/ui/Dialog';
+import { extrasFor } from '../../lib/extras';
+import { cashbackForOrder } from '../loyalty/loyalty';
+import { useLoyalty } from '../loyalty/LoyaltyNotice';
+import { formatBRL, formatDoneness } from '../../lib/formatters';
+import { flavorLabel, flavorPrice, pizzaSizesFor } from '../../lib/pizza';
+import { getProductAvailability, productFlavors } from '../../lib/productAvailability';
+import { publicAppUrl } from '../../lib/publicUrl';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { syncService } from '../../lib/syncService';
+import { generateId } from '../../lib/utils';
+import { buildWhatsAppLink } from '../../lib/whatsapp';
+import { useCartStore, type CartItem } from '../../stores/useCartStore';
+import { useDeliveryStore } from '../../stores/useDeliveryStore';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useShiftStore } from '../../stores/useShiftStore';
+import { useStockStore } from '../../stores/useStockStore';
+import type { Product } from '../../types/domain';
+import { PizzaSheet } from '../pizza/PizzaSheet';
+import { WaiterDonenessModal } from '../waiter/WaiterDonenessModal';
+import { EMPTY_FORM, customerMessage, maskPhoneInput, missingField, orderTotals, phoneDigits, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType, type StaffPayment } from './staffOrder';
+
+/** Rascunho próprio no carrinho do sistema: fecha sem querer e os itens continuam lá. */
+const CART = 'pedido-pelo-painel';
+const KEY = 'ponto_pedido_painel_chave';
+const EMPTY: CartItem[] = [];
+const FIELD = 'mt-1 h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base text-ink sm:text-sm';
+const TYPES: { id: StaffOrderType; label: string; icon: LucideIcon }[] = [
+  { id: 'DELIVERY', label: 'Entrega', icon: Bike },
+  { id: 'PICKUP', label: 'Retirada', icon: ShoppingBag },
+  { id: 'LOCAL', label: 'Consumo no local', icon: Store },
+];
+
+/** Uma chave por pedido, guardada até ele ser confirmado: tocar de novo depois de a internet cair não duplica. */
+function orderKey(renew = false): string {
+  try {
+    const saved = renew ? null : sessionStorage.getItem(KEY);
+    if (saved) return saved;
+    const key = generateId();
+    sessionStorage.setItem(KEY, key);
+    return key;
+  } catch { return generateId(); }
+}
+
+/** Último endereço (ou só o nome) de quem já comprou, pelo WhatsApp. */
+async function findCustomer(phone: string): Promise<Partial<StaffOrderForm> | null> {
+  const { data } = await supabase.from('delivery_orders')
+    .select('customer_name, order_type, address_street, address_number, address_neighborhood, address_complement, address_reference')
+    .in('phone', [phone, `55${phone}`]).order('created_at', { ascending: false }).limit(5);
+  const last = data?.find((o) => o.order_type === 'DELIVERY') ?? data?.[0];
+  if (last) {
+    return { name: last.customer_name ?? '', street: last.address_street ?? '', number: last.address_number ?? '', neighborhood: last.address_neighborhood ?? '',
+      complement: last.address_complement ?? '', reference: last.address_reference ?? '' };
+  }
+  const { data: known } = await supabase.from('customers').select('name').eq('phone', phone).limit(1).maybeSingle();
+  return known?.name ? { name: known.name } : null;
+}
+
+/** Lançar no painel o pedido que chegou pelo WhatsApp: entrega, retirada ou consumo no local. */
+export function StaffOrderDialog({ initialType = 'DELIVERY', onClose }: { initialType?: StaffOrderType; onClose: () => void }) {
+  const { products, categories: allCategories } = useStockStore();
+  const stock = useStockStore((s) => s.dailyPrepStock);
+  const settings = useSettingsStore((s) => s.settings);
+  const shiftOpen = useShiftStore((s) => s.currentShift?.status === 'ABERTO');
+  const cart = useCartStore((s) => s.tableCarts[CART]) ?? EMPTY;
+  const { addItem, updateQuantity, updateItem, removeItem, clearCart, restoreItems } = useCartStore.getState();
+
+  const [form, setForm] = useState<StaffOrderForm>({ ...EMPTY_FORM, type: initialType });
+  const [zones, setZones] = useState<{ name: string; fee: number }[]>([]);
+  const [category, setCategory] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [picking, setPicking] = useState<{ product: Product; item?: CartItem } | null>(null);
+  const [known, setKnown] = useState<string | null>(null);
+  const [useCashback, setUseCashback] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<StaffOrderResult | null>(null);
+  const [copied, setCopied] = useState(false);
+  const set = (change: Partial<StaffOrderForm>) => { setForm((f) => ({ ...f, ...change })); setError(null); };
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) { setZones(useDeliveryStore.getState().zones); return; }
+    void supabase.from('delivery_zones').select('name, fee').eq('active', true).order('name')
+      .then(({ data }) => { if (data) setZones(data.map((z) => ({ name: z.name, fee: Number(z.fee) }))); });
+  }, []);
+
+  // Cliente conhecido: preenche nome e endereço, sem apagar o que a atendente já digitou
+  const phone = phoneDigits(form.phone);
+  useEffect(() => {
+    setKnown(null);
+    if (!isSupabaseConfigured || phone.length < 10) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void findCustomer(phone).then((found) => {
+        if (!alive || !found) return;
+        setKnown(found.street ? 'Cliente conhecido: confira o endereço.' : 'Cliente conhecido.');
+        setForm((f) => {
+          const next = { ...f, name: f.name || found.name || '' };
+          return f.street || f.number || f.neighborhood ? next : { ...next, street: found.street ?? '', number: found.number ?? '', neighborhood: found.neighborhood ?? '', complement: f.complement || (found.complement ?? ''), reference: f.reference || (found.reference ?? '') };
+        });
+      }, () => undefined);
+    }, 400);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [phone]);
+
+  const { cashback } = useLoyalty(form.phone);
+  const fee = form.type === 'DELIVERY' ? zones.find((z) => z.name === form.neighborhood)?.fee ?? 0 : 0;
+  const subtotal = orderTotals(cart, 0).subtotal;
+  const cashbackAvailable = form.type !== 'LOCAL' && cashback ? cashbackForOrder(cashback.balance, subtotal, cashback.minUse) : 0;
+  const totals = orderTotals(cart, fee, useCashback ? cashbackAvailable : 0);
+  const zoneNames = useMemo(() => zones.map((z) => z.name), [zones]);
+  const missing = missingField(form, cart, totals, zoneNames, Number(settings.min_delivery_order ?? 0));
+
+  const active = useMemo(() => products.filter((p) => p.active), [products]);
+  const categories = useMemo(() => [...allCategories].filter((c) => c.active && active.some((p) => p.category_id === c.id)).sort((a, b) => a.display_order - b.display_order), [allCategories, active]);
+  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const term = plain(query.trim());
+  const current = category ?? categories[0]?.id;
+  const shown = active.filter((p) => (term ? plain(p.name).includes(term) : p.category_id === current)).sort((a, b) => a.display_order - b.display_order);
+  const sizesOf = (p: Product) => pizzaSizesFor(p, allCategories, settings.pizza_sizes);
+  const isOut = (p: Product) => !getProductAvailability(p, stock.find((s) => s.product_id === p.id)).isAvailable;
+
+  const tryCart = (action: () => void): string | null => {
+    try { action(); setError(null); return null; }
+    catch (e) { const message = e instanceof Error ? e.message : 'Não foi possível adicionar o item.'; setError(message); return message; }
+  };
+  const pick = (p: Product) => {
+    if (sizesOf(p).length || p.allows_doneness || productFlavors(p.description).length || extrasFor(p, settings.menu_extras).length || /suco|jarra/i.test(p.name)) setPicking({ product: p });
+    else tryCart(() => addItem(CART, p, 1));
+  };
+
+  const payments: { id: StaffPayment; label: string; hint: string }[] = [
+    { id: 'DINHEIRO', label: 'Dinheiro', hint: form.type === 'DELIVERY' ? 'Paga ao entregador' : 'Paga na retirada' },
+    { id: 'CARTAO_ENTREGA', label: 'Cartão', hint: form.type === 'DELIVERY' ? 'Maquininha na entrega' : 'Maquininha na retirada' },
+    { id: 'PIX_OK', label: 'PIX já recebido', hint: 'Comprovante conferido' },
+    ...(settings.pix_auto_enabled ? [{ id: 'PIX_LINK' as const, label: 'PIX pelo link', hint: 'Vai para a cozinha quando pagar' }] : []),
+  ];
+
+  const send = async () => {
+    if (sending) return;
+    if (missing) { setError(missing); return; }
+    setSending(true);
+    setError(null);
+    try {
+      const { data, error: refused } = await supabase.rpc('place_staff_order', { p_order: staffOrderPayload(form, cart, orderKey(), totals.cashback) });
+      if (refused) {
+        const offline = /fetch|network|timeout|abort|load failed/i.test(refused.message);
+        throw new Error(offline ? 'Sem resposta do servidor. Confira a internet e toque de novo: o pedido não sai repetido.' : refused.message);
+      }
+      const result = data as StaffOrderResult;
+      setDone({ ...result, total: Number(result.total) });
+      clearCart(CART);
+      orderKey(true);
+      if (form.type === 'LOCAL') void syncService.hydrateAll(); else void useDeliveryStore.getState().pollDeliveryOrders();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível lançar o pedido.');
+    } finally { setSending(false); }
+  };
+
+  // Consumo no local é comanda: não tem página de acompanhamento
+  const link = done?.id && form.type !== 'LOCAL' ? `${publicAppUrl()}/#/pedido/${done.id}` : null;
+  const restart = () => { setDone(null); setForm({ ...EMPTY_FORM, type: form.type }); setUseCashback(false); setKnown(null); setCopied(false); setError(null); };
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
+
+  const input = (key: 'name' | 'street' | 'number' | 'complement' | 'reference', label: string, className = '', placeholder = '') => (
+    <label className={`block text-sm text-ink-secondary ${className}`}>{label}
+      <input className={FIELD} value={form[key]} placeholder={placeholder} autoComplete="off" onChange={(e) => set({ [key]: e.target.value })} />
+    </label>
+  );
+
+  return (
+    <Dialog label="Novo pedido" onClose={onClose}>
+      <div className="dialog-panel flex h-full w-full max-w-[1180px] flex-col !overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <div className="min-w-0"><h2 className="font-semibold text-ink">Novo pedido</h2><p className="truncate text-sm text-ink-muted">Para lançar o que o cliente pediu pelo WhatsApp ou telefone.</p></div>
+          <button type="button" onClick={onClose} className="btn-ghost h-11 w-11 shrink-0 px-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
+        </div>
+
+        {done ? (
+          <div className="flex-1 overflow-y-auto p-5">
+            <div className="mx-auto max-w-lg space-y-4 py-6 text-center" role="status">
+              <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-700" aria-hidden="true" />
+              <h3 className="font-semibold text-ink">Pedido #{done.order_number} {done.awaiting_payment ? 'esperando o PIX' : 'lançado'}</h3>
+              <p className="text-ink-secondary">
+                {done.duplicate ? 'Este pedido já tinha entrado antes de a internet cair. Confira os itens dele na lista.'
+                  : done.awaiting_payment ? `Mande o link para ${form.name.trim().split(' ')[0]} pagar ${formatBRL(done.total)}. A cozinha recebe assim que o pagamento cair. Sem pagamento em ${settings.pix_auto_minutes ?? 30} minutos, ele é cancelado sozinho.`
+                  : form.type === 'LOCAL' ? `Já foi para a cozinha. Total de ${formatBRL(done.total)}, para receber no caixa: ele está em Salão, na aba Consumo local.`
+                  : `Já foi para a cozinha. Total de ${formatBRL(done.total)}.`}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+                <a className={`${done.awaiting_payment ? 'btn-primary' : 'btn-secondary'} min-h-[48px] px-4`} href={buildWhatsAppLink(form.phone, customerMessage(form, done, link))} target="_blank" rel="noreferrer">
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />{done.awaiting_payment ? 'Mandar o link no WhatsApp' : 'Avisar no WhatsApp'}</a>
+                {link && <button type="button" className="btn-secondary min-h-[48px] px-4" onClick={() => { void navigator.clipboard?.writeText(link).then(() => setCopied(true)); }}>
+                  {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}{copied ? 'Link copiado' : 'Copiar o link'}</button>}
+              </div>
+              <div className="flex justify-center gap-2 border-t border-line pt-4">
+                <button type="button" className="btn-ghost" onClick={onClose}>Fechar</button>
+                <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={restart}><Plus className="h-4 w-4" aria-hidden="true" />Lançar outro</button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_430px] lg:overflow-hidden">
+            {/* Cardápio */}
+            <section aria-label="Cardápio" className="flex min-h-0 flex-col border-b border-line p-4 lg:border-b-0 lg:border-r">
+              <label className="relative block">
+                <span className="sr-only">Buscar item</span>
+                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-ink-muted" aria-hidden="true" />
+                <input type="search" className={`${FIELD} !mt-0 pl-9`} placeholder="Buscar item" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+              <div className="mt-3 flex shrink-0 gap-1.5 overflow-x-auto pb-1.5 lg:flex-wrap lg:overflow-visible" aria-label="Categorias">
+                {categories.map((c) => (
+                  <button key={c.id} type="button" aria-pressed={!term && c.id === current} onClick={() => { setCategory(c.id); setQuery(''); }} className="choice h-10 shrink-0 whitespace-nowrap px-3">{c.name}</button>
+                ))}
+              </div>
+              <ul className="mt-2 grid max-h-[46vh] grid-cols-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:max-h-none lg:min-h-0 lg:flex-1">
+                {shown.map((p) => {
+                  const sizes = sizesOf(p);
+                  const out = isOut(p);
+                  const count = cart.filter((i) => i.product.id === p.id).reduce((s, i) => s + i.quantity, 0);
+                  return (
+                    <li key={p.id}>
+                      <button type="button" disabled={out} onClick={() => pick(p)} className="flex min-h-[60px] w-full items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left hover:border-brand-400 disabled:opacity-50">
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[15px] font-semibold leading-tight text-ink">{sizes.length ? flavorLabel(p.name) : p.name}</span>
+                          <span className="mt-0.5 block text-sm text-ink-muted">{out ? 'Esgotado' : sizes.length > 1 ? 'Escolher tamanho' : formatBRL(sizes[0] ? flavorPrice(sizes[0], p)! : p.price)}</span>
+                        </span>
+                        {count > 0 ? <span className="flex h-7 min-w-[28px] items-center justify-center rounded bg-brand-500 px-1.5 font-mono text-sm font-bold text-white">{count}</span> : <Plus className="h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />}
+                      </button>
+                    </li>
+                  );
+                })}
+                {shown.length === 0 && <li className="py-8 text-center text-sm text-ink-muted sm:col-span-2">Nenhum item encontrado.</li>}
+              </ul>
+            </section>
+
+            {/* Pedido */}
+            <section aria-label="Dados do pedido" className="flex min-h-0 flex-col bg-surface-soft">
+              <div className="min-h-0 flex-1 space-y-5 p-4 lg:overflow-y-auto">
+                <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tipo do pedido">
+                  {TYPES.map(({ id, label, icon: Icon }) => (
+                    <button key={id} type="button" aria-pressed={form.type === id} onClick={() => set({ type: id })} className="choice min-h-[60px] flex-col px-1 text-center leading-tight"><Icon className="h-5 w-5" aria-hidden="true" />{label}</button>
+                  ))}
+                </div>
+
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block text-sm text-ink-secondary">WhatsApp
+                      <input className={FIELD} type="tel" inputMode="tel" autoComplete="off" placeholder="(99) 90000-0000" value={maskPhoneInput(form.phone)} onChange={(e) => set({ phone: e.target.value })} />
+                    </label>
+                    {input('name', 'Nome')}
+                  </div>
+                  {known && <p role="status" className="text-sm font-semibold text-emerald-800">{known}</p>}
+                  {form.type === 'DELIVERY' && (
+                    <>
+                      <label className="block text-sm text-ink-secondary">Bairro
+                        <select className={FIELD} value={form.neighborhood} onChange={(e) => set({ neighborhood: e.target.value })}>
+                          <option value="">Escolha</option>
+                          {zones.map((z) => <option key={z.name} value={z.name}>{z.name} · {formatBRL(z.fee)}</option>)}
+                        </select>
+                      </label>
+                      <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">{input('street', 'Rua')}{input('number', 'Número')}</div>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{input('complement', 'Complemento (opcional)')}{input('reference', 'Referência (opcional)')}</div>
+                    </>
+                  )}
+                  <label className="block text-sm text-ink-secondary">{form.type === 'DELIVERY' ? 'Recado para o entregador (opcional)' : form.type === 'PICKUP' ? 'Recado do pedido (opcional)' : 'Observação para a cozinha (opcional)'}
+                    <input className={FIELD} value={form.notes} maxLength={300} autoComplete="off" onChange={(e) => set({ notes: e.target.value })} />
+                  </label>
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between"><h3 className="!text-base font-semibold text-ink">Itens</h3>
+                    {cart.length > 0 && <button type="button" className="text-sm font-semibold text-rose-700 hover:underline" onClick={() => clearCart(CART)}>Limpar</button>}</div>
+                  {cart.length === 0 ? <p className="rounded-md border border-dashed border-line-strong px-3 py-5 text-center text-sm text-ink-muted">Toque nos itens do cardápio.</p> : (
+                    <ul className="divide-y divide-line rounded-md border border-line bg-surface">
+                      {cart.map((i) => (
+                        <li key={i.id} className="px-3 py-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="min-w-0 text-[15px] font-semibold leading-snug text-ink">{i.product.name}
+                              {(i.doneness || i.notes) && <span className="block text-sm font-normal text-ink-secondary">{[i.doneness && formatDoneness(i.doneness), i.notes].filter(Boolean).join(' · ')}</span>}</p>
+                            <span className="shrink-0 font-mono text-sm text-ink">{formatBRL(i.product.price * i.quantity)}</span>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between">
+                            <div className="flex items-center rounded-md border border-line-strong">
+                              <button type="button" className="flex h-9 w-10 items-center justify-center" onClick={() => updateQuantity(CART, i.id, -1)} aria-label={`Tirar 1 ${i.product.name}`}><Minus className="h-4 w-4" /></button>
+                              <output className="min-w-[1.75rem] text-center font-mono text-sm font-bold">{i.quantity}</output>
+                              <button type="button" className="flex h-9 w-10 items-center justify-center" onClick={() => tryCart(() => updateQuantity(CART, i.id, 1))} aria-label={`Mais 1 ${i.product.name}`}><Plus className="h-4 w-4" /></button>
+                            </div>
+                            <div className="flex">
+                              <button type="button" className="flex h-9 items-center gap-1 px-2 text-sm font-semibold text-ink-secondary" onClick={() => setPicking({ product: i.product, item: i })}><Pencil className="h-3.5 w-3.5" aria-hidden="true" />Alterar</button>
+                              <button type="button" className="flex h-9 w-9 items-center justify-center text-ink-muted" onClick={() => removeItem(CART, i.id)} aria-label={`Remover ${i.product.name}`}><Trash2 className="h-4 w-4" /></button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {form.type === 'LOCAL' ? <p className="rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">Abre uma comanda no nome do cliente. O pagamento é no caixa.</p> : (
+                  <div>
+                    <h3 className="mb-2 !text-base font-semibold text-ink">Pagamento</h3>
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Forma de pagamento">
+                      {payments.map((p) => (
+                        <button key={p.id} type="button" aria-pressed={form.payment === p.id} onClick={() => set({ payment: p.id })} className="choice min-h-[56px] flex-col !items-start !gap-0 px-3 py-2 text-left">
+                          {p.label}<span className="text-xs font-normal text-ink-muted">{p.hint}</span></button>
+                      ))}
+                    </div>
+                    {form.payment === 'DINHEIRO' && <label className="mt-3 block text-sm text-ink-secondary">Troco para (opcional)
+                      <input className={FIELD} inputMode="decimal" placeholder="Ex.: 50" value={form.changeFor} onChange={(e) => set({ changeFor: e.target.value.replace(/[^\d,.]/g, '') })} /></label>}
+                    {cashbackAvailable > 0 && <label className="mt-3 flex cursor-pointer items-center gap-2.5 rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
+                      <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={useCashback} onChange={(e) => setUseCashback(e.target.checked)} />Usar o cashback do cliente: {formatBRL(cashbackAvailable)} de desconto</label>}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2 border-t border-line bg-surface p-4">
+                {(fee > 0 || totals.cashback > 0) && <p className="flex justify-between text-sm text-ink-muted"><span>Itens {formatBRL(totals.subtotal)}{fee > 0 && ` + entrega ${formatBRL(fee)}`}{totals.cashback > 0 && ` − cashback ${formatBRL(totals.cashback)}`}</span></p>}
+                <p className="flex items-baseline justify-between"><span className="font-semibold text-ink">Total</span><span className="font-mono text-2xl font-bold text-ink">{formatBRL(totals.total)}</span></p>
+                {!shiftOpen && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Abra o turno para lançar pedidos.</p>}
+                {error && <p ref={errorRef} role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
+                <button type="button" onClick={() => void send()} disabled={sending || !shiftOpen} className="btn-primary min-h-[52px] w-full text-base">{sending ? 'Lançando...' : form.payment === 'PIX_LINK' && form.type !== 'LOCAL' ? 'Lançar e gerar o link' : 'Lançar pedido'}</button>
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+
+      {picking && sizesOf(picking.product).length > 0 && (
+        <PizzaSheet key={picking.item?.id ?? picking.product.id} product={picking.product} initial={picking.item ? { quantity: picking.item.quantity, notes: picking.item.notes } : undefined} onClose={() => setPicking(null)}
+          onAdd={(pizza, quantity, notes) => {
+            const old = picking.item;
+            if (old) removeItem(CART, old.id);
+            const problem = tryCart(() => addItem(CART, pizza, quantity, null, notes));
+            if (problem && old) restoreItems(CART, [old]);
+            return problem;
+          }} />
+      )}
+      <WaiterDonenessModal
+        product={picking?.product ?? null}
+        isOpen={!!picking && sizesOf(picking.product).length === 0}
+        onClose={() => setPicking(null)}
+        initial={picking?.item ? { doneness: picking.item.doneness, notes: picking.item.notes, quantity: picking.item.quantity } : undefined}
+        onConfirm={(doneness, notes, quantity, lines, product) => {
+          if (!picking) return;
+          const chosen = product ?? picking.product;
+          tryCart(() => {
+            if (picking.item) updateItem(CART, picking.item.id, { doneness, notes, quantity, product: chosen });
+            else if (lines?.length) lines.filter((l) => l.quantity > 0).forEach((l) => addItem(CART, chosen, l.quantity, l.doneness, l.notes ?? notes));
+            else addItem(CART, chosen, quantity, doneness, notes);
+          });
+        }}
+      />
+    </Dialog>
+  );
+}

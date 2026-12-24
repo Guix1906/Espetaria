@@ -1,0 +1,105 @@
+/** Pedido lançado no painel pela atendente (cliente que pediu pelo WhatsApp). Regras puras e testadas. */
+import type { CartItem } from '../../stores/useCartStore';
+import type { DeliveryPaymentMethod } from '../../types/domain';
+
+export type StaffOrderType = 'DELIVERY' | 'PICKUP' | 'LOCAL';
+/** PIX_LINK: o cliente paga pelo link e só então vai para a cozinha. PIX_OK: comprovante já conferido. */
+export type StaffPayment = 'DINHEIRO' | 'CARTAO_ENTREGA' | 'PIX_LINK' | 'PIX_OK';
+
+export interface StaffOrderForm {
+  type: StaffOrderType;
+  phone: string;
+  name: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  complement: string;
+  reference: string;
+  notes: string;
+  payment: StaffPayment | null;
+  changeFor: string;
+}
+
+export const EMPTY_FORM: StaffOrderForm = {
+  type: 'DELIVERY', phone: '', name: '', street: '', number: '', neighborhood: '', complement: '', reference: '', notes: '', payment: null, changeFor: '',
+};
+
+/** Só dígitos, sem o 55 do Brasil. */
+export const phoneDigits = (value: string) => value.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+
+/** "(99) 98409-9309" enquanto digita. */
+export function maskPhoneInput(value: string): string {
+  const d = phoneDigits(value).slice(0, 11);
+  if (d.length <= 2) return d;
+  const cut = d.length > 10 ? 7 : 6;
+  return `(${d.slice(0, 2)}) ${d.slice(2, cut)}${d.length > cut ? `-${d.slice(cut)}` : ''}`;
+}
+
+export const parseMoney = (value: string): number | null => {
+  const clean = value.trim().replace(/[R$\s]/g, '');
+  if (!clean) return null;
+  const n = Number(clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean);
+  return Number.isFinite(n) ? n : NaN;
+};
+
+export interface Totals { subtotal: number; fee: number; cashback: number; total: number }
+
+const cents = (v: number) => Math.round(v * 100) / 100;
+export function orderTotals(items: Pick<CartItem, 'product' | 'quantity'>[], fee: number, cashback = 0): Totals {
+  const subtotal = cents(items.reduce((s, i) => s + i.product.price * i.quantity, 0));
+  return { subtotal, fee, cashback, total: cents(subtotal + fee - cashback) };
+}
+
+/** O que falta para poder enviar; null = tudo certo. A ordem é a da tela, de cima para baixo. */
+export function missingField(form: StaffOrderForm, items: unknown[], totals: Totals, zones: string[], minDelivery: number): string | null {
+  if (!items.length) return 'Escolha pelo menos um item.';
+  const phone = phoneDigits(form.phone);
+  if (phone.length < 10 || phone.length > 11) return 'Confira o WhatsApp do cliente, com DDD.';
+  if (form.name.trim().length < 2) return 'Informe o nome do cliente.';
+  if (form.type === 'DELIVERY') {
+    if (!zones.includes(form.neighborhood)) return 'Escolha o bairro.';
+    if (form.street.trim().length < 3) return 'Informe a rua.';
+    if (!form.number.trim()) return 'Informe o número da casa (ou S/N).';
+    if (totals.subtotal < minDelivery) return `O pedido mínimo para entrega é de R$ ${minDelivery.toFixed(2).replace('.', ',')}, sem contar a taxa.`;
+  }
+  if (form.type === 'LOCAL') return null;
+  if (!form.payment) return 'Escolha a forma de pagamento.';
+  if (form.payment === 'DINHEIRO') {
+    const change = parseMoney(form.changeFor);
+    if (change !== null && !(change >= totals.total)) return 'O troco precisa ser para um valor maior que o total.';
+  }
+  return null;
+}
+
+/** Corpo da RPC place_staff_order. O preço quem calcula é o banco. */
+export function staffOrderPayload(form: StaffOrderForm, items: CartItem[], key: string, cashback = 0) {
+  const delivery = form.type === 'DELIVERY';
+  const method: DeliveryPaymentMethod | undefined = form.type === 'LOCAL' || !form.payment ? undefined : form.payment === 'PIX_LINK' || form.payment === 'PIX_OK' ? 'PIX' : form.payment;
+  const change = form.payment === 'DINHEIRO' ? parseMoney(form.changeFor) : null;
+  return {
+    order_type: form.type,
+    idempotency_key: key,
+    customer_name: form.name.trim(),
+    phone: phoneDigits(form.phone),
+    notes: form.notes.trim() || null,
+    ...(delivery ? {
+      address_street: form.street.trim(), address_number: form.number.trim(), address_neighborhood: form.neighborhood,
+      address_complement: form.complement.trim() || null, address_reference: form.reference.trim() || null,
+    } : {}),
+    ...(method ? { payment_method: method, pix_received: form.payment === 'PIX_OK', cash_change_for: change } : {}),
+    ...(cashback > 0 && form.type !== 'LOCAL' ? { cashback } : {}),
+    items: items.map((i) => ({ product_id: i.product.id, quantity: i.quantity, doneness: i.doneness, notes: i.notes, pizza: i.product.pizza, extras: i.product.extras })),
+  };
+}
+
+export interface StaffOrderResult { id?: string; order_number: number; total: number; awaiting_payment: boolean; duplicate: boolean }
+
+/** Mensagem pronta para a atendente mandar ao cliente. */
+export function customerMessage(form: StaffOrderForm, result: StaffOrderResult, link: string | null): string {
+  const first = form.name.trim().split(/\s+/)[0] ?? '';
+  const total = `R$ ${result.total.toFixed(2).replace('.', ',')}`;
+  const head = `Olá, ${first}! Seu pedido #${result.order_number} no Sanduba do Del ficou em ${total}.`;
+  if (result.awaiting_payment) return `${head} Para confirmar, pague por aqui: ${link}`;
+  if (!link) return `${head} Já está em preparo.`;
+  return `${head} Já está em preparo. Acompanhe por aqui: ${link}`;
+}

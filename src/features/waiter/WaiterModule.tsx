@@ -12,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useShallow } from 'zustand/react/shallow';
 import { TableDrawer } from './TableDrawer';
 import { WaiterFooter } from './WaiterFooter';
+import { NewOrderButton } from '../orders/NewOrderButton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -316,6 +317,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
           <div className="space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-ink-muted">Pedidos do cardápio digital para comer aqui. Toque no cliente para ver o pedido, acrescentar itens ou cobrar.</p>
+              <NewOrderButton type="LOCAL" label="Novo consumo local" />
               <div className="w-full sm:w-64 sm:shrink-0">
                 <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar cliente" placeholder="Nome ou WhatsApp" className="w-full" />
               </div>
