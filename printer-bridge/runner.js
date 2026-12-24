@@ -19,7 +19,7 @@ let relaunch = false; // runner.js/updater.js mudou: abre um supervisor novo e e
 /** Abre o supervisor novo (mesma janela/log) e encerra este. */
 function relaunchSupervisor() {
   log('Supervisor atualizado. Abrindo a versão nova...');
-  spawn(process.execPath, [path.join(__dirname, 'runner.js')], { cwd: __dirname, stdio: 'inherit', detached: true }).unref();
+  spawn(process.execPath, [path.join(__dirname, 'runner.js')], { cwd: __dirname, stdio: 'inherit', detached: true, windowsHide: true }).unref();
   setTimeout(() => process.exit(0), 500);
 }
 
@@ -29,6 +29,9 @@ function startWorker() {
   child = spawn(process.execPath, [path.join(__dirname, 'src', 'index.js')], {
     stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     cwd: __dirname,
+    // Depois de se atualizar, o supervisor fica sem janela e o Windows abria uma janela preta para o programa,
+    // que voltava sempre que alguém fechava (23/12)
+    windowsHide: true,
   });
   const me = child;
   setTimeout(() => { if (child === me) freshUpdate = false; }, HEALTHY_AFTER_MS);
