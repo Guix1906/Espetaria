@@ -41,6 +41,18 @@ export function encodeCp850(text) {
 }
 
 /**
+ * Tamanhos de letra: pontos de largura e altura, e o byte do GS !. 4 e 5 usam a letra B da impressora (9 x 17)
+ * dobrada: um degrau (~25%) abaixo de 2 e 3, que a letra A não tem.
+ */
+export const SIZES = {
+  1: { w: 12, h: 24, gs: 0x00 },
+  2: { w: 24, h: 48, gs: 0x11 },
+  3: { w: 12, h: 48, gs: 0x01 },
+  4: { w: 18, h: 34, gs: 0x11, fontB: true },
+  5: { w: 9, h: 34, gs: 0x01, fontB: true },
+};
+
+/**
  * Builder fluente. Guarda também uma versão texto (para modo simulação/log).
  */
 export class Receipt {
@@ -65,12 +77,19 @@ export class Receipt {
     return this;
   }
 
-  /** size: 1 normal, 2 dupla altura+largura */
+  /** size: 1 normal, 2 dupla altura+largura, 3 só altura dupla; 4 e 5 = iguais a 2 e 3, um pouco menores */
   size(n = 1) {
+    const wasB = Boolean(SIZES[this.currentSize]?.fontB);
+    const { gs = 0x00, fontB = false } = SIZES[n] || {};
     this.currentSize = n;
-    const v = n === 2 ? 0x11 : n === 3 ? 0x01 : 0x00; // 3 = só altura dupla
-    this.bytes.push(GS, 0x21, v);
+    if (fontB !== wasB) this.bytes.push(ESC, 0x4d, fontB ? 1 : 0);
+    this.bytes.push(GS, 0x21, gs);
     return this;
+  }
+
+  /** Quantas letras cabem na linha no tamanho dado. */
+  fits(n = this.currentSize) {
+    return Math.floor((this.columns * 12) / (SIZES[n]?.w || 12));
   }
 
   /** Inverte cores (texto branco em fundo preto) — destaque para cancelamentos. */
@@ -81,7 +100,7 @@ export class Receipt {
   }
 
   line(text = '') {
-    const width = this.currentSize === 2 ? Math.floor(this.columns / 2) : this.columns;
+    const width = this.fits();
     for (const chunk of wrap(String(text), width)) {
       this.bytes.push(...encodeCp850(chunk), 0x0a);
       this.textLines.push(this.formatForText(chunk, width));
@@ -126,21 +145,22 @@ export class Receipt {
 
   /** Texto dentro de uma moldura de linhas, centralizado. */
   boxed(text, { size = 3 } = {}) {
-    const inner = this.columns - 2;
+    const edge = this.columns - 2;
+    const inner = this.fits(size) - 2;
     const content = wrap(String(text), inner - 2);
     const saved = this.currentAlign;
-    this.align('left').size(1).line(`┌${'─'.repeat(inner)}┐`);
+    this.align('left').size(1).line(`┌${'─'.repeat(edge)}┐`);
     for (const chunk of content) {
       const left = Math.floor((inner - chunk.length) / 2);
       this.size(size).bold().line(`│${' '.repeat(left)}${chunk}${' '.repeat(inner - left - chunk.length)}│`).bold(false).size(1);
     }
-    this.line(`└${'─'.repeat(inner)}┘`);
+    this.line(`└${'─'.repeat(edge)}┘`);
     return this.align(saved);
   }
 
   /** Faixa preta de largura inteira com o texto centralizado. */
   banner(text, { size = 1 } = {}) {
-    const width = size === 2 ? Math.floor(this.columns / 2) : this.columns;
+    const width = this.fits(size);
     const t = String(text).slice(0, width);
     const left = Math.floor((width - t.length) / 2);
     const saved = this.currentAlign;
@@ -150,7 +170,8 @@ export class Receipt {
 
   /** Duas colunas: texto à esquerda, valor à direita. */
   pair(left, right) {
-    const space = Math.max(1, this.columns - left.length - right.length);
+    const width = this.currentSize === 2 ? this.columns : this.fits();
+    const space = Math.max(1, width - left.length - right.length);
     return this.line(left + ' '.repeat(space) + right);
   }
 

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../src/config.js';
 import { buildTicket } from '../src/tickets.js';
+import { SIZES } from '../src/escpos.js';
 
 const sharp = createRequire(path.resolve('package.json'))('sharp');
 const QR = createRequire(path.resolve('package.json'))('qrcode');
@@ -62,8 +63,9 @@ for (const l of receipt.styled) {
     }
     y += lh2; continue;
   }
-  const sx = l.size === 2 ? 2 : 1, sy = l.size === 2 || l.size === 3 ? 2 : 1;
-  const lh = CHH * sy;
+  const m = SIZES[l.size] || SIZES[1];
+  const sx = m.w / CW, sy = m.h / CHH;
+  const lh = m.h;
   const text = l.text ?? '';
   const width = text.length * CW * sx;
   const x = l.align === 'center' ? (W - width) / 2 : l.align === 'right' ? W - width : 0;

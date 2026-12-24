@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../config.js';
 import { buildTicket, etaRange, formatPhone, hasDrink, mapsUrl } from '../tickets.js';
+import { SIZES } from '../escpos.js';
 import { PrintWorker } from '../worker.js';
 
 const sanduba = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null, deliveryEta: '40–55 min', pickupEta: '30–40 min', city: 'LAGO DA PEDRA - MA' };
@@ -12,6 +13,8 @@ const items = [{ name: 'Quarteirola', quantity: 1, unit_price: 34, notes: 'sem c
 const order = (extra = {}, type = 'DELIVERY') => ({ kind: 'ORDER', sector: 'KITCHEN', origin: 'DELIVERY', order_number: 1002, items, payload: { order_type: type }, delivery: { ...customer, ...extra } });
 const summary = (extra = {}, type = 'DELIVERY') => ({ ...order(), kind: 'DELIVERY_SUMMARY', sector: 'NONE', delivery: undefined, payload: { ...customer, order_type: type, ...extra } });
 const text = (job) => buildTicket(job, sanduba).toText();
+/** Largura da maior linha em pontos (80 mm = 576, 58 mm = 384), contando o tamanho da letra. */
+const widest = (receipt) => Math.max(...receipt.styled.map((l) => (l.text || '').length * SIZES[l.size || 1].w));
 
 describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('traz tudo na ordem em que o motoboy usa', () => {
@@ -71,7 +74,7 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
 
   it('nome de item comprido não empurra o preço para fora', () => {
     const long = { ...summary(), items: [{ name: 'Porção de Batata com Cheddar e Bacon Extra Grande da Casa', quantity: 2, unit_price: 35 }] };
-    expect(Math.max(...text(long).split('\n').map((l) => l.length))).toBeLessThanOrEqual(48);
+    expect(widest(buildTicket(long, sanduba))).toBeLessThanOrEqual(576);
     expect(text(long)).toContain('70,00');
   });
 });
@@ -129,8 +132,9 @@ describe('peças do cupom do Sanduba', () => {
 
   it('58 mm: nenhuma linha passa da largura do papel', () => {
     for (const job of [order(), summary(), summary({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 2000, total: 1180 })]) {
-      const t = buildTicket(job, { ...sanduba, paperColumns: 32 }).toText();
-      expect(Math.max(...t.split('\n').map((l) => l.length))).toBeLessThanOrEqual(32);
+      const receipt = buildTicket(job, { ...sanduba, paperColumns: 32 });
+      const t = receipt.toText();
+      expect(widest(receipt)).toBeLessThanOrEqual(384);
       if (job.kind !== 'ORDER') expect(t).toMatch(/JÁ PAGO - NÃO COBRAR|COBRAR R\$ 1180,00/);
     }
   });
@@ -139,6 +143,18 @@ describe('peças do cupom do Sanduba', () => {
     const fake = { config: sanduba, supabase: { from: vi.fn(() => { throw new Error('sem internet'); }) } };
     await expect(PrintWorker.prototype.brandExtras.call(fake, order())).resolves.toEqual({});
     await expect(PrintWorker.prototype.brandExtras.call({ config: { logo: null } }, order())).resolves.toEqual({});
+  });
+
+  it('letra um pouco menor (23/12): liga a letra B e sempre volta para a normal', () => {
+    const letterB = (receipt) => { const b = receipt.toBuffer(); return [...b.keys()].filter((i) => b[i] === 0x1b && b[i + 1] === 0x4d && b[i + 2] <= 1).map((i) => b[i + 2]); };
+    for (const job of [order(), summary(), { ...order(), kind: 'BILL', origin: 'SALAO', table_number: 7, payload: { total: 40, subtotal: 40 } }]) {
+      const receipt = buildTicket(job, sanduba);
+      expect(receipt.styled.some((l) => l.size === 2 || l.size === 3)).toBe(false);
+      const marks = letterB(receipt);
+      expect(marks[0]).toBe(1);
+      expect(marks.at(-1)).toBe(0);
+    }
+    expect(letterB(buildTicket(order(), { ...sanduba, logo: null }))).toEqual([]);
   });
 
   it('Sabor da Carne continua com o cupom dela', () => {
