@@ -12,7 +12,8 @@ export interface WhatsAppStatus {
 }
 
 /** Cada loja tem a própria conexão: o Sanduba nunca mexe no WhatsApp da Sabor da Carne. */
-const STATUS_FUNCTION = BRAND.id === 'pontox' ? 'sanduba-whatsapp' : 'whatsapp-status';
+/** Cada loja consulta o WhatsApp dela. */
+export const STATUS_FUNCTION = BRAND.id === 'pontox' ? 'sanduba-whatsapp' : 'whatsapp-status';
 
 /** Fala com a Edge Function da loja: a chave da D-API nunca chega ao navegador. */
 export async function whatsAppAction<T>(action: 'status' | 'connect' | 'logout' | 'send', extra?: { phone: string; text: string }): Promise<T> {

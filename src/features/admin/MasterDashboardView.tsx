@@ -1,4 +1,5 @@
 import { BRAND } from '../../lib/brand';
+import { STATUS_FUNCTION } from '../whatsapp/useWhatsAppStatus';
 import { isLocalTable } from '../../lib/localTables';
 import { isDineInOrder } from '../../lib/deliveryStatus';
 import { StockSnapshot } from './StockSnapshot';
@@ -115,7 +116,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         supabase.from('restaurant_settings').select('whatsapp_bot').limit(1).maybeSingle(),
         supabase.from('whatsapp_bot_messages').select('created_at').eq('direction', 'IN').order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('audit_logs').select('new_data').eq('action', 'WHATSAPP_CONEXAO').order('created_at', { ascending: false }).limit(1).maybeSingle(),
-        supabase.functions.invoke('whatsapp-status', { body: {} }).catch(() => ({ data: null, error: true })),
+        supabase.functions.invoke(STATUS_FUNCTION, { body: {} }).catch(() => ({ data: null, error: true })),
       ]);
       const mode = String((settingsRes.data?.whatsapp_bot as { mode?: string } | null)?.mode ?? 'OFF');
       let connected: boolean | null = null;
