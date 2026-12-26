@@ -6,6 +6,7 @@ import { resolvePrinter } from './config.js';
 import { buildTicket, hasDrink } from './tickets.js';
 import { sendRaw, writeSimulated, probe } from './transport.js';
 import { createLedger } from './ledger.js';
+import { createFinder } from './finder.js';
 
 const log = (...args) => console.log(new Date().toLocaleTimeString('pt-BR'), ...args);
 
@@ -65,8 +66,13 @@ export async function printJob(job, config) {
   if (!address) {
     throw new Error(`Nenhuma impressora configurada para ${target}. Defina PRINTER_${target} no .env.`);
   }
-  await sendRaw(address, receipt.toBuffer(), config.printTimeoutMs);
-  return { printer: `${target}@${address.label}`, detail: address.label };
+  try {
+    await sendRaw(address, receipt.toBuffer(), config.printTimeoutMs);
+  } catch (err) {
+    err.printerTarget = target; // a falha foi da impressora, não do banco
+    throw err;
+  }
+  return { printer: `${target}@${address.label}`, detail: address.label, target };
 }
 
 /**
@@ -149,6 +155,9 @@ export class PrintWorker {
     // No acesso restrito as RPCs passam pelos wrappers printer_* (checam se o usuário é a impressora)
     this.rpcName = (name) => (this.restricted ? `printer_${name}` : name);
     this.ledger = createLedger(config.ledgerFile);
+    this.finder = createFinder({ printers: config.printers || {}, file: config.finderFile, log });
+    /** Resultado da última impressão em cada impressora (o painel mostra isso, e não um "ligada" fixo). */
+    this.printerState = {};
     this.running = false;
     this.busy = false;
     this.again = false;
@@ -255,14 +264,19 @@ export class PrintWorker {
    */
   async reportHeartbeat() {
     try {
+      await this.recheckPrinters();
+      const grill = this.printerState.GRILL;
+      const kitchen = this.printerState.KITCHEN;
       const payload = {
         id: 'default',
         worker_name: this.config.workerName,
         mode: this.config.mode,
         last_heartbeat: new Date().toISOString(),
-        grill_online: true,
+        grill_online: grill?.ok !== false,
+        grill_error: grill?.ok === false ? grill.error : null,
         grill_ip: this.config.printers.GRILL?.label ?? null,
-        kitchen_online: true,
+        kitchen_online: kitchen?.ok !== false,
+        kitchen_error: kitchen?.ok === false ? kitchen.error : null,
         kitchen_ip: this.config.printers.KITCHEN?.label ?? null,
         updated_at: new Date().toISOString(),
       };
@@ -275,6 +289,30 @@ export class PrintWorker {
     } catch (err) {
       log('[bridge] Erro no heartbeat do bridge:', err.message);
       return null;
+    }
+  }
+
+  /** Só a impressora que falhou é testada de novo (conecta e fecha, não imprime): some do aviso quando volta. */
+  async recheckPrinters() {
+    await Promise.all(Object.entries(this.printerState).filter(([, state]) => !state.ok).map(async ([target]) => {
+      const address = this.config.printers[target];
+      if (address && (await probe(address)).ok) this.printerState[target] = { ok: true };
+    }));
+  }
+
+  /** Impressora não respondeu: marca no painel e procura na rede da loja, sem segurar a fila. */
+  async printerFailed(target, message) {
+    try {
+      const wasOk = this.printerState[target]?.ok !== false;
+      this.printerState[target] = { ok: false, error: this.printerState[target]?.error || message };
+      if (wasOk) void this.reportHeartbeat();
+      const result = await this.finder.search(target);
+      if (!result) return;
+      for (const key of result.moved) this.printerState[key] = { ok: true };
+      if (this.printerState[target]?.ok === false) this.printerState[target].error = `${message} [${result.note}]`;
+      await this.reportHeartbeat();
+    } catch (err) {
+      log('[bridge] Busca da impressora falhou:', err.message);
     }
   }
 
@@ -478,6 +516,10 @@ export class PrintWorker {
       await this.complete(job.id, true, null, result.printer);
       this.stats.printed++;
       this.stats.lastJobAt = new Date().toISOString();
+      if (result.target) {
+        this.printerState[result.target] = { ok: true };
+        void this.finder.learn(result.target).catch(() => {});
+      }
       log(`[bridge] ✔ ${label} -> ${result.detail}`);
       const copy = sideDishCopy(enriched);
       if (copy) {
@@ -491,6 +533,7 @@ export class PrintWorker {
         }
       }
     } catch (err) {
+      if (err.printerTarget) void this.printerFailed(err.printerTarget, err.message);
       if (!giveUp(job)) {
         // No máximo 30 s de espera: impressora religada volta a imprimir quase na hora
         const backoffSchedule = [3000, 5000, 8000, 12000, 20000, 30000];

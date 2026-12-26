@@ -8,3 +8,5 @@ impressoes-simuladas
 impressoes-simuladas/
 cupons-impressos-*.json*
 version.json
+
+impressoras-*.json*

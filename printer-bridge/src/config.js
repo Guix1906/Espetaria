@@ -77,6 +77,8 @@ export function loadConfig(env = process.env) {
     restaurantTagline: env.RESTAURANT_TAGLINE || '',
     // Cupons já impressos aqui (ledger.js): sobrevive a queda de internet e de energia
     ledgerFile: path.join(BRIDGE_DIR, `cupons-impressos-${dbSchema}.json`),
+    // Código de cada impressora (finder.js), para achá-la se o roteador mudar o endereço
+    finderFile: path.join(BRIDGE_DIR, `impressoras-${dbSchema}.json`),
     outputDir: env.OUTPUT_DIR || './impressoes-simuladas',
     beepOnOrder: (env.BEEP_ON_ORDER || 'false').toLowerCase() === 'true',
     port: parseInt(env.PORT || '4021', 10),
