@@ -76,6 +76,46 @@ describe('pedidos a caminho do banco', () => {
     expect(readOutbox()).toEqual([]);
   });
 
+  it('mesa aberta sem internet e celular recarregado: abre a comanda antes de mandar o pedido', async () => {
+    db.rpc.mockReturnValueOnce(new Promise(() => {}));
+    void sendOrder({ ...order(), open: { p_tab_id: 'tab1' } });
+    await vi.advanceTimersByTimeAsync(0);
+    usePendingOrders.setState({ pending: [] });
+    db.rpc.mockReset();
+    // ainda sem internet ao reabrir; depois volta
+    for (let i = 0; i < 5; i++) db.rpc.mockResolvedValueOnce(offline);
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'open_tab_atomic' ? { data: { id: 'tab1' }, error: null } : ok('o1')));
+    const done = replayOutbox(vi.fn());
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(done).resolves.toBe(true);
+    const names = db.rpc.mock.calls.map((c) => c[0]);
+    expect(names.at(-1)).toBe('create_order_atomic');
+    expect(names.slice(0, -1).every((n) => n === 'open_tab_atomic')).toBe(true);
+  });
+
+  it('comanda que já tinha entrado no banco não impede o pedido', async () => {
+    db.rpc.mockReturnValueOnce(new Promise(() => {}));
+    void sendOrder({ ...order(), open: { p_tab_id: 'tab1' } });
+    await vi.advanceTimersByTimeAsync(0);
+    usePendingOrders.setState({ pending: [] });
+    db.rpc.mockReset();
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'open_tab_atomic' ? { data: null, error: { code: 'P0001', message: 'A Mesa 5 já possui uma comanda aberta.' } } : ok('o1')));
+    const restore = vi.fn();
+    const done = replayOutbox(restore);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(done).resolves.toBe(true);
+    expect(restore).not.toHaveBeenCalled();
+    expect(useRemoteErrorStore.getState().lastError).toBeNull();
+  });
+
+  it('internet fora por 20 minutos com a tela aberta: o pedido ainda entra', async () => {
+    const back = Date.now() + 20 * 60_000;
+    db.rpc.mockImplementation(async () => (Date.now() < back ? offline : ok('o1')));
+    const sending = sendOrder(order());
+    await vi.advanceTimersByTimeAsync(21 * 60_000);
+    await expect(sending).resolves.toMatchObject({ order_id: 'o1' });
+  });
+
   it('pedido antigo não vai sozinho para a cozinha: volta ao carrinho com aviso', async () => {
     db.rpc.mockReturnValueOnce(new Promise(() => {}));
     void sendOrder(order('velho', Date.now() - OUTBOX_MAX_AGE_MS - 1000));

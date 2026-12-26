@@ -15,6 +15,8 @@ export interface OutboxOrder {
   /** "Mesa 05" ou o nome do cliente, para os avisos */
   label: string;
   args: Record<string, unknown>;
+  /** Mesa aberta sem internet: a abertura vai junto, senão o pedido reenviado não acharia a comanda. */
+  open?: Record<string, unknown>;
   /** Para devolver ao carrinho se o banco recusar */
   cart: CartItem[];
   at: number;
@@ -24,10 +26,10 @@ export interface PendingOrder { id: string; tableId: string; label: string; wait
 
 /** Cada loja tem o seu endereço, então o armazenamento já é separado. */
 const KEY = 'ponto_pedidos_a_enviar';
-/** Insiste por cerca de 10 minutos sem internet antes de devolver ao carrinho. */
-const RETRIES = 80;
+/** Insiste por cerca de 30 minutos sem internet (uma tentativa a cada 8 s) antes de devolver ao carrinho. */
+export const RETRIES = 225;
 /** Pedido guardado há mais tempo que isso não vai sozinho para a cozinha: volta ao carrinho para o garçom decidir. */
-export const OUTBOX_MAX_AGE_MS = 15 * 60_000;
+export const OUTBOX_MAX_AGE_MS = 30 * 60_000;
 
 export const usePendingOrders = create<{ pending: PendingOrder[] }>(() => ({ pending: [] }));
 
@@ -72,8 +74,10 @@ export async function replayOutbox(restore: (tableId: string, items: CartItem[])
     if (isOrderPending(order.id)) continue;
     const old = now - order.at > OUTBOX_MAX_AGE_MS;
     if (old) writeOutbox(readOutbox().filter((o) => o.id !== order.id));
-    const result = old ? null : await sendOrder(order);
-    if (result) { sent = true; continue; }
+    // Reabrir a mesma comanda é seguro: se ela já entrou no banco, o pedido segue do mesmo jeito
+    const opening = !old && order.open ? callRpc('open_tab_atomic', order.open, 'TableStore', RETRIES) : undefined;
+    const result = old ? null : await sendOrder(order, opening);
+    if (result) { if (opening) useRemoteErrorStore.setState({ lastError: null }); sent = true; continue; }
     const reason = old ? 'Ele ficou guardado por muito tempo.' : useRemoteErrorStore.getState().lastError ?? '';
     restore(order.tableId, order.cart);
     useRemoteErrorStore.setState({ lastError: `Confira o pedido de ${order.label}: ele pode NÃO ter sido enviado. ${reason} Os itens voltaram para o carrinho.` });

@@ -14,7 +14,7 @@ import { audioService } from '../lib/audio';
 import { logger } from '../lib/logger';
 import { usePrintStore } from './usePrintStore';
 import { callRpc, useRemoteErrorStore } from '../lib/remote';
-import { sendOrder } from '../lib/orderOutbox';
+import { RETRIES, sendOrder } from '../lib/orderOutbox';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { computeTabTotals, fromCents, getServiceFeeRate, sumMoney, toCents } from '../lib/utils';
 import { useAuthStore } from './useAuthStore';
@@ -43,6 +43,8 @@ export function stockStatusForCancel(status: OrderItemStatus, returnStock?: bool
 
 /** Abertura de comanda a caminho do banco: o primeiro pedido espera por ela para não chegar antes. */
 const pendingTabOpens = new Map<string, Promise<unknown>>();
+/** Dados dessas aberturas: vão guardados junto do pedido, para o caso de o celular recarregar sem internet. */
+const pendingTabArgs = new Map<string, Record<string, unknown>>();
 
 /** Comanda aberta neste aparelho que ainda está a caminho do banco: a recarga não pode apagá-la. */
 export function isTabOpening(tabId: string): boolean {
@@ -222,16 +224,19 @@ export const useTableStore = create<TableState>((set, get) => ({
       ),
     });
 
-    const opening = callRpc('open_tab_atomic', {
+    const openArgs = {
       p_tab_id: newTab.id,
       p_shift_id: shiftId,
       p_table_id: tableId,
       p_customer_name: newTab.customer_name,
       p_people_count: newTab.people_count,
       p_notes: newTab.notes,
-      // Insiste tanto quanto o pedido que vem atrás dela (orderOutbox): com 3 tentativas a mesa caía antes da internet voltar
-    }, 'TableStore', 80).finally(() => pendingTabOpens.delete(newTab.id));
+    };
+    // Insiste tanto quanto o pedido que vem atrás dela (orderOutbox): com 3 tentativas a mesa caía antes da internet voltar
+    const opening = callRpc('open_tab_atomic', openArgs, 'TableStore', RETRIES)
+      .finally(() => { pendingTabOpens.delete(newTab.id); pendingTabArgs.delete(newTab.id); });
     pendingTabOpens.set(newTab.id, opening);
+    pendingTabArgs.set(newTab.id, openArgs);
 
     logger.info({
       context: 'TableStore',
@@ -386,6 +391,7 @@ export const useTableStore = create<TableState>((set, get) => ({
       tableId: table.id,
       label: tableShortLabel(table, tab.customer_name),
       at: Date.now(),
+      open: pendingTabArgs.get(tab.id),
       cart: items.map((i) => ({ id: generateId(), product: productOf(i)!, quantity: i.quantity, doneness: i.doneness ?? null, notes: i.notes ?? null })),
       args: {
       p_order_id: newOrder.id,
