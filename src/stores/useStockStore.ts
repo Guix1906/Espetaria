@@ -360,8 +360,8 @@ export const useStockStore = create<StockState>((set, get) => ({
         });
 
         // Garante que o produto está ativo e disponível
+        // (só a tela: no banco quem grava é a abertura do turno, de uma vez, em useShiftStore)
         product.available = true;
-        void productSync.update(product.id, { available: true });
       }
     });
 
@@ -398,7 +398,6 @@ export const useStockStore = create<StockState>((set, get) => ({
       };
 
       newDailyPrep.push(prepRecord);
-      void productSync.update(product.id, { available: false });
       realtimeService.broadcastExhaustion(shiftId, product.id, true, 'Não disponível hoje (abertura do turno)');
     });
 
@@ -413,7 +412,6 @@ export const useStockStore = create<StockState>((set, get) => ({
 
       if (isRiceDisabled || isBaseDisabled) {
         combo.available = false;
-        void productSync.update(combo.id, { available: false });
 
         if (!newDailyPrep.some((s) => s.product_id === combo.id)) {
           newDailyPrep.push({

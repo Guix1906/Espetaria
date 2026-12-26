@@ -18,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { Dialog } from '../../components/ui/Dialog';
 import { BRAND } from '../../lib/brand';
 import { formatBRL } from '../../lib/formatters';
@@ -69,6 +70,8 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
   const { openShift } = useShiftStore();
   const { currentProfile } = useAuthStore();
   const { settings, updateSettings } = useSettingsStore();
+  // Janela do próprio sistema: a do Windows (window.confirm) deixa os campos sem aceitar digitação no programa do PC
+  const confirm = useConfirm();
 
   const todayLabel = new Date().toLocaleDateString('pt-BR');
   const suggestedPeriod = isSanduba && new Date().getHours() < 15 ? 'Almoço' : 'Noite';
@@ -301,8 +304,8 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
     setEditingRice(null);
   };
 
-  const deleteRice = (flavor: string) => {
-    if (!window.confirm(`Excluir "${flavor}" da lista de arrozes?`)) return;
+  const deleteRice = async (flavor: string) => {
+    if (!(await confirm({ title: 'Excluir arroz', message: `Excluir "${flavor}" da lista de arrozes?`, confirmText: 'Excluir', variant: 'danger' }))) return;
     const daily = settings.daily_rice_flavors ?? [];
     updateSettings({
       saved_rice_flavors: allSavedRices.filter((r) => r !== flavor),
@@ -311,7 +314,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
     setSelectedRiceFlavors((prev) => prev.filter((r) => r !== flavor));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -350,6 +353,19 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
         return;
       }
 
+      // Espeto em branco abre o turno esgotado (26/12: a loja abriu sem nenhum espeto à venda sem perceber)
+      if (!isSanduba && skewers.length > 0 && !skewers.some((p) => qtyOf(p) > 0)) {
+        setActiveTab('skewers');
+        const openAnyway = await confirm({
+          title: 'Nenhum espeto está com quantidade',
+          message: 'Abrindo assim, todos os espetos ficam esgotados para os garçons e no delivery.',
+          confirmText: 'Abrir sem espetos',
+          cancelText: 'Informar quantidades',
+          variant: 'warning',
+        });
+        if (!openAnyway) return;
+      }
+
       if (!isSanduba && selectedRiceFlavors.length === 0) {
         setErrorMsg('Escolha os arrozes de hoje: toque nos botões em "Quais arrozes tem hoje?" (lá em cima).');
         document.getElementById('shift-open-rice')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -360,8 +376,9 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
       const isRiceId = (id: string) => { const p = stockProducts.find((x) => x.id === id); return !!p && isRice(p); };
       const exaggerated = items.filter((i) => !isRiceId(i.productId)).filter((i) => (i.quantity ?? 0) > SUSPICIOUS_QTY || (i.cubasCount ?? 0) > SUSPICIOUS_CUBAS);
       if (exaggerated.length) {
-        const lines = exaggerated.map((i) => `${stockProducts.find((p) => p.id === i.productId)?.name ?? 'Item'}: ${i.cubasCount ? `${i.cubasCount} cubas` : i.quantity}`).join('\n');
-        if (!window.confirm(`Confira estas quantidades, parecem muito altas:\n\n${lines}\n\nEstá certo? OK = abrir assim. Cancelar = corrigir.`)) return;
+        const lines = exaggerated.map((i) => `${stockProducts.find((p) => p.id === i.productId)?.name ?? 'Item'}: ${i.cubasCount ? `${i.cubasCount} cubas` : i.quantity}`).join('; ');
+        const sure = await confirm({ title: 'Confira estas quantidades', message: `Parecem muito altas: ${lines}.`, confirmText: 'Está certo, abrir', cancelText: 'Corrigir', variant: 'warning' });
+        if (!sure) return;
       }
 
       if (!isSanduba) {
@@ -887,7 +904,7 @@ export const ShiftOpenModal: React.FC<ShiftOpenModalProps> = ({ isOpen, onClose 
                           className="w-8 h-8 min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center shrink-0 text-ink-muted hover:bg-black/5 hover:text-ink">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
-                        <button type="button" onClick={() => deleteRice(option)}
+                        <button type="button" onClick={() => void deleteRice(option)}
                           title={`Excluir ${option}`} aria-label={`Excluir ${option}`}
                           className="w-8 h-8 min-h-[32px] min-w-[32px] mr-1 rounded-lg flex items-center justify-center shrink-0 text-ink-muted hover:bg-black/5 hover:text-rose-600">
                           <Trash2 className="w-3.5 h-3.5" />

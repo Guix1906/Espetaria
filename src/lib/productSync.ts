@@ -88,6 +88,32 @@ export const productSync = {
   },
 };
 
+/**
+ * Abertura do turno: diz de uma vez quais produtos não tem hoje e quais combos estão liberados.
+ * É UMA gravação por grupo, em sequência. Um pedido por produto, todos juntos, travava o banco
+ * (75 deadlocks em 26/12/2026) e ainda podia esgotar de novo um espeto lançado logo depois.
+ */
+export async function setOpeningAvailability(hiddenIds: string[], shownIds: string[]): Promise<boolean> {
+  if (!isSupabaseConfigured) return true;
+  const groups = [{ ids: hiddenIds, available: false }, { ids: shownIds, available: true }];
+  for (const { ids, available } of groups) {
+    if (ids.length === 0) continue;
+    let message = '';
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
+      const { error } = await supabase.from('products').update({ available }).in('id', ids);
+      message = error ? error.message || 'erro' : '';
+      if (!error) break;
+    }
+    if (message) {
+      logger.error({ context: 'ProductSync', message: 'Falha ao gravar a disponibilidade da abertura do turno', data: { message } });
+      useRemoteErrorStore.setState({ lastError: 'O turno abriu, mas a lista de produtos em falta não foi salva. Confira em Estoque.' });
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Registra a quantidade inicial de um produto no turno ativo no Supabase (daily_prep_stock + stock_movements). */
 export async function launchShiftStockRow(
   shiftId: string,

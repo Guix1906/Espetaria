@@ -46,9 +46,33 @@ export const DailyStockView: React.FC<DailyStockViewProps> = ({ onOpenShiftClick
     return <div className="page-layout"><PageHeader eyebrow="Controle de produção" title="Estoque diário" description="Acompanhe a disponibilidade dos produtos e a preparação do turno." icon={Flame} /><EmptyState title="Turno fechado" description={BRAND.id === 'pontox' ? 'Abra o turno e informe as quantidades disponíveis para acompanhar o estoque.' : 'Informe os espetos, as bebidas e as cubas preparados para começar a acompanhar o estoque.'} icon={Clock} action={<button type="button" onClick={onOpenShiftClick} className="btn-primary">Abrir turno</button>} /></div>;
   }
 
+  const hasBalance = (product?: Product) => rawStock.some((s) => s.product_id === product?.id && !s.is_exhausted && s.current_quantity > 0);
+
+  /** Reativar item zerado não libera nada: falta a quantidade. No combo, quem precisa dela é o espeto (ou o arroz). */
+  const missingQuantity = (stock: DailyPrepStock): Product | undefined => {
+    if (!stock.product) return undefined;
+    if (!isComboProduct(stock.product)) return stock.current_quantity <= 0 ? stock.product : undefined;
+    const baseName = norm(stock.product.name.replace(COMBO_SUFFIX, ''));
+    const parts = [products.find((p) => p.active && norm(p.name) === baseName), products.find((p) => p.active && /^arroz(\b|$)/i.test(p.name.trim()))];
+    return parts.find((part) => part && !hasBalance(part));
+  };
+
+  const askQuantity = async (product: Product) => {
+    const input = await requestText({ title: `Quantidade de ${product.name}`, label: 'Quantidade disponível agora', confirmText: 'Liberar', multiline: false, message: `${product.name} está sem quantidade neste turno. Informe quantos há para liberar a venda.` });
+    if (input === null) return;
+    const quantity = Math.floor(Number(input.replace(',', '.')));
+    if (!quantity || quantity <= 0) { notify('Informe a quantidade em número.', 'error'); return; }
+    if (rawStock.some((s) => s.product_id === product.id)) adjustStockPhysicalCount(currentShift.id, product.id, quantity, currentProfile.id, 'Quantidade informada ao reativar');
+    else await launch(product, quantity);
+  };
+
   const handleToggleExhaust = async (stock: DailyPrepStock) => {
     try {
-      const isExhausting = !stock.is_exhausted;
+      const isExhausting = !stock.is_exhausted && stock.current_quantity > 0;
+      if (!isExhausting) {
+        const missing = missingQuantity(stock);
+        if (missing) { await askQuantity(missing); return; }
+      }
       let reason: string | undefined;
       if (isExhausting) {
         const input = await requestText({ title: 'Esgotar produto', label: 'Motivo', confirmText: 'Esgotar produto', danger: true, required: false, message: `Esgotar "${stock.product?.name}"? Ele some na hora dos celulares dos garçons e do delivery.`, initialValue: 'Acabou a produção na grelha' });
@@ -75,9 +99,18 @@ export const DailyStockView: React.FC<DailyStockViewProps> = ({ onOpenShiftClick
   // Produto com controle de estoque que não entrou na abertura do turno (combo segue o espeto e o arroz)
   const notLaunched = products.filter((p) => p.active && p.tracks_stock && !/\s+com acompanhamento\s*$/i.test(p.name) && !rawStock.some((stock) => stock.product_id === p.id));
 
+  const stepLaunch = (id: string, delta: number) => setLaunchQty((current) => {
+    const next = Math.max(0, Math.floor(Number(current[id]) || 0) + delta);
+    return { ...current, [id]: next ? String(next) : '' };
+  });
+
   const handleLaunch = async (product: Product) => {
     const quantity = Math.floor(Number(launchQty[product.id]));
     if (!quantity || quantity <= 0) { notify('Informe a quantidade.', 'error'); return; }
+    await launch(product, quantity);
+  };
+
+  const launch = async (product: Product, quantity: number) => {
     try {
       if (isSupabaseConfigured) {
         const { data, error } = await supabase.from('daily_prep_stock').insert({ shift_id: currentShift.id, product_id: product.id, initial_quantity: quantity, current_quantity: quantity, is_exhausted: false, updated_by: currentProfile.id }).select().single();
@@ -141,6 +174,8 @@ export const DailyStockView: React.FC<DailyStockViewProps> = ({ onOpenShiftClick
             {notLaunched.map((product) => (
               <li key={product.id} className="flex flex-wrap items-center gap-2 py-2">
                 <span className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{product.name}</span>
+                <button type="button" onClick={() => stepLaunch(product.id, -5)} aria-label={`Menos 5 de ${product.name}`} className="btn-secondary min-h-[44px] px-3">−5</button>
+                <button type="button" onClick={() => stepLaunch(product.id, 5)} aria-label={`Mais 5 de ${product.name}`} className="btn-secondary min-h-[44px] px-3">+5</button>
                 <input type="number" min="1" inputMode="numeric" placeholder="Qtd." aria-label={`Quantidade de ${product.name}`} value={launchQty[product.id] ?? ''} onChange={(e) => setLaunchQty((current) => ({ ...current, [product.id]: e.target.value }))} className="h-11 w-24 rounded-md border border-line-strong bg-surface px-3 font-mono text-base font-bold" />
                 <button type="button" onClick={() => void handleLaunch(product)} className="btn-primary min-h-[44px]">Lançar</button>
               </li>
