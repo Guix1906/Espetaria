@@ -6,6 +6,8 @@ import { useTableStore, waitPendingTabWrites } from './useTableStore';
 import { useDeliveryStore } from './useDeliveryStore';
 import { logger } from '../lib/logger';
 import { callRpc } from '../lib/remote';
+import { isComboProduct, stockUnitIds } from '../lib/comboStock';
+import { setOpeningAvailability } from '../lib/productSync';
 
 interface ShiftState {
   currentShift: Shift | null;
@@ -23,6 +25,19 @@ interface ShiftState {
     cashDrawerEnd: number,
     userId: string
   ) => Promise<boolean>;
+}
+
+/** Combos ("X com acompanhamento") que abrem o turno à venda: com o espeto e o arroz contados. */
+function openingCombos(stockItems: PrepItemInput[], disabledProductIds: string[]): string[] {
+  const { products } = useStockStore.getState();
+  const counted = new Set(stockItems.map((item) => item.productId));
+  return products
+    .filter((p) => p.active && p.tracks_stock && isComboProduct(p) && !disabledProductIds.includes(p.id))
+    .filter((p) => {
+      const parts = stockUnitIds(p, products).slice(1);
+      return parts.length === 2 && parts.every((id) => counted.has(id));
+    })
+    .map((p) => p.id);
 }
 
 export const useShiftStore = create<ShiftState>((set, get) => ({
@@ -76,16 +91,7 @@ export const useShiftStore = create<ShiftState>((set, get) => ({
       })),
     }, 'ShiftStore').then(async (serverShiftId) => {
       if (serverShiftId) {
-        if (disabledProductIds && disabledProductIds.length > 0) {
-          for (const dId of disabledProductIds) {
-            void callRpc('toggle_exhaustion', {
-              p_shift_id: serverShiftId,
-              p_product_id: dId,
-              p_is_exhausted: true,
-              p_reason: 'Não disponível hoje (abertura do turno)',
-            }, 'ShiftStore');
-          }
-        }
+        await setOpeningAvailability(disabledProductIds, openingCombos(stockItems, disabledProductIds));
         const { syncService } = await import('../lib/syncService');
         await syncService.hydrateAll();
       }
