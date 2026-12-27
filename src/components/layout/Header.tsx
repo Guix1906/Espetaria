@@ -6,6 +6,7 @@ import { formatRole } from '../../lib/formatters';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { PrinterStatusWidget, PrinterAlertBanner } from './PrinterStatusWidget';
+import { ShiftAlertsButton } from '../../features/admin/ShiftAlerts';
 import { ConnectionBanner } from './ConnectionBanner';
 import { PAGE_TITLES, type ActiveTab } from './navigation';
 
@@ -65,13 +66,13 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
 
   return (
     <header ref={headerRef} className="app-header">
-      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:flex-nowrap lg:gap-3 lg:py-3.5 xl:px-8' : ''} ${overview && BRAND.id === 'pontox' ? 'lg:!max-w-none lg:!px-3 lg:!py-2' : ''}`}>
+      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:flex-nowrap lg:gap-3 lg:py-3.5 xl:px-8' : ''} ${overview ? 'lg:!max-w-none lg:!px-3 lg:!py-2' : ''}`}>
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" aria-label="Abrir menu de navegação" aria-expanded={isMenuOpen} onClick={onMenuClick} className="icon-button lg:hidden"><Menu className="h-5 w-5" /></button>
           <p className="truncate text-sm font-semibold text-ink lg:hidden">{PAGE_TITLES[activeTab]}</p>
           {overview && (
             <div className="hidden min-w-[175px] shrink-0 flex-col gap-0.5 lg:flex">
-              <p className="whitespace-nowrap text-[19px] font-semibold leading-tight tracking-[-0.3px] text-ink">{todayLabel}</p>
+              <p className={`whitespace-nowrap font-semibold leading-tight tracking-[-0.3px] text-ink ${BRAND.id === 'pontox' ? 'text-[19px]' : 'text-base xl:text-[19px]'}`}>{todayLabel}</p>
               {openedAt
                 ? <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-800"><span className="h-[7px] w-[7px] rounded-full bg-emerald-600" aria-hidden="true" />Aberto desde {openedAt}</p>
                 : <p className="flex items-center gap-1.5 text-sm font-medium text-ink-muted"><span className="h-[7px] w-[7px] rounded-full bg-line-strong" aria-hidden="true" />Turno fechado</p>}
@@ -83,11 +84,11 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
           </div>
         </div>
 
-        {/* Sanduba: a busca do quadro fica no vão do topo em tela larga (portal do SandubaBoard) */}
-        {overview && BRAND.id === 'pontox' && <div id="overview-header-search" className="hidden min-w-0 max-w-md flex-1 2xl:block" />}
+        {/* A busca do quadro fica no vão do topo em tela larga (portal do OrdersBoard) */}
+        {overview && <div id="overview-header-search" className="hidden min-w-0 max-w-md flex-1 2xl:block" />}
         {/* Ações da Visão geral entram aqui (portal do MasterDashboardView) */}
         {overview && <div id="overview-header-actions" className="ml-auto hidden items-center gap-2 lg:flex lg:flex-nowrap" />}
-        <div className={`hidden flex-wrap items-center gap-2 sm:flex ${overview ? 'lg:hidden' : ''}`}>
+        <div className={`hidden flex-wrap items-center gap-2 sm:flex ${overview ? 'lg:hidden' : ''} ${BRAND.id === 'pontox' ? '' : 'ml-auto'}`}>
           <PrinterStatusWidget />
           {currentShift?.status === 'ABERTO' ? (
             <div className="status-badge max-w-full bg-emerald-50 py-2 text-emerald-800" title={currentShift.name}>
@@ -114,6 +115,8 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
         <div className="flex items-center gap-2 sm:hidden">
           <PrinterStatusWidget />
         </div>
+        {/* Sabor da Carne: os avisos saíram da Visão geral e ficam aqui, em todas as telas (27/12) */}
+        {BRAND.id !== 'pontox' && allowedTabs.includes('master') && onNavigate && <ShiftAlertsButton onNavigate={onNavigate} />}
         <div ref={profileRef} className={`relative shrink-0 ${overview ? 'lg:flex lg:items-center lg:gap-3.5' : ''}`}>
           {/* Sanduba do Del: atalhos no topo da Visão geral (pedido do dono, 13/12) */}
           {overview && BRAND.id === 'pontox' && (

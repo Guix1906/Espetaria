@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/** Cores dos quadros do Sanduba: petróleo, roxo e grafite (vermelho fica só para atraso). */
+/** Cores dos quadros (as mesmas nas duas lojas): petróleo, roxo e grafite (vermelho fica só para atraso). */
 export const BOARD_TONES = {
   production: { header: 'bg-[#0F6672]', body: 'bg-[#E3F0F1]', accent: 'border-l-[#0F6672]', button: 'bg-[#0F6672] hover:bg-[#0B4F59]' },
   ready: { header: 'bg-[#6A3BB5]', body: 'bg-[#EFE8F9]', accent: 'border-l-[#6A3BB5]', button: 'bg-[#6A3BB5] hover:bg-[#542C93]' },

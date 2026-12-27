@@ -16,7 +16,7 @@ export function useAdvanceDelivery() {
 
   /** Devolve false quando o clique foi ignorado (repetido) ou falhou. */
   return async (order: DeliveryOrder): Promise<boolean> => {
-    if (BRAND.id === 'pontox' && !allowTap(order, Date.now())) return false;
+    if (!allowTap(order, Date.now())) return false;
     try {
       if (order.status === 'CONFIRMED') {
         updateDeliveryStatus(order.id, 'PREPARING');

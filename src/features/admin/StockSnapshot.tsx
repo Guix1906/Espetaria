@@ -74,7 +74,7 @@ export function StockSnapshot({ onOpenStock }: { onOpenStock?: () => void }) {
       {shown.length === 0 ? (
         <p className="mt-3 text-xs text-ink-muted">{view === 'blocked' ? 'Nenhum espeto bloqueado.' : 'Nenhum item com saldo.'}</p>
       ) : (
-        <ul className="mt-3 grid grid-cols-2 gap-1.5">
+        <ul className={`mt-3 grid grid-cols-2 gap-1.5 ${onOpenStock ? '' : 'sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6'}`}>
           {shown.map(({ stock, product }) => {
             const out = stock.current_quantity <= 0;
             const isLow = !out && stock.current_quantity <= LOW_STOCK;
