@@ -20,6 +20,9 @@ const HousePicker = lazyNamed(() => import('../../courier/HousePicker'), 'HouseP
 const DELIVERY_SCENES: SceneKey[] = ['received', 'confirmed', 'preparing', 'ready', 'onWay', 'done'];
 const PICKUP_SCENES: SceneKey[] = ['received', 'confirmed', 'preparing', 'ready', 'done'];
 
+/** Nomes curtos: as seis etapas cabem lado a lado em 320 px. */
+const SHORT_STEP: Record<string, string> = { 'Pedido recebido': 'Recebido', 'Confirmado pela loja': 'Aceito', 'Em preparo': 'Preparo', 'Saiu para entrega': 'Saiu' };
+
 /** Desenho da etapa atual, na mesma ordem de buildSteps. */
 export function sceneFor(order: DeliveryOrder): SceneKey {
   const { current } = buildSteps(order, true);
@@ -28,7 +31,7 @@ export function sceneFor(order: DeliveryOrder): SceneKey {
 
 /**
  * Acompanhamento do Sanduba, compacto (pedido do dono, 27/12): desenho menor, horário no título, endereço e total sempre à vista.
- * Itens e horários de cada etapa abrem ao tocar.
+ * Etapas e horários sempre visíveis, na horizontal; só os itens e o cartão fidelidade abrem ao tocar.
  */
 export function SandubaOrderStatus({ order, onBack, backLabel }: { order: DeliveryOrder; onBack: () => void; backLabel: string }) {
   const settings = useSettingsStore((s) => s.settings);
@@ -76,6 +79,14 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
       </details>
     </section>
   );
+  const timeline = (
+    <ol aria-label="Andamento do pedido" className="sd-track">
+      {steps.map((s, i) => {
+        const complete = i < current || done, now = i === current && !done;
+        return <li key={s.title} aria-current={now ? 'step' : undefined} className={complete ? 'is-done' : now ? 'is-now' : undefined}><i aria-hidden="true">{complete && <Check strokeWidth={3.5} />}</i><span>{SHORT_STEP[s.title] ?? s.title}</span><time>{i <= current ? hhmm(s.at) : ''}</time></li>;
+      })}
+    </ol>
+  );
   const buttons = (
     <div className="sd-foot sd-two mt-4">
       <button type="button" onClick={onBack} className="sd-ghost">{backLabel}</button>
@@ -101,6 +112,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
       {showMap ? (
         <Suspense fallback={<div className="cm-stage-wait" />}>
           <CourierTracking courier={courier} eta={etaRange} street={order.address_street} onBack={onBack} backLabel={backLabel} orderNumber={order.order_number} onFail={() => setMapFailed(true)} />
+          {timeline}
         </Suspense>
       ) : <>
       <div className="sd-scene" style={{ background: SCENES[scene].background }}>
@@ -108,7 +120,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
         <span className="sd-num">Pedido {order.order_number}</span>
         <div key={scene} className="sd-art" dangerouslySetInnerHTML={art} />
       </div>
-      <div className="sd-prog" aria-hidden="true">{steps.map((s, i) => <i key={s.title} className={i < current || done ? 'is-done' : i === current ? 'is-now' : undefined} />)}</div>
+      {timeline}
       <div className="sd-now is-brief" role="status">
         <h1 key={order.status}>{statusTitle(order, true)}</h1>
         <p className="sd-when">{done
@@ -137,17 +149,6 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
           </details>
         </section>
       )}
-      <section className="sd-card sd-brief">
-        <details>
-          <summary><span>Etapas e horários</span><ChevronDown className="sd-ic" aria-hidden="true" /></summary>
-          <ol aria-label="Andamento do pedido" className="sd-steps">
-            {steps.map((s, i) => {
-              const complete = i < current || done;
-              return <li key={s.title} aria-current={i === current && !done ? 'step' : undefined} className={complete ? 'is-done' : i === current ? 'is-now' : undefined}><i aria-hidden="true">{complete && <Check className="h-5 w-5" strokeWidth={3} />}</i><span>{s.title}</span><span>{i <= current ? hhmm(s.at) : ''}</span></li>;
-            })}
-          </ol>
-        </details>
-      </section>
       {buttons}
     </div>
   );
