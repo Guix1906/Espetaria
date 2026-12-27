@@ -35,6 +35,8 @@
 .cm-km em { display: block; margin-top: 6px; font: 600 16px/1.2 var(--font-app); color: var(--sd-soft); white-space: normal; }
 .cm-eta { text-align: right; font-size: 16px; line-height: 1.3; color: var(--sd-soft); }
 .cm-eta b { display: block; font-size: 23px; font-weight: 800; color: var(--sd-ivory); white-space: nowrap; }
+.cm-eta-store { margin: 14px 0 4px; text-align: left; }
+.cm-eta-store b { font-size: 27px; }
 .cm-who { display: flex; align-items: center; gap: 13px; margin: 18px 0 4px; font-size: 16px; line-height: 1.3; color: var(--sd-soft); }
 .cm-who > span:first-child { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 50%; background: var(--sd-wine3); color: var(--sd-ivory); font-size: 19px; font-weight: 800; }
 .cm-who b { display: block; font-size: 18px; font-weight: 800; color: var(--sd-ivory); }

@@ -73,6 +73,15 @@ describe('moto no mapa', () => {
     expect(m.jumped).toBe(true);
     expect(gap(m.position!, graph.snap(maraja)!.point)).toBeLessThan(1);
   });
+  it('antes da posição mede da loja; a primeira leitura põe a moto no lugar certo, sem deslizar desde a loja', () => {
+    const m = new CourierMotion(graph); m.setHome(maraja); m.update(SHOP, 1000);
+    expect(m.remaining!).toBeGreaterThan(gap(shop.point, maraja) - 50);
+    m.restart(); m.jumped = false;
+    expect(m.position).toBeNull();
+    const middle = at(way.length / 2); m.update(toLatLng(middle), 2000);
+    expect(m.jumped).toBe(true);
+    expect(gap(m.position!, middle)).toBeLessThan(20);
+  });
   it('sem casa marcada não inventa distância', () => {
     const m = new CourierMotion(graph); m.update(toLatLng([0, 0]), 1000);
     expect(m.remaining).toBeNull();

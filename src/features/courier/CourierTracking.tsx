@@ -6,27 +6,36 @@ import { distanceText, minutesFor } from './courierMotion';
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-/** Tela do cliente com o pedido na rua: mapa ao vivo, quilômetros até a casa e previsão. */
-export function CourierTracking({ courier, street, orderNumber, onBack, backLabel, onFail }: { courier: Courier; street: string; orderNumber: number; onBack: () => void; backLabel: string; onFail: () => void }) {
+/** Tela do cliente com o pedido na rua: mapa ao vivo, quilômetros até a casa e previsão. Sem a posição do motoboy, mostra o caminho e a previsão da loja. */
+export function CourierTracking({ courier, eta, street, orderNumber, onBack, backLabel, onFail }: { courier: Courier | null; /** Previsão da loja: "19:03 e 19:18". */ eta: string; street: string; orderNumber: number; onBack: () => void; backLabel: string; onFail: () => void }) {
   const [info, setInfo] = useState<CourierInfo | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
 
-  const quiet = Math.max(0, Math.round((now - courier.seenAt) / 1000)), lost = quiet > 25;
+  const position = courier?.position ?? null, driver = courier?.driver || '';
+  const quiet = position ? Math.max(0, Math.round((now - courier!.seenAt) / 1000)) : 0, lost = quiet > 25;
   const left = info?.remaining ?? null, exact = left !== null && !info!.approximate;
   const here = exact && left < 25, near = exact && left < 260;
   const text = left === null ? null : distanceText(left);
   return (
     <>
       <div className="cm-stage">
-        <CourierMap position={courier.position} home={courier.dest} streetHint={street} onInfo={setInfo} onFail={onFail} />
+        <CourierMap position={position} home={courier?.dest ?? null} streetHint={street} onInfo={setInfo} onFail={onFail} />
         <div className="cm-top">
           <button type="button" onClick={onBack} aria-label={backLabel} className="cm-round"><ChevronLeft className="sd-ic" /></button>
-          <span className={`cm-live ${lost ? 'is-off' : ''}`}><i aria-hidden="true" />{lost ? `Sem sinal há ${quiet < 90 ? `${quiet} s` : `${Math.round(quiet / 60)} min`}` : 'Ao vivo'}</span>
+          {position && <span className={`cm-live ${lost ? 'is-off' : ''}`}><i aria-hidden="true" />{lost ? `Sem sinal há ${quiet < 90 ? `${quiet} s` : `${Math.round(quiet / 60)} min`}` : 'Ao vivo'}</span>}
           <span className="cm-order">Pedido {orderNumber}</span>
         </div>
       </div>
-      <div className="cm-info">
+      {!position ? (
+        <div className="cm-info">
+          <h1 role="status">{courier?.state === 'DONE' ? 'O entregador avisou que entregou' : 'Seu pedido saiu para entrega'}</h1>
+          <p className="cm-hint">{courier?.state === 'DONE' ? 'Se não recebeu, fale com a loja.'
+            : courier?.state === 'WAITING' ? `${driver || 'O entregador'} está terminando outra entrega. A sua é a próxima dele.`
+            : 'A moto aparece no mapa assim que o entregador ligar a localização.'}</p>
+          {courier?.state !== 'DONE' && <p className="cm-eta cm-eta-store">Chega entre<b>{eta}</b></p>}
+        </div>
+      ) : <div className="cm-info">
         <h1 role="status">{here ? 'Chegou! Pode ir ao portão' : near && !lost ? 'Está quase na sua porta' : 'Seu pedido está a caminho'}</h1>
         {text && !here && (
           <div className="cm-nums">
@@ -34,8 +43,8 @@ export function CourierTracking({ courier, street, orderNumber, onBack, backLabe
             <p className="cm-eta">Chega em<b>{exact ? '' : 'cerca de '}{minutesFor(left!)} min</b>por volta das {clock(now + (left! / 6.6) * 1000)}</p>
           </div>
         )}
-        <p className="cm-who"><span aria-hidden="true">{(courier.driver || 'E').charAt(0).toUpperCase()}</span><span><b>{courier.driver || 'Seu entregador'}</b>{here ? 'Esperando você' : info?.street ? `Passando ${/^(beco|largo)/i.test(info.street) ? 'no' : 'na'} ${info.street}` : 'A caminho'}</span></p>
-      </div>
+        <p className="cm-who"><span aria-hidden="true">{(driver || 'E').charAt(0).toUpperCase()}</span><span><b>{driver || 'Seu entregador'}</b>{here ? 'Esperando você' : info?.street ? `Passando ${/^(beco|largo)/i.test(info.street) ? 'no' : 'na'} ${info.street}` : 'A caminho'}</span></p>
+      </div>}
     </>
   );
 }

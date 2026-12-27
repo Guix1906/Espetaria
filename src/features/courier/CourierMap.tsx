@@ -9,6 +9,7 @@ export interface CourierInfo { /** Metros pelas ruas; null = sem casa para medir
 type View = 'auto' | 'near' | 'free';
 
 interface Props {
+  /** null = o motoboy ainda não ligou a posição: aparece só o caminho da loja até a casa, sem a moto. */
   position: LatLng | null;
   home: LatLng | null;
   /** Rua do pedido, para uma distância aproximada quando a casa não foi marcada. */
@@ -29,7 +30,9 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(follow ? 'near' : 'auto');
   const [ready, setReady] = useState(false);
-  const live = useRef({ view, onInfo, onFail, approximate: false, jump: true });
+  const waiting = !position;
+  const live = useRef({ view, onInfo, onFail, approximate: false, jump: true, waiting });
+  live.current.waiting = waiting;
   live.current.view = view; live.current.onInfo = onInfo; live.current.onFail = onFail;
   const motion = useRef<CourierMotion | null>(null);
   const places = useRef<{ map: CityMap; home: Marker; halo: Marker; street: (name: string) => Point | null } | null>(null);
@@ -55,8 +58,8 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
         const at = ride.position;
         if (!at) return;
         if (ride.jumped) { ride.jumped = false; live.current.jump = true; }
-        const { jump, view: mode } = live.current, here = toLatLng(at), ahead = ride.ahead;
-        if (!shown) { shown = true; bike.addTo(map); }
+        const { jump, waiting: parked } = live.current, mode = parked && live.current.view === 'near' ? 'auto' : live.current.view, here = toLatLng(at), ahead = ride.ahead;
+        if (shown === parked) { shown = !parked; if (shown) bike.addTo(map); else bike.remove(); }
         bike.setLngLat([here.lng, here.lat]);
         if (now - drawn > 60 || jump) {
           drawn = now;
@@ -108,13 +111,15 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
     pin.getElement().classList.toggle('is-approx', !exact);
   }, [ready, home?.lat, home?.lng, streetHint]);
 
+  // Sem posição, o caminho é medido a partir da loja; a primeira leitura de verdade põe a moto no lugar certo
+  useEffect(() => { if (ready) { motion.current?.restart(); if (waiting) motion.current?.update(SHOP, performance.now()); } }, [ready, waiting]);
   useEffect(() => { if (ready && position) motion.current?.update(position, performance.now()); }, [ready, position]);
 
   return (
     <>
       <div ref={box} className="cm-map" />
       {!ready && <p className="cm-wait" role="status">Abrindo o mapa...</p>}
-      {ready && (
+      {ready && !waiting && (
         <button type="button" className="cm-view" onClick={() => setView((v) => (v === 'auto' ? 'near' : 'auto'))}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>
           <span>{view === 'auto' ? 'Seguir a moto' : view === 'near' ? 'Ver o caminho' : 'Centralizar'}</span>

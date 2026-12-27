@@ -40,6 +40,9 @@ export class CourierMotion {
     this.measure();
   }
 
+  /** Esquece onde estava: a próxima leitura põe a moto direto no lugar, sem deslizar desde a loja. */
+  restart() { this.lead = null; this.rest = null; this.here = null; this.lastAt = 0; }
+
   update(position: LatLng, now: number) {
     const raw = toPoint(position), snap = this.expected(raw) ?? this.graph.snap(raw, 45), target = snap?.point ?? raw;
     if (this.lastAt) this.pace = Math.max(1500, Math.min(4500, now - this.lastAt));

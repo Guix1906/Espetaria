@@ -45,8 +45,9 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
   const { courier, reload } = useCourier(order.id, canMark, order.status === 'OUT_FOR_DELIVERY');
   const [mapFailed, setMapFailed] = useState(false);
   const [picking, setPicking] = useState(false);
-  const onTheWay = order.status === 'OUT_FOR_DELIVERY' ? courier : null;
-  const showMap = !!onTheWay?.position && !mapFailed;
+  // Saiu para entrega: o mapa entra no lugar do desenho na hora, mesmo antes de o motoboy ligar a posição (pedido do dono, 27/12)
+  const showMap = !pickup && order.status === 'OUT_FOR_DELIVERY' && !mapFailed;
+  const etaRange = `${hhmm(addMin(order.created_at, eta[0]))} e ${hhmm(addMin(order.created_at, eta[1]))}`;
   // Etapa nova: volta ao alto, onde está o desenho
   useEffect(() => { window.scrollTo(0, 0); }, [order.status]);
 
@@ -96,7 +97,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
     <div className="sd-page sd-narrow">
       {showMap ? (
         <Suspense fallback={<div className="cm-stage-wait" />}>
-          <CourierTracking courier={onTheWay!} street={order.address_street} onBack={onBack} backLabel={backLabel} orderNumber={order.order_number} onFail={() => setMapFailed(true)} />
+          <CourierTracking courier={courier} eta={etaRange} street={order.address_street} onBack={onBack} backLabel={backLabel} orderNumber={order.order_number} onFail={() => setMapFailed(true)} />
         </Suspense>
       ) : <>
       <div className="sd-scene" style={{ background: SCENES[scene].background }}>
@@ -105,13 +106,13 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
         <div key={scene} className="sd-art" dangerouslySetInnerHTML={art} />
       </div>
       <div className="sd-prog" aria-hidden="true">{steps.map((s, i) => <i key={s.title} className={i < current || done ? 'is-done' : i === current ? 'is-now' : undefined} />)}</div>
-      <div className="sd-now" role="status"><h1 key={order.status}>{statusTitle(order, true)}</h1><p>{onTheWay?.state === 'WAITING' ? `${onTheWay.driver || 'O entregador'} está terminando outra entrega. A sua é a próxima dele, e o mapa aparece aqui.` : onTheWay?.state === 'DONE' ? `${onTheWay.driver || 'O entregador'} avisou que entregou. Se não recebeu, fale com a loja.` : steps[current]?.desc}</p></div>
+      <div className="sd-now" role="status"><h1 key={order.status}>{statusTitle(order, true)}</h1><p>{steps[current]?.desc}</p></div>
       <div className="sd-eta">
         {done
           ? <><span>{pickup ? 'Concluído às' : 'Entregue às'}</span><strong>{hhmm(order.delivered_at) ?? 'agora'}</strong></>
           : pickup && order.status === 'READY'
           ? <><span>Pronto desde</span><strong>{hhmm(order.ready_at) ?? 'agora'}</strong></>
-          : <><span>{pickup ? 'Fica pronto entre' : 'Chega entre'}</span><strong>{hhmm(addMin(order.created_at, eta[0]))} e {hhmm(addMin(order.created_at, eta[1]))}</strong></>}
+          : <><span>{pickup ? 'Fica pronto entre' : 'Chega entre'}</span><strong>{etaRange}</strong></>}
       </div>
       </>}
       {card && card.purchases > 0 && (
