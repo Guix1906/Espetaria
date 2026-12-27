@@ -48,10 +48,11 @@ export const DONENESS_OPTIONS: { value: MeatDoneness; label: string; description
 ];
 const COMMON_NOTES = BRAND.id === 'pontox'
   ? ['Entrada primeiro', 'Prato principal', 'Molho à parte', 'Sem cebola', 'Para compartilhar', 'Pouco sal']
-  : ['Sem sal grosso', 'Pouco sal', 'Mais torradinho', 'Cortar em aperitivo', 'Farofa à parte'];
+  : ['Bem assado', 'Para levar', 'Sem sal grosso', 'Pouco sal', 'Mais torradinho', 'Cortar em aperitivo', 'Farofa à parte'];
 const KITCHEN_COURSE_NOTES = ['Entrada primeiro', 'Prato principal', 'Servir junto', 'Molho à parte', 'Sem cebola', 'Para compartilhar'];
 // O arroz sai daqui: é escolhido só entre os sabores do dia (Configurações)
-const ACOMPANHAMENTO_NOTES = ['Sem cebola', 'Farofa à parte'];
+// "Bem assado" e "Para levar": o que os garçons mais digitavam à mão na Sabor da Carne (27/12)
+const ACOMPANHAMENTO_NOTES = BRAND.id === 'pontox' ? ['Sem cebola', 'Farofa à parte'] : ['Bem assado', 'Para levar', 'Sem cebola', 'Farofa à parte'];
 export const NO_RICE = 'Sem arroz';
 const NO_COUNTS: Record<string, number> = { MAL_PASSADA: 0, AO_PONTO: 0, BEM_PASSADA: 0 };
 const DONENESS_THEME: Record<string, { activeBorder: string; activeBg: string; tag: string }> = {

@@ -11,6 +11,8 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { staffApi } from '../../lib/staffApi';
 import { waiterChoices } from '../../lib/waiterLogins';
 import { usePendingOrders } from '../../lib/orderOutbox';
+import { useLatePrintsWatch } from '../../lib/latePrints';
+import { LatePrintNotice } from './LatePrintNotice';
 import { WAITER_FOOTER_ID } from './WaiterFooter';
 import type { Profile } from '../../types/domain';
 import { WaiterModule } from './WaiterModule';
@@ -82,6 +84,8 @@ export function WaiterPortal() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const connection = useConnectionProblem().problem;
   const waitingOrders = usePendingOrders((s) => s.pending).filter((o) => o.waiting);
+  // Sabor da Carne (27/12): cupom que não saiu no papel vira aviso no celular
+  useLatePrintsWatch(identified && BRAND.id !== 'pontox');
   const [audio, setAudio] = useState(() => audioService.getAudioEnabled());
   const [menuOpen, setMenuOpen] = useState(false);
   const profiles = availableProfiles.filter(isWaiterProfile);
@@ -270,6 +274,7 @@ export function WaiterPortal() {
         )}
         {/* Sem internet ou servidor sem responder: os pedidos não chegam à produção até voltar */}
         {identified && <ConnectionBanner className="mx-3 mt-3 rounded-md sm:mx-4" />}
+        {identified && <LatePrintNotice />}
         {waitingOrders.length > 0 && <p role="status" className="mx-3 mt-3 rounded-md bg-amber-50 px-3 py-2 text-base text-amber-900 sm:mx-4">Aguardando internet para enviar: {[...new Set(waitingOrders.map((o) => o.label))].join(', ')}. O pedido está guardado e sai sozinho. Não lance de novo.</p>}
         {error && <p role="alert" className="mx-3 mt-3 rounded bg-rose-50 px-3 py-2 text-base text-rose-800 sm:mx-4">{error}</p>}
         <WaiterModule dedicated settings={
