@@ -39,7 +39,7 @@ const TALK_LABEL = BRAND.id === 'pontox' ? 'Falar com a loja' : 'Falar com a esp
 const PIX_HOW_TO = 'Abra o app do banco e cole em PIX Copia e Cola.';
 
 /** Pagamento PIX do pedido: QR Code, Copia e Cola no valor exato e a chave da loja. */
-export function DeliveryPixPanel({ order }: { order: DeliveryOrder }) {
+export function DeliveryPixPanel({ order, compact = false }: { order: DeliveryOrder; /** Acompanhamento no celular: copiar em cima e o QR Code só ao tocar (ninguém lê a própria tela). */ compact?: boolean }) {
   const { settings } = useSettingsStore();
   const [copied, setCopied] = useState<'code' | 'key' | null>(null);
   // Sem chave cadastrada (ou ainda carregando): não mostra QR Code de chave errada
@@ -61,6 +61,30 @@ export function DeliveryPixPanel({ order }: { order: DeliveryOrder }) {
     setCopied(what);
     window.setTimeout(() => setCopied(null), 2000);
   };
+
+  if (compact) return (
+    <section className="space-y-2.5 rounded-xl border border-brand-200 bg-brand-50 p-3" aria-labelledby="delivery-pix-title">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id="delivery-pix-title" className="text-[16px] font-semibold text-ink">Pague com PIX</h3>
+        <p className="text-[18px] font-bold tabular-nums text-ink">{formatBRL(order.total)}</p>
+      </div>
+      <button type="button" onClick={() => void copy('code')} className={`${copied === 'code' ? 'btn-success' : 'btn-primary'} min-h-[46px] w-full`}>
+        {copied === 'code' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+        {copied === 'code' ? 'Código copiado' : 'Copiar código PIX'}
+      </button>
+      <p className="text-[13px] leading-snug text-ink-secondary">Cole em PIX Copia e Cola no app do banco. Não precisa mandar comprovante.</p>
+      <details>
+        <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-semibold text-brand-700 underline underline-offset-2">Ver chave e QR Code</summary>
+        <div className="space-y-3 pt-1">
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0"><span className="block text-[13px] text-ink-muted">Chave de {settings.pix_merchant_name}</span><span className="block break-all text-[16px] font-semibold text-ink">{settings.pix_key.trim()}</span></span>
+            <button type="button" onClick={() => void copy('key')} className="btn-secondary min-h-[44px] shrink-0 px-3 text-sm">{copied === 'key' ? 'Copiada' : 'Copiar'}</button>
+          </div>
+          <PixQrCode payload={payload} size={208} />
+        </div>
+      </details>
+    </section>
+  );
 
   return (
     <section className="space-y-3 rounded-2xl border border-brand-200 bg-brand-50 p-4" aria-labelledby="delivery-pix-title">
