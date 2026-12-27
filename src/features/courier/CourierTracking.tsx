@@ -32,7 +32,7 @@ export function CourierTracking({ courier, eta, street, orderNumber, onBack, bac
   return (
     <>
       <div className="cm-stage">
-        <CourierMap position={position} home={courier?.dest ?? null} atShop={!position && (courier?.state ?? 'NONE') === 'NONE'} streetHint={street} onInfo={setInfo} onFail={onFail} />
+        <CourierMap position={position} seenAt={courier?.seenAt} home={courier?.dest ?? null} atShop={!position && (courier?.state ?? 'NONE') === 'NONE'} streetHint={street} onInfo={setInfo} onFail={onFail} />
         <div className="cm-top">
           <button type="button" onClick={onBack} aria-label={backLabel} className="cm-round"><ChevronLeft className="sd-ic" /></button>
           {position && <span className={`cm-live ${lost ? 'is-off' : ''}`}><i aria-hidden="true" />{lost ? `Sem sinal há ${quiet < 90 ? `${quiet} s` : `${Math.round(quiet / 60)} min`}` : 'Ao vivo'}</span>}

@@ -61,6 +61,22 @@ describe('moto no mapa', () => {
     expect(back).toBe(0);
     expect(m.remaining!).toBeLessThan(25);
   });
+  it('leitura repetida e atrasada (rede do celular) não vira tranco: a velocidade fica constante', () => {
+    const m = new CourierMotion(graph); m.setHome(maraja);
+    const speeds: number[] = []; let before: Point | null = null, seen = 0;
+    // O motoboy manda a cada 4 s; o cliente pergunta a cada 4,3 s, com atraso de rede variável
+    let ask = 0;
+    for (let t = 0; t < 90; t += 1 / 60) {
+      if (t >= ask) { seen = Math.max(0, Math.floor((t - 0.6) / 4) * 4); m.update(toLatLng(at(seen * 9)), 1000 + seen * 1000); ask += 4.3 + (Math.floor(ask) % 3) * 0.4; }
+      m.step(1 / 60);
+      const p = m.position!; if (before && t > 20 && m.remaining! > 150) speeds.push(gap(before, p) * 60); before = p;
+    }
+    const mean = speeds.reduce((a, b) => a + b, 0) / speeds.length;
+    expect(speeds.length).toBeGreaterThan(500);
+    expect(mean).toBeGreaterThan(7); expect(mean).toBeLessThan(11);
+    expect(Math.min(...speeds)).toBeGreaterThan(mean * 0.55);
+    expect(Math.max(...speeds)).toBeLessThan(mean * 1.6);
+  });
   it('parado, o balanço do GPS não mexe a moto', () => {
     const m = new CourierMotion(graph); m.update(toLatLng([0, 0]), 1000);
     const first = m.position!;

@@ -20,7 +20,7 @@
 .cm-map canvas { touch-action: none; }
 .cm-credit { position: absolute; z-index: 2; left: 8px; top: calc(max(14px, env(safe-area-inset-top)) + 54px); padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / .75); color: #5b5248; font-size: 13px; }
 /* marcadores */
-.cm-moto { width: 96px; height: 96px; background: url('/mapa/moto.webp') 0 0 / 900% 800%; will-change: transform; z-index: 3; pointer-events: none; }
+.cm-moto { width: 62px; height: 62px; background: url('/mapa/moto-2.webp') 0 0 / 900% 800%; will-change: transform; z-index: 3; pointer-events: none; }
 .cm-shop { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgb(43 7 13 / .35); z-index: 1; }
 .cm-shop img { display: block; width: 40px; height: 40px; }
 .cm-home { z-index: 2; pointer-events: none; }

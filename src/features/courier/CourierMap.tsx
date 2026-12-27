@@ -11,6 +11,8 @@ type View = 'auto' | 'near' | 'free';
 interface Props {
   /** null = o motoboy ainda não ligou a posição: aparece o caminho da loja até a casa (ver atShop). */
   position: LatLng | null;
+  /** Quando a posição foi medida (ms): separa leitura nova de repetida. */
+  seenAt?: number;
   home: LatLng | null;
   /** Rua do pedido, para uma distância aproximada quando a casa não foi marcada. */
   streetHint?: string;
@@ -28,7 +30,7 @@ const turn = (a: number, b: number) => ((b - a + 540) % 360) - 180;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Mapa com a moto andando de verdade: desliza entre uma leitura do GPS e outra e enquadra sozinho a moto e a casa. */
-export function CourierMap({ position, home, streetHint, onInfo, onFail, follow = false, atShop = false }: Props) {
+export function CourierMap({ position, seenAt, home, streetHint, onInfo, onFail, follow = false, atShop = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(follow ? 'near' : 'auto');
   const [ready, setReady] = useState(false);
@@ -48,7 +50,7 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
       const marker = (el: HTMLElement, anchor: 'center' | 'bottom', offset: [number, number] = [0, 0]) => new M.Marker({ element: el, anchor, offset, subpixelPositioning: true }).setLngLat([SHOP.lng, SHOP.lat]);
       const shop = marker(element('cm-shop', `<img alt="${BRAND.name}" src="${BRAND.logo}">`), 'center');
       places.current = { map, halo: marker(element('cm-halo'), 'center'), home: marker(element('cm-home', HOUSE), 'bottom', [0, -9]), street: (name) => graph.street(name) };
-      const bikeEl = element('cm-moto'), bike = marker(bikeEl, 'center', [0, -17]);
+      const bikeEl = element('cm-moto'), bike = marker(bikeEl, 'center', [0, -11]);
       for (const event of ['dragstart', 'zoomstart'] as const) map.on(event, (e) => { if ((e as { originalEvent?: Event }).originalEvent) { live.current.view = 'free'; setView('free'); } });
       // O enquadramento automático roda a cada quadro e cancelava o dedo do cliente: enquanto ele toca, o mapa não se mexe sozinho
       const canvas = map.getCanvasContainer(), hold = () => { live.current.touching = true; }, release = (e: PointerEvent | TouchEvent) => { if (!('touches' in e) || e.touches.length === 0) live.current.touching = false; };
@@ -57,11 +59,13 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
       window.addEventListener('pointerup', release); window.addEventListener('touchend', release); window.addEventListener('touchcancel', release);
       dispose = () => { window.removeEventListener('pointerup', release); window.removeEventListener('touchend', release); window.removeEventListener('touchcancel', release); map.remove(); };
 
+      // Enquadramento "ver o caminho": o mapa fica parado e só a moto anda (leve); ele se ajeita quando o trecho muda bastante
+      let kept: { lng: number; lat: number; zoom: number } | null = null;
       let before = performance.now(), drawn = 0, told = 0, shown: boolean | null = null, spriteAt = -1, routeNames = '', lineKey = '';
       const loop = (now: number) => {
         frame = requestAnimationFrame(loop);
-        // 30 quadros por segundo bastam para a moto deslizar e gastam metade da bateria
-        if (now - before < 30) return;
+        // Tela de 90 ou 120 Hz: 60 quadros por segundo bastam
+        if (now - before < 14) return;
         const dt = Math.min(0.1, (now - before) / 1000); before = now;
         ride.step(dt);
         const at = ride.position;
@@ -73,11 +77,12 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
         if (shown !== moto) { shown = moto; if (moto) bike.addTo(map); else bike.remove(); if (moto && !follow) shop.remove(); else shop.addTo(map); }
         bike.setLngLat([here.lng, here.lat]);
         const lineAt = `${at[0].toFixed(0)},${at[1].toFixed(0)},${ahead.length},${ride.remaining === null}`;
-        if (jump || (now - drawn > 200 && lineAt !== lineKey)) {
+        if (jump || (now - drawn > 350 && lineAt !== lineKey)) {
           drawn = now; lineKey = lineAt;
           const coordinates = ride.remaining === null ? [] : ahead.map((p) => { const g = toLatLng(p); return [g.lng, g.lat]; });
           (map.getSource('ahead') as GeoJSONSource).setData({ type: 'FeatureCollection', features: coordinates.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }] : [] });
         }
+        if (mode === 'free') kept = null;
         if (mode !== 'free' && !live.current.touching) {
           const size = map.getContainer(), H = size.clientHeight, W = size.clientWidth;
           let want = { lng: here.lng, lat: here.lat, zoom: 16.4, pitch: 0, bearing: 0 };
@@ -89,13 +94,18 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
             const c = fit?.center as { lng: number; lat: number } | undefined;
             if (fit && c) want = { lng: c.lng, lat: c.lat, zoom: fit.zoom ?? 15, pitch: 0, bearing: 0 };
           }
+          if (mode === 'auto') {
+            const at2 = map.project([here.lng, here.lat]), edge = at2.x < W * 0.1 || at2.x > W * 0.9 || at2.y < 70 || at2.y > H - (follow ? 60 : 86);
+            if (jump || !kept || edge || want.zoom - kept.zoom > 0.45 || kept.zoom - want.zoom > 0.15) kept = { lng: want.lng, lat: want.lat, zoom: want.zoom };
+            want = { ...want, ...kept };
+          } else kept = null;
           const k = jump ? 1 : 1 - Math.exp(-dt * (mode === 'near' ? 3.2 : 2)), slow = jump ? 1 : 1 - Math.exp(-dt * 1.8), c = map.getCenter();
           // Parado no lugar certo: não redesenha o mapa inteiro à toa
           const px = 512 * 2 ** map.getZoom() / 360, settled = !jump && Math.hypot(want.lng - c.lng, want.lat - c.lat) * px < 0.6
             && Math.abs(want.zoom - map.getZoom()) < 0.004 && Math.abs(want.pitch - map.getPitch()) < 0.2 && Math.abs(turn(map.getBearing(), want.bearing)) < 0.3;
           if (!settled) map.jumpTo({ center: [mix(c.lng, want.lng, k), mix(c.lat, want.lat, k)], zoom: mix(map.getZoom(), want.zoom, slow), pitch: mix(map.getPitch(), want.pitch, slow), bearing: map.getBearing() + turn(map.getBearing(), want.bearing) * slow });
         }
-        // 72 fotos da moto, uma a cada 5 graus (public/mapa/moto.webp, 9 colunas por 8 linhas)
+        // 72 fotos da moto, uma a cada 5 graus (public/mapa/moto-2.webp, 9 colunas por 8 linhas)
         const out = parked ? ahead.find((p) => Math.hypot(p[0] - at[0], p[1] - at[1]) > 12) : undefined;
         const heading = out ? Math.atan2(out[0] - at[0], -(out[1] - at[1])) * 180 / Math.PI : ride.heading;
         const sprite = Math.round((((heading - map.getBearing()) % 360) + 360) % 360 / 5) % 72;
@@ -131,8 +141,8 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
   }, [ready, home?.lat, home?.lng, streetHint]);
 
   // Sem posição, o caminho é medido a partir da loja; a primeira leitura de verdade põe a moto no lugar certo
-  useEffect(() => { if (ready) { motion.current?.restart(); if (waiting) motion.current?.update(SHOP, performance.now()); } }, [ready, waiting]);
-  useEffect(() => { if (ready && position) motion.current?.update(position, performance.now()); }, [ready, position]);
+  useEffect(() => { if (ready) { motion.current?.restart(); if (waiting) motion.current?.update(SHOP, Date.now()); } }, [ready, waiting]);
+  useEffect(() => { if (ready && position) motion.current?.update(position, seenAt ?? Date.now()); }, [ready, position]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

@@ -2,6 +2,11 @@ import { gap, makePath, toPoint, type CityGraph, type LatLng, type Path, type Po
 
 /** Média de uma moto dentro da cidade, com esquinas: 24 km/h. */
 const CITY_SPEED = 6.6;
+/**
+ * Folga entre a moto da tela e a última leitura, em segundos de viagem. As leituras chegam a cada 4 s com atraso variável:
+ * andando um pouco atrás, a moto nunca fica sem caminho e não dá trancos (antes ela acelerava e freava a cada leitura).
+ */
+const BUFFER = 5;
 /** GPS parado balança alguns metros: abaixo disto a moto não sai do lugar. */
 const JITTER = 12;
 
@@ -24,8 +29,10 @@ export class CourierMotion {
   private lead: Path | null = null;
   private s = 0;
   private speed = 0;
-  private pace = 4000;
+  /** Velocidade média de verdade, em m/s, tirada das leituras. */
+  private cruise = 0;
   private lastAt = 0;
+  private look = 0;
   private here: Snap | null = null;
   private home: { snap: Snap | null; point: Point } | null = null;
   private rest: Path | null = null;
@@ -41,20 +48,24 @@ export class CourierMotion {
   }
 
   /** Esquece onde estava: a próxima leitura põe a moto direto no lugar, sem deslizar desde a loja. */
-  restart() { this.lead = null; this.rest = null; this.here = null; this.lastAt = 0; }
+  restart() { this.lead = null; this.rest = null; this.here = null; this.lastAt = 0; this.cruise = 0; }
 
   update(position: LatLng, now: number) {
     const raw = toPoint(position), snap = this.expected(raw) ?? this.graph.snap(raw, 45), target = snap?.point ?? raw;
-    if (this.lastAt) this.pace = Math.max(1500, Math.min(4500, now - this.lastAt));
-    this.lastAt = now;
+    const since = this.lastAt ? (now - this.lastAt) / 1000 : 0;
+    if (!this.lead) this.lastAt = now;
     if (!this.lead) { this.place(target, snap); this.jumped = true; return; }
     const end = this.lead.points[this.lead.points.length - 1]!;
-    if (gap(end, target) < JITTER) return;
+    if (gap(end, target) < JITTER) { if (since > 12) this.lastAt = now; return; }
+    this.lastAt = now;
     const current = along(this.lead, this.s).point, straight = gap(current, target);
     const from = this.graph.snap(current, 45);
     const way = from && snap ? this.graph.route(from, snap, false) : makePath([current, target]);
     // Volta grande demais para poucos segundos: foi falha do GPS ou ficou sem sinal; põe a moto no lugar
     if (!way || straight > 1200 || way.length > straight * 3 + 120) { this.place(target, snap); this.jumped = true; return; }
+    // Só o trecho novo conta para a velocidade: a mesma leitura repetida ou atrasada não vira arrancada
+    const fresh = Math.max(0, way.length - (this.lead.length - this.s)), pace = Math.min(25, fresh / Math.max(2, since || 4));
+    this.cruise = this.cruise ? this.cruise + (pace - this.cruise) * 0.35 : pace;
     this.lead = makePath([current, ...way.points], [way.names[0] ?? '', ...way.names]);
     this.s = 0;
     this.here = snap;
@@ -76,7 +87,7 @@ export class CourierMotion {
 
   private place(point: Point, snap: Snap | null) {
     this.lead = makePath([point, point]);
-    this.s = 0; this.speed = 0; this.here = snap;
+    this.s = 0; this.speed = 0; this.cruise = 0; this.look = 0; this.here = snap;
     this.measure();
   }
 
@@ -91,11 +102,19 @@ export class CourierMotion {
   step(dt: number) {
     if (!this.lead) return;
     const left = this.lead.length - this.s;
-    this.speed += (left / (this.pace / 1000) - this.speed) * (1 - Math.exp(-dt * 1.8));
+    // Ritmo constante; só ajusta de leve para manter a folga, e freia macio quando o caminho acaba
+    const ahead = this.cruise > 0.5 ? left / this.cruise : 0, trim = Math.max(0.75, Math.min(1.5, 1 + (ahead - BUFFER) * 0.07));
+    const want = Math.min(this.cruise > 0.5 ? this.cruise * (ahead > 16 ? ahead / 8 : trim) : left / 4, left / 0.9);
+    this.speed += (want - this.speed) * (1 - Math.exp(-dt * (want < this.speed ? 2.6 : 1.1)));
     this.s = Math.min(this.lead.length, this.s + Math.max(0, this.speed) * dt);
     if (left < 1) return;
     const a = along(this.lead, this.s - 2).point, b = along(this.lead, this.s + 5).point;
-    if (gap(a, b) > 0.5) this.heading = (Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI + 360) % 360;
+    if (gap(a, b) <= 0.5) return;
+    const to = (Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI + 360) % 360;
+    // Na esquina a moto vira, não troca de lado de uma vez; na primeira vez já nasce apontada para a rua
+    const turn = ((to - this.heading + 540) % 360) - 180;
+    this.heading = this.look ? (this.heading + turn * (1 - Math.exp(-dt * 5)) + 360) % 360 : to;
+    this.look = 1;
   }
 
   get position(): Point | null { return this.lead && along(this.lead, this.s).point; }
