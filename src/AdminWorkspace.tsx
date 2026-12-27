@@ -139,14 +139,13 @@ export function AdminWorkspace() {
     previousTab.current = activeTab;
   }, [activeTab]);
 
-  // Sabor da Carne: Visão geral e Salão com as cores do Sanduba (27/12); o resto do painel e a marca não mudam.
-  // Fica no <html> porque as janelas (Dialog) são desenhadas fora da área do painel.
-  const graphite = BRAND.id !== 'pontox' && ['master', 'waiter', 'tables'].includes(activeTab);
+  // Sabor da Carne: painel inteiro com o visual do Sanduba (27/12, pedido do dono); logo e nome são os dela.
+  // Fica no <html> porque as janelas (Dialog) são desenhadas fora da área do painel; ao sair do painel, volta a terracota.
   useLayoutEffect(() => {
-    if (!graphite) return;
+    if (BRAND.id === 'pontox') return;
     document.documentElement.dataset.tela = 'grafite';
     return () => { delete document.documentElement.dataset.tela; };
-  }, [graphite]);
+  }, []);
 
   // Só os números do menu: a moldura (e a tela aberta) não redesenha a cada mudança do banco
   const openTablesCount = useTableStore((s) => s.tables.filter((table) => table.status === 'OCUPADA' || table.status === 'AGUARDANDO_CONTA').length);

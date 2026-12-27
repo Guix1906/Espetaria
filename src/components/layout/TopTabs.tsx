@@ -24,8 +24,9 @@ export function TopTabs(_props: TopTabsProps) {
           />
         </div>
       ) : (
-        <div className="px-2 lg:pr-4 [&_*]:!text-white">
-          <PanelLogo size={20} />
+        <div className="flex items-center gap-3 px-4">
+          <img src={BRAND.logo} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-full object-cover" />
+          <span className="truncate text-lg font-bold sm:text-xl tracking-tight text-white">{BRAND.name}</span>
         </div>
       )}
     </nav>

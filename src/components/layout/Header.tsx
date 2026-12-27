@@ -35,7 +35,7 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
-    const measure = () => document.documentElement.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height + (BRAND.id === 'pontox' ? 68 : 44)}px`);
+    const measure = () => document.documentElement.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height + (document.querySelector<HTMLElement>('.app-topbar')?.offsetHeight ?? 0)}px`);
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     measure();
@@ -118,9 +118,9 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
         {/* Sabor da Carne: os avisos saíram da Visão geral e ficam aqui, em todas as telas (27/12) */}
         {BRAND.id !== 'pontox' && allowedTabs.includes('master') && onNavigate && <ShiftAlertsButton onNavigate={onNavigate} />}
         <div ref={profileRef} className={`relative shrink-0 ${overview ? 'lg:flex lg:items-center lg:gap-3.5' : ''}`}>
-          {/* Ponto X: atalhos no topo da Visão geral (pedido do dono, 13/12) */}
-          {overview && BRAND.id === 'pontox' && (
-            <div className="hidden items-center gap-1 lg:flex">
+          {/* Atalhos no topo da Visão geral (Sanduba, 13/12; Sabor da Carne, 27/12, só em tela larga por causa dos Avisos) */}
+          {overview && (
+            <div className={`hidden items-center gap-1 ${BRAND.id === 'pontox' ? 'lg:flex' : 'xl:flex'}`}>
               {allowedTabs.includes('settings') && onNavigate && (
                 <button type="button" onClick={() => onNavigate('settings')} aria-label="Configurações" title="Configurações" className="icon-button h-10 w-10"><Settings className="h-[18px] w-[18px]" /></button>
               )}
