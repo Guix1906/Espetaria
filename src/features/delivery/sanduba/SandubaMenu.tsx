@@ -227,18 +227,3 @@ function Hero({ groups, isOpen, statusText, isSoldOut, onPick, onSearch }: Pick<
     </div>
   );
 }
-
-/** O item escolhido "voa" até a barra da sacola (só enfeite: some sozinho e respeita movimento reduzido). */
-export function flyToBag(product: Product, pizza: boolean) {
-  const background = pizza ? pizzaBackground(product, true) : `url("${(goodPhoto(product) ?? BRAND.logo).replace(/["\\\n]/g, encodeURIComponent)}")`;
-  if (reducedMotion() || !('animate' in Element.prototype)) return;
-  const el = document.createElement('div');
-  el.className = 'sd-fly';
-  el.style.backgroundImage = background;
-  document.body.append(el);
-  const [w, h] = [window.innerWidth, window.innerHeight];
-  const at = (x: number, y: number, rest: string) => ({ transform: `translate(${x}px, ${y}px) ${rest}` });
-  const left = Math.max(0, (w - 532) / 2);
-  el.animate([at(w / 2 - 45, h * 0.2, 'scale(2.2)'), { ...at(w * 0.6, h * 0.35, 'scale(1.5) rotate(140deg)'), offset: 0.45 }, at(left - 6, h - 90, 'scale(.3) rotate(360deg)')], { duration: 850, easing: 'cubic-bezier(.5,0,.6,1)' })
-    .finished.catch(() => undefined).finally(() => el.remove());
-}

@@ -127,7 +127,10 @@
 .sd-bar .sd-r { margin-left: auto; white-space: nowrap; }
 .sd-bar .sd-n { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border-radius: 16px; background: var(--sd-ink); color: var(--sd-gold); font-size: 16px; animation: sd-pop .45s; }
 @keyframes sd-pop { 40% { transform: scale(1.5); } }
-.sd-fly { position: fixed; left: 0; top: 0; z-index: 60; width: 90px; height: 90px; border-radius: 50%; background-size: cover; background-position: center; pointer-events: none; }
+.sd-fly { position: fixed; z-index: 60; pointer-events: none; will-change: transform, opacity; }
+.sd-fly-y, .sd-fly-size, .sd-fly-roll { will-change: transform; }
+.sd-fly-roll { position: relative; }
+.sd-fly-photo { width: 100%; height: 100%; border-radius: 50%; background-size: cover; background-position: center; }
 
 /* janela do item e da pizza: tela cheia no celular */
 .sd-shade { position: fixed; inset: 0; z-index: 50; display: flex; align-items: stretch; justify-content: center; background: rgb(28 4 7 / .75); }
