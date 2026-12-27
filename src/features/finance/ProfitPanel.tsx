@@ -10,16 +10,19 @@ import { GroupingPicker, useGrouping, Empty } from './FinanceView';
 export function ProfitPanel({ data }: { data: FinanceDataset }) {
   const [grouping, setGrouping] = useGrouping(data);
   const { total, buckets, missingCost } = useMemo(() => buildProfit(data, grouping), [data, grouping]);
+  const online = data.onlineFees ?? [];
+  const noFee = online.filter((f) => f.fee == null);
   const rows = buckets.filter((b) => b.gross || b.drivers || b.productCost || b.expenses);
   const exportCsv = () => downloadCsv(
     `resultado_${data.from}_${data.to}.csv`,
-    ['Período', 'Bruto', 'Entregadores', 'Líquido', 'Custo dos produtos', 'Despesas', 'Lucro'],
-    rows.map((b) => [b.label, b.gross, b.drivers, b.net, b.productCost, b.expenses, b.profit]),
+    ['Período', 'Bruto', 'Entregadores', ...(online.length ? ['Taxa do Mercado Pago'] : []), 'Líquido', 'Custo dos produtos', 'Despesas', 'Lucro'],
+    rows.map((b) => [b.label, b.gross, b.drivers, ...(online.length ? [b.onlineFees] : []), b.net, b.productCost, b.expenses, b.profit]),
   );
 
   const lines: { label: string; value: number; hint?: string; strong?: boolean; minus?: boolean }[] = [
     { label: 'Faturamento bruto', value: total.gross, hint: 'Tudo que os clientes pagaram: salão e delivery, com taxa de serviço e de entrega', strong: true },
     { label: 'Pagamento dos entregadores', value: total.drivers, hint: 'Calculado em Delivery → Pagamentos dos entregadores', minus: true },
+    ...(online.length ? [{ label: 'Taxa do Mercado Pago', value: total.onlineFees, hint: 'O que o Mercado Pago descontou dos pagamentos online', minus: true }] : []),
     { label: 'Faturamento líquido', value: total.net, hint: 'O que fica para a casa', strong: true },
     { label: 'Custo dos produtos vendidos', value: total.productCost, hint: 'Custo cadastrado em cada produto × quantidade vendida', minus: true },
     { label: 'Despesas pagas', value: total.expenses, hint: `Saídas e contas pagas (fora ${MERCHANDISE_CATEGORIES.join(', ')} e retirada do dono)`, minus: true },
@@ -34,7 +37,7 @@ export function ProfitPanel({ data }: { data: FinanceDataset }) {
 
       <section aria-label="Números do período" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiCard label="Faturamento bruto" value={formatBRL(total.gross)} icon={Wallet} tone="neutral" hint="Tudo que os clientes pagaram" />
-        <KpiCard label="Faturamento líquido" value={formatBRL(total.net)} icon={HandCoins} tone="brand" hint="Bruto menos entregadores" />
+        <KpiCard label="Faturamento líquido" value={formatBRL(total.net)} icon={HandCoins} tone="brand" hint={online.length ? 'Bruto menos entregadores e taxa do Mercado Pago' : 'Bruto menos entregadores'} />
         <KpiCard label="Lucro do período" value={formatBRL(total.profit)} icon={total.profit < 0 ? TrendingDown : TrendingUp} tone={total.profit < 0 ? 'danger' : 'success'} highlight size="lg"
           hint={total.gross > 0 ? `Margem de ${Math.round((total.profit / total.gross) * 100)}% sobre o bruto` : 'Sem vendas no período'} />
       </section>
@@ -55,6 +58,13 @@ export function ProfitPanel({ data }: { data: FinanceDataset }) {
           {total.withdrawals > 0 && <> Retiradas do dono: <strong className="font-mono text-ink">{formatBRL(total.withdrawals)}</strong> (saem do caixa, mas não são despesa).</>}
         </p>
       </section>
+
+      {noFee.length > 0 && (
+        <p className="notice border-amber-200 bg-amber-50 text-amber-900">
+          <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>{noFee.length} {noFee.length === 1 ? 'pagamento online' : 'pagamentos online'} ({formatBRL(noFee.reduce((s, f) => s + f.total, 0))}) sem a taxa informada: o lucro real é um pouco menor. A taxa só é guardada nos pagamentos feitos a partir de 27/12/2026.</span>
+        </p>
+      )}
 
       {missingCost.length > 0 && (
         <p className="notice border-amber-200 bg-amber-50 text-amber-900">
@@ -77,7 +87,7 @@ export function ProfitPanel({ data }: { data: FinanceDataset }) {
           </section>
           <section className="surface-card p-4 sm:p-5">
             <h2 className="mb-1 text-base font-semibold">Para onde foi o faturamento bruto</h2>
-            <p className="mb-2 text-[13px] text-ink-muted">Distribuição entre lucro, custo dos produtos, despesas e entregadores.</p>
+            <p className="mb-2 text-[13px] text-ink-muted">Distribuição entre lucro, custo dos produtos, despesas{online.length ? ', entregadores e taxa do Mercado Pago' : ' e entregadores'}.</p>
             <Chart
               type="donut"
               height={250}
@@ -86,12 +96,14 @@ export function ProfitPanel({ data }: { data: FinanceDataset }) {
                 Math.max(0, +total.productCost.toFixed(2)),
                 Math.max(0, +total.expenses.toFixed(2)),
                 Math.max(0, +total.drivers.toFixed(2)),
+                ...(online.length ? [Math.max(0, +total.onlineFees.toFixed(2))] : []),
               ]}
-              options={donutOptions(['Lucro', 'Custo produtos', 'Despesas', 'Entregadores'], 'Bruto', true, [
+              options={donutOptions(['Lucro', 'Custo produtos', 'Despesas', 'Entregadores', ...(online.length ? ['Taxa do Mercado Pago'] : [])], 'Bruto', true, [
                 CHART_COLORS.inflow,
                 CHART_COLORS.accent,
                 CHART_COLORS.outflow,
                 CHART_COLORS.balance,
+                CHART_COLORS.brandLight,
               ])}
             />
           </section>
@@ -125,13 +137,14 @@ export function ProfitPanel({ data }: { data: FinanceDataset }) {
 
       <section className="surface-card overflow-x-auto p-0">
         <table className="data-table">
-          <thead><tr><th className="pl-4">Período</th><th className="text-right">Bruto</th><th className="text-right">Entregadores</th><th className="text-right">Líquido</th><th className="text-right">Custo produtos</th><th className="text-right">Despesas</th><th className="pr-4 text-right">Lucro</th></tr></thead>
+          <thead><tr><th className="pl-4">Período</th><th className="text-right">Bruto</th><th className="text-right">Entregadores</th>{online.length > 0 && <th className="text-right">Taxa M. Pago</th>}<th className="text-right">Líquido</th><th className="text-right">Custo produtos</th><th className="text-right">Despesas</th><th className="pr-4 text-right">Lucro</th></tr></thead>
           <tbody>
             {rows.map((b) => (
               <tr key={b.key}>
                 <td className="pl-4">{b.label}</td>
                 <td className="text-right tabular-nums">{formatBRL(b.gross)}</td>
                 <td className="text-right tabular-nums text-ink-muted">{b.drivers ? formatBRL(b.drivers) : '—'}</td>
+                {online.length > 0 && <td className="text-right tabular-nums text-ink-muted">{b.onlineFees ? formatBRL(b.onlineFees) : '—'}</td>}
                 <td className="text-right font-medium tabular-nums">{formatBRL(b.net)}</td>
                 <td className="text-right tabular-nums text-ink-muted">{b.productCost ? formatBRL(b.productCost) : '—'}</td>
                 <td className="text-right tabular-nums text-ink-muted">{b.expenses ? formatBRL(b.expenses) : '—'}</td>

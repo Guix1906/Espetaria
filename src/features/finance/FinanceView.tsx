@@ -10,7 +10,7 @@ import { PeriodPicker, SectionTabs, defaultPeriod, type Period } from '../../com
 import { Chart, CHART_COLORS, baseOptions, donutOptions, hbarOptions } from '../../components/charts/Chart';
 import { BRAND } from '../../lib/brand';
 import { formatBRL } from '../../lib/formatters';
-import { METHOD_LABELS, OWNER_WITHDRAWAL, SALE_METHODS, buildCashFlow, paidWithin, downloadCsv, financeEntriesApi, salesApi, sumBy, todayISO, type CashFlowGrouping, type FinanceDataset, type FinanceKind, type SaleRecord } from '../../lib/financeData';
+import { METHOD_LABELS, OWNER_WITHDRAWAL, SALE_METHODS, buildCashFlow, openBills, paidWithin, downloadCsv, financeEntriesApi, salesApi, sumBy, type CashFlowGrouping, type FinanceDataset, type FinanceKind, type SaleRecord } from '../../lib/financeData';
 import { useFinanceData } from './useFinanceData';
 import { EntriesPanel, EntryForm } from './EntriesPanel';
 import { ProfitPanel } from './ProfitPanel';
@@ -40,8 +40,9 @@ export function FinanceView() {
           </>
         )} />
       {movement && <MovementDialog initialKind={movement} onClose={() => setMovement(null)} onSaved={() => { setMovement(null); void reload(); }} />}
-      <ShiftSummaryCard />
       <SectionTabs label="Seções do financeiro" value={tab} onChange={setTab} items={[{ id: 'overview', label: 'Visão geral' }, ...(BRAND.id === 'pontox' ? [{ id: 'operations' as const, label: 'Operações' }, { id: 'online' as const, label: 'Pagamento online' }] : []), { id: 'result', label: 'Bruto, líquido e lucro' }, { id: 'cashflow', label: 'Fluxo de caixa' }, { id: 'PAGAR', label: 'Contas a pagar' }, { id: 'RECEBER', label: 'Contas a receber' }]} />
+      {/* Turno aberto só na Visão geral: nas outras abas empurrava o conteúdo para baixo (27/12) */}
+      {tab === 'overview' && <ShiftSummaryCard />}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-ink-secondary">Período</span>
         <PeriodPicker value={period} onChange={setPeriod} showDates />
@@ -133,16 +134,19 @@ function autoGrouping(data: FinanceDataset): CashFlowGrouping {
 export function Overview({ data }: { data: FinanceDataset }) {
   const [grouping, setGrouping] = useGrouping(data);
   const [showForecast, setShowForecast] = useState(false);
-  const today = todayISO();
   // Só o que foi quitado dentro do período (conta antiga quitada hoje conta hoje; quitada antes do período, não)
   const settledInPeriod = (kind: FinanceKind) => data.entries.filter((e) => e.kind === kind && paidWithin(data, e.paid_at));
   const otherIn = settledInPeriod('RECEBER').reduce((s, e) => s + e.amount, 0);
   const outEntries = settledInPeriod('PAGAR');
   const inflow = data.sales.reduce((s, x) => s + x.amount, 0) + otherIn;
   const outflow = outEntries.reduce((s, e) => s + e.amount, 0);
-  const toPay = data.entries.filter((e) => e.kind === 'PAGAR' && !e.paid_at);
-  const toReceive = data.entries.filter((e) => e.kind === 'RECEBER' && !e.paid_at);
-  const overdue = [...toPay, ...toReceive].filter((e) => e.due_date < today);
+  // Contas em aberto olham para a frente (próximos 30 dias), qualquer que seja o período escolhido
+  const pay = openBills(data, 'PAGAR');
+  const receive = openBills(data, 'RECEBER');
+  const toPay = pay.due;
+  const toReceive = receive.due;
+  const overdue = [...pay.overdue, ...receive.overdue];
+  const soonTotal = pay.soon.reduce((s, e) => s + e.amount, 0);
   const salon = data.sales.filter((s) => s.channel === 'SALAO').reduce((s, x) => s + x.amount, 0);
   const delivery = data.sales.filter((s) => s.channel === 'DELIVERY').reduce((s, x) => s + x.amount, 0);
   const byMethod = sumBy(data.sales, (s) => METHOD_LABELS[s.method] ?? s.method, (s) => s.amount);
@@ -172,7 +176,7 @@ export function Overview({ data }: { data: FinanceDataset }) {
         <KpiCard label="A receber" value={formatBRL(toReceiveTotal)} icon={ArrowDownLeft}
           hint={`${toReceive.length} ${toReceive.length === 1 ? 'conta' : 'contas'}, delivery e comandas abertas`} />
         <KpiCard label="A pagar" value={formatBRL(toPayTotal)} icon={ArrowUpRight}
-          hint={`${toPay.length} ${toPay.length === 1 ? 'conta em aberto' : 'contas em aberto'}`} />
+          hint={pay.soon.length > 0 ? <>Vence em 7 dias: <strong className="font-mono text-ink">{formatBRL(soonTotal)}</strong> ({pay.soon.length} {pay.soon.length === 1 ? 'conta' : 'contas'})</> : toPay.length ? `${toPay.length} ${toPay.length === 1 ? 'conta' : 'contas'} até daqui a 30 dias` : 'Nada nos próximos 30 dias'} />
         <KpiCard label="Vencidas" value={formatBRL(overdue.reduce((s, e) => s + e.amount, 0))} icon={CalendarClock}
           tone={overdue.length > 0 ? 'warning' : 'neutral'} highlight={overdue.length > 0}
           hint={overdue.length > 0 ? `${overdue.length} ${overdue.length === 1 ? 'conta vencida' : 'contas vencidas'}: veja em Contas a pagar / a receber` : 'Nada vencido'} />

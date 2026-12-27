@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../supabase', () => ({ isSupabaseConfigured: false, supabase: {} }));
 
-import { buildCashFlow, buildProfit, drawerMovements, paidMomentFor, paidWithin, sumBy, type FinanceDataset } from '../financeData';
+import { onlineFee, openBills, buildCashFlow, buildProfit, drawerMovements, paidMomentFor, paidWithin, sumBy, type FinanceDataset } from '../financeData';
 
 const base: FinanceDataset = {
   from: '2026-10-01', to: '2026-10-05', sales: [], items: [], deliveries: [], losses: [], shifts: [], tabs: [], entries: [], openTabsTotal: 0, staff: {},
@@ -81,6 +81,27 @@ describe('Fluxo de caixa', () => {
     });
     expect(total).toMatchObject({ expenses: 40, withdrawals: 200, profit: -40 });
     expect(buildCashFlow({ ...base, entries: [entry({ amount: 200, category: 'Retirada do dono', paid_at: at('2026-10-02') })] })[1]!.outflow).toBe(200);
+  });
+
+  it('taxa do Mercado Pago sai do líquido e do lucro; pagamento sem taxa informada não vira número inventado', () => {
+    const fees = [onlineFee(at('2026-10-02'), 100, 95.01), onlineFee(at('2026-10-02'), 50, null), onlineFee(at('2026-10-02'), 50, 60)];
+    expect(fees.map((f) => f.fee)).toEqual([4.99, null, null]);
+    const { total, buckets } = buildProfit({ ...base, sales: [{ id: 'd', at: at('2026-10-02'), amount: 200, method: 'PIX', channel: 'DELIVERY' }], onlineFees: fees });
+    expect(total).toMatchObject({ gross: 200, onlineFees: 4.99, net: 195.01, profit: 195.01 });
+    expect(buckets[1]).toMatchObject({ onlineFees: 4.99, net: 195.01 });
+  });
+
+  it('contas em aberto olham para a frente sem mexer no fluxo do período', () => {
+    const today = '2026-10-05';
+    const data = { ...base, entries: [entry({ amount: 10, due_date: '2026-10-01' }), entry({ amount: 20, due_date: '2026-10-05' }), entry({ amount: 5, due_date: '2026-10-02', paid_at: at('2026-10-02') })],
+      upcoming: [entry({ amount: 800, due_date: '2026-10-10' }), entry({ amount: 30, due_date: '2026-10-13' }), entry({ amount: 800, due_date: '2026-11-04' }), entry({ amount: 800, due_date: '2026-11-05' }), entry({ kind: 'RECEBER', amount: 350, due_date: '2026-10-08' })] };
+    const sum = (l: { amount: number }[]) => l.reduce((s, e) => s + e.amount, 0);
+    const pay = openBills(data, 'PAGAR', today);
+    expect([sum(pay.overdue), sum(pay.soon), sum(pay.due), sum(pay.later), pay.horizon]).toEqual([10, 820, 1660, 800, '2026-11-04']);
+    expect(sum(openBills(data, 'RECEBER', today).soon)).toBe(350);
+    // Período escolhido mais longe que 30 dias: vai até o fim dele
+    expect(sum(openBills({ ...data, to: '2026-12-31' }, 'PAGAR', today).later)).toBe(0);
+    expect(buildCashFlow(data).reduce((s, b) => s + b.outflowForecast, 0)).toBe(30);
   });
 
   it('gaveta do caixa: só dinheiro pago e ligado ao turno', () => {

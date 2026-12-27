@@ -23,7 +23,7 @@ export function ShiftSummaryCard() {
   const shareWhatsApp = () => {
     const text = `*${BRAND.name} - Resumo do turno*\n` +
       `Turno: ${currentShift.name}\n\n` +
-      `*Faturado:* ${formatBRL(d.revenue.realized)}\n` +
+      `*Produtos vendidos (já pagos):* ${formatBRL(d.revenue.realized)}\n` +
       `*Em andamento:* ${formatBRL(d.revenue.inProgress)}\n` +
       `*Projetado:* ${formatBRL(d.revenue.projected)}\n\n` +
       `*Recebido:*\n` +
@@ -82,9 +82,9 @@ export function ShiftSummaryCard() {
       </div>
       <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-lg border-l-4 border-emerald-600 bg-emerald-50/60 px-3 py-2.5">
-          <dt className="text-sm text-ink-secondary">Faturado</dt>
+          <dt className="text-sm text-ink-secondary">Produtos vendidos</dt>
           <dd className="font-mono text-xl font-bold text-ink">{formatBRL(d.revenue.realized)}</dd>
-          <dd className="text-xs text-ink-muted">Já pago</dd>
+          <dd className="text-xs text-ink-muted">Já pagos, sem as taxas</dd>
         </div>
         <div className="rounded-lg border-l-4 border-amber-500 bg-amber-50/60 px-3 py-2.5">
           <dt className="text-sm text-ink-secondary">Em andamento</dt>
@@ -92,9 +92,9 @@ export function ShiftSummaryCard() {
           <dd className="text-xs text-ink-muted">Mesas e pedidos ainda abertos</dd>
         </div>
         <div className="rounded-lg border-l-4 border-brand-600 bg-brand-50/60 px-3 py-2.5">
-          <dt className="text-sm text-ink-secondary">Recebido no caixa</dt>
+          <dt className="text-sm text-ink-secondary">Total recebido</dt>
           <dd className="font-mono text-xl font-bold text-ink">{formatBRL(d.receivedTotal)}</dd>
-          <dd className="text-xs text-ink-muted">Dinheiro, PIX e cartões</dd>
+          <dd className="text-xs text-ink-muted">Tudo que entrou, com taxa de entrega e de serviço</dd>
         </div>
       </dl>
     </section>

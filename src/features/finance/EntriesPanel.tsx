@@ -6,11 +6,11 @@ import { FilterChip } from '../../components/ui/FilterChip';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { Chart, CHART_COLORS, baseOptions } from '../../components/charts/Chart';
 import { formatBRL } from '../../lib/formatters';
-import { FINANCE_CATEGORIES, METHOD_LABELS, downloadCsv, financeEntriesApi, todayISO, type FinanceDataset, type FinanceEntry, type FinanceKind } from '../../lib/financeData';
+import { FINANCE_CATEGORIES, METHOD_LABELS, downloadCsv, financeEntriesApi, openBills, todayISO, type FinanceDataset, type FinanceEntry, type FinanceKind } from '../../lib/financeData';
 import { Empty } from './FinanceView';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 
-type Filter = 'OPEN' | 'OVERDUE' | 'PAID' | 'ALL';
+type Filter = 'OPEN' | 'SOON' | 'OVERDUE' | 'PAID' | 'ALL';
 const METHODS = ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO', 'BOLETO', 'TRANSFERENCIA', 'OUTROS'];
 const fmtDate = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR');
 
@@ -21,12 +21,16 @@ export function EntriesPanel({ kind, data, onChanged }: { kind: FinanceKind; dat
   const [editing, setEditing] = useState<FinanceEntry | 'new' | null>(null);
   const today = todayISO();
   const isPay = kind === 'PAGAR';
-  const entries = data.entries.filter((e) => e.kind === kind);
+  const bills = openBills(data, kind, today);
+  // Pagas: as do período. Em aberto: todas, inclusive as que ainda vão vencer
+  const entries = [...data.entries.filter((e) => e.kind === kind && e.paid_at), ...bills.all];
+  const isSoon = (e: FinanceEntry) => bills.soon.includes(e);
   const shown = entries
-    .filter((e) => filter === 'ALL' || (filter === 'PAID' ? !!e.paid_at : filter === 'OVERDUE' ? !e.paid_at && e.due_date < today : !e.paid_at))
+    .filter((e) => filter === 'ALL' || (filter === 'PAID' ? !!e.paid_at : filter === 'OVERDUE' ? !e.paid_at && e.due_date < today : filter === 'SOON' ? isSoon(e) : !e.paid_at))
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
   const open = entries.filter((e) => !e.paid_at);
-  const overdue = open.filter((e) => e.due_date < today);
+  const overdue = bills.overdue;
+  const laterTotal = bills.later.reduce((s, e) => s + e.amount, 0);
   const settled = entries.filter((e) => e.paid_at);
 
   // Gráfico por mês de vencimento: escuro = quitado, claro = em aberto (previsto)
@@ -60,8 +64,9 @@ export function EntriesPanel({ kind, data, onChanged }: { kind: FinanceKind; dat
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <KpiCard label={isPay ? 'A pagar' : 'A receber'} value={formatBRL(open.reduce((s, e) => s + e.amount, 0))} icon={isPay ? ArrowUpRight : ArrowDownLeft} tone="brand" hint={`${open.length} em aberto`} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label={isPay ? 'A pagar' : 'A receber'} value={formatBRL(bills.due.reduce((s, e) => s + e.amount, 0))} icon={isPay ? ArrowUpRight : ArrowDownLeft} tone="brand" hint={<>{bills.due.length} até {fmtDate(bills.horizon)}{laterTotal > 0 && <> · depois disso, mais {formatBRL(laterTotal)}</>}</>} />
+        <KpiCard label="Vence nos próximos 7 dias" value={formatBRL(bills.soon.reduce((s, e) => s + e.amount, 0))} icon={CalendarClock} tone={bills.soon.length > 0 ? 'warning' : 'neutral'} highlight={bills.soon.length > 0} hint={bills.soon.length > 0 ? `${bills.soon.length} ${bills.soon.length === 1 ? 'conta' : 'contas'}` : 'Nenhuma conta'} />
         <KpiCard label="Vencidas" value={formatBRL(overdue.reduce((s, e) => s + e.amount, 0))} icon={CalendarClock} tone={overdue.length > 0 ? 'danger' : 'neutral'} highlight={overdue.length > 0} hint={`${overdue.length} ${overdue.length === 1 ? 'conta' : 'contas'}`} />
         <KpiCard label={isPay ? 'Pago no período' : 'Recebido no período'} value={formatBRL(settled.reduce((s, e) => s + e.amount, 0))} icon={CheckCircle2} tone="success" hint={`${settled.length} quitadas`} />
       </div>
@@ -76,6 +81,7 @@ export function EntriesPanel({ kind, data, onChanged }: { kind: FinanceKind; dat
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="filter-bar" aria-label="Situação">
             <FilterChip active={filter === 'OPEN'} onClick={() => setFilter('OPEN')} count={open.length}>Em aberto</FilterChip>
+            <FilterChip active={filter === 'SOON'} onClick={() => setFilter('SOON')} count={bills.soon.length}>Próximos 7 dias</FilterChip>
             <FilterChip active={filter === 'OVERDUE'} onClick={() => setFilter('OVERDUE')} count={overdue.length}>Vencidas</FilterChip>
             <FilterChip active={filter === 'PAID'} onClick={() => setFilter('PAID')} count={settled.length}>{isPay ? 'Pagas' : 'Recebidas'}</FilterChip>
             <FilterChip active={filter === 'ALL'} onClick={() => setFilter('ALL')} count={entries.length}>Todas</FilterChip>
@@ -86,7 +92,7 @@ export function EntriesPanel({ kind, data, onChanged }: { kind: FinanceKind; dat
           </div>
         </div>
 
-        {shown.length === 0 ? <div className="surface-card"><Empty text={filter === 'OPEN' ? 'Nenhuma conta em aberto no período.' : 'Nada por aqui.'} /></div> : (
+        {shown.length === 0 ? <div className="surface-card"><Empty text={filter === 'OPEN' ? 'Nenhuma conta em aberto.' : 'Nada por aqui.'} /></div> : (
           <ul className="surface-card divide-y divide-line">
             {shown.map((e) => {
               const late = !e.paid_at && e.due_date < today;
@@ -100,7 +106,7 @@ export function EntriesPanel({ kind, data, onChanged }: { kind: FinanceKind; dat
                     <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-muted">
                       <span>{e.category}</span>
                       {e.supplier && <span>· {e.supplier}</span>}
-                      <span className={late ? 'font-medium text-rose-700' : ''}>· vence {fmtDate(e.due_date)}{late ? ' (vencida)' : ''}</span>
+                      <span className={late ? 'font-medium text-rose-700' : ''}>· vence {fmtDate(e.due_date)}{late ? ' (vencida)' : isSoon(e) ? ' (próximos 7 dias)' : ''}</span>
                       {e.paid_at && <span className="text-emerald-800">· {isPay ? 'paga' : 'recebida'} em {fmtDate(e.paid_at)}{e.payment_method ? ` (${METHOD_LABELS[e.payment_method] ?? e.payment_method})` : ''}</span>}
                     </p>
                   </div>

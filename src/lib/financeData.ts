@@ -49,6 +49,10 @@ export interface FinanceDataset {
   shifts: ShiftRecord[];
   tabs: TabRecord[];
   entries: FinanceEntry[];
+  /** Contas em aberto que vencem DEPOIS do período. Ficam à parte para não mexer no fluxo nem no lucro do período. */
+  upcoming?: FinanceEntry[];
+  /** Taxa do Mercado Pago em cada pagamento online do período. fee null = pagamento sem a taxa gravada (anterior a 27/12). */
+  onlineFees?: { at: string; total: number; fee: number | null }[];
   openTabsTotal: number;
   staff: Record<string, string>;
   /** Custo por produto (product_costs, migração 00036). */
@@ -77,6 +81,21 @@ export function summarizeWaiterReceipts(receipts: WaiterReceiptRecord[], staff: 
     map.set(name, row);
   }
   return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
+}
+
+/** Contas em aberto de um tipo, olhando para a frente: vencidas, próximos 7 dias, até o horizonte (30 dias ou o fim do período) e depois. */
+export function openBills(data: Pick<FinanceDataset, 'to' | 'entries' | 'upcoming'>, kind: FinanceKind, today = todayISO()) {
+  const plus = (days: number) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() + days); return d.toLocaleDateString('sv-SE'); };
+  const horizon = data.to > plus(30) ? data.to : plus(30);
+  const all = [...data.entries, ...(data.upcoming ?? [])].filter((e) => e.kind === kind && !e.paid_at);
+  return {
+    all, horizon,
+    due: all.filter((e) => e.due_date <= horizon),
+    overdue: all.filter((e) => e.due_date < today),
+    soon: all.filter((e) => e.due_date >= today && e.due_date <= plus(7)),
+    // Conta repetida por 12 meses não pode virar uma dívida enorme de hoje: o que passa do horizonte é mostrado à parte
+    later: all.filter((e) => e.due_date > horizon),
+  };
 }
 
 /** Dinheiro do dono que sai ou entra no caixa: mexe no saldo, mas não é despesa nem venda. */
@@ -167,15 +186,22 @@ type DeliveryMoment = { status: string; paid_at?: string | null; delivered_at?: 
 const receivedAt = (d: DeliveryMoment): string | null =>
   d.status === 'CANCELLED' ? null : d.paid_at ?? (d.status === 'DELIVERED' ? d.delivered_at ?? d.created_at : null);
 
+/** Só o Sanduba recebe pelo Mercado Pago; na Sabor da Carne a coluna do pagamento online nem existe. */
+const HAS_ONLINE_PAYMENT = BRAND.id === 'pontox';
+
+/** Taxa = valor do pedido − líquido informado. Sem o líquido, fica null (e a tela avisa). */
+export const onlineFee = (at: string, total: number, net: number | null | undefined) =>
+  ({ at, total, fee: net == null || net <= 0 || net > total ? null : Math.round((total - net) * 100) / 100 });
+
 export async function loadFinanceData(from: string, to: string): Promise<FinanceDataset> {
   const { start, end } = periodBounds(from, to);
   if (!isSupabaseConfigured) return { ...loadDemoData(from, to, start, end), productCosts: (await loadProductCosts()).costs, costsAvailable: true };
 
   type Row = Record<string, unknown>;
   // Tudo que não depende de outra consulta vai junto (cada ida ao banco custa ~0,3 s)
-  const [payments, deliveries, items, orders, losses, shifts, tabs, entriesInRange, overdue, paidInRange, profiles, openTabs, { costs: productCosts, available: costsAvailable }, payoutsResult] = await Promise.all([
+  const [payments, deliveries, items, orders, losses, shifts, tabs, entriesInRange, overdue, upcoming, paidInRange, profiles, openTabs, { costs: productCosts, available: costsAvailable }, payoutsResult] = await Promise.all([
     fetchAll<Row>((a, b) => supabase.from('payments').select('id, amount, method, status, paid_at').gte('paid_at', start).lte('paid_at', end).range(a, b)),
-    fetchAll<Row>((a, b) => supabase.from('delivery_orders').select('id, total, delivery_fee, payment_method, status, created_at, paid_at, delivered_at, address_neighborhood').gte('created_at', start).lte('created_at', end).range(a, b)),
+    fetchAll<Row>((a, b) => supabase.from('delivery_orders').select(`id, total, delivery_fee, payment_method, status, created_at, paid_at, delivered_at, address_neighborhood${HAS_ONLINE_PAYMENT ? ', pix_provider_id' : ''}`).gte('created_at', start).lte('created_at', end).range(a, b) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null }>),
     fetchAll<Row>((a, b) => supabase.from('order_items').select('order_id, product_id, product_name, quantity, unit_price, sector, status, created_at').gte('created_at', start).lte('created_at', end).range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('orders').select('id, created_by').gte('created_at', start).lte('created_at', end).range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('stock_movements').select('product_id, quantity, movement_type, reason, created_at').in('movement_type', ['PERDA', 'DESCARTE', 'CANCELAMENTO_RETORNO']).gte('created_at', start).lte('created_at', end).range(a, b)),
@@ -183,6 +209,7 @@ export async function loadFinanceData(from: string, to: string): Promise<Finance
     fetchAll<Row>((a, b) => supabase.from('tabs').select('id, closed_at, total, people_count, discount, service_fee').eq('status', 'CLOSED').gte('closed_at', start).lte('closed_at', end).range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('finance_entries').select('*').gte('due_date', from).lte('due_date', to).range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('finance_entries').select('*').lt('due_date', from).is('paid_at', null).range(a, b)),
+    fetchAll<Row>((a, b) => supabase.from('finance_entries').select('*').gt('due_date', to).is('paid_at', null).order('due_date').range(a, b)),
     // Conta com vencimento fora do período, mas paga dentro dele: o dinheiro saiu/entrou no período
     fetchAll<Row>((a, b) => supabase.from('finance_entries').select('*').gte('paid_at', start).lte('paid_at', end).range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('profiles').select('id, name').range(a, b)),
@@ -200,7 +227,8 @@ export async function loadFinanceData(from: string, to: string): Promise<Finance
 
   // Segunda rodada (depende dos ids acima), também em paralelo, em lotes de 200 ids
   const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 200) }, (_, i) => ids.slice(i * 200, i * 200 + 200));
-  const [itemChunks, paymentChunks] = await Promise.all([
+  const online = deliveries.filter((d) => d.pix_provider_id && d.paid_at && receivedAt(d as DeliveryMoment));
+  const [itemChunks, paymentChunks, feeChunks] = await Promise.all([
     // Itens do delivery (ligados aos pedidos do período)
     Promise.all(chunks(deliveries.map((d) => d.id as string)).map(async (chunk) => {
       const { data, error } = await supabase.from('delivery_order_items').select('delivery_order_id, product_id, product_name, quantity, unit_price, sector').in('delivery_order_id', chunk);
@@ -213,10 +241,17 @@ export async function loadFinanceData(from: string, to: string): Promise<Finance
       if (error) throw new Error(error.message);
       return data ?? [];
     })),
+    // Valor líquido que o Mercado Pago informou de cada pagamento online
+    Promise.all(chunks(online.map((d) => d.id as string)).map(async (chunk) => {
+      const { data, error } = await supabase.from('audit_logs').select('entity_id, new_data').eq('action', 'PAGAMENTO_ONLINE_DETALHE').in('entity_id', chunk);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as Row[];
+    })),
   ]);
   const deliveryItems = itemChunks.flat();
   const paidByTab = new Map<string, number>();
   paymentChunks.flat().forEach((p) => paidByTab.set(p.tab_id as string, (paidByTab.get(p.tab_id as string) ?? 0) + num(p.amount)));
+  const netOf = new Map(feeChunks.flat().map((l) => { const n = (l.new_data ?? {}) as { provider_id?: string; net?: number | null }; return [`${l.entity_id}|${n.provider_id}`, n.net ?? null] as const; }));
   const deliveryById = new Map(deliveries.map((d) => [d.id as string, d]));
   const waiterByOrder = new Map(orders.map((o) => [o.id as string, (o.created_by as string) ?? null]));
   const productName = new Map(useStockStore.getState().products.map((p) => [p.id, p.name]));
@@ -237,6 +272,8 @@ export async function loadFinanceData(from: string, to: string): Promise<Finance
     tabs: tabs.map((t) => ({ paid: paidByTab.get(t.id as string) ?? 0, t })).filter((x) => x.paid > 0.009)
       .map(({ paid, t }) => ({ closed_at: t.closed_at as string, total: paid, people: num(t.people_count), discount: num(t.discount), service_fee: num(t.service_fee) })),
     entries: [...new Map([...entriesInRange, ...overdue, ...paidInRange].map((e) => [e.id as string, e])).values()].map((e) => ({ ...(e as unknown as FinanceEntry), amount: num(e.amount) })),
+    upcoming: upcoming.map((e) => ({ ...(e as unknown as FinanceEntry), amount: num(e.amount) })),
+    onlineFees: online.map((d) => onlineFee(receivedAt(d as DeliveryMoment)!, num(d.total), netOf.get(`${d.id}|${d.pix_provider_id}`))),
     openTabsTotal: openTabs.reduce((s, t) => s + num(t.total), 0),
     staff: Object.fromEntries(profiles.map((p) => [p.id as string, String(p.name)])),
     productCosts,
@@ -273,6 +310,8 @@ function loadDemoData(from: string, to: string, start: string, end: string): Fin
       .filter((x) => x.paid > 0.009)
       .map(({ t, paid }) => ({ closed_at: t.closed_at!, total: paid, people: t.people_count, discount: t.discount, service_fee: t.service_fee })),
     entries,
+    upcoming: loadLocalEntries().filter((e) => !e.paid_at && e.due_date > to),
+    onlineFees: deliveryOrders.filter((d) => (d as { pix_provider_id?: string }).pix_provider_id && d.paid_at && inRange(receivedAt(d))).map((d) => onlineFee(receivedAt(d)!, d.total, (d as { demo_online?: { net?: number } }).demo_online?.net)),
     openTabsTotal: tabs.filter((t) => t.status === 'OPEN').reduce((s, t) => s + t.total, 0),
     staff: Object.fromEntries(useAuthStore.getState().availableProfiles.map((p) => [p.id, p.name])),
     waiterReceipts: tabs.filter((t) => t.payment_received_by && inRange(t.payment_received_at)).map((t) => ({
@@ -450,7 +489,8 @@ export interface ProfitTotals {
   gross: number;          // tudo que os clientes pagaram (salão + delivery, com taxa de serviço e entrega)
   discounts: number;      // descontos dados nas mesas (já fora do bruto)
   drivers: number;        // pagamentos dos entregadores
-  net: number;            // bruto - entregadores
+  onlineFees: number;     // taxa do Mercado Pago nos pagamentos online
+  net: number;            // bruto - entregadores - taxa do pagamento online
   productCost: number;    // custo dos produtos vendidos
   expenses: number;       // contas pagas, menos compras de mercadoria
   merchandise: number;    // compras de mercadoria pagas (informativo)
@@ -459,7 +499,7 @@ export interface ProfitTotals {
 }
 export interface ProfitBucket extends ProfitTotals { key: string; label: string }
 
-const emptyProfit = (): ProfitTotals => ({ gross: 0, discounts: 0, drivers: 0, net: 0, productCost: 0, expenses: 0, merchandise: 0, withdrawals: 0, profit: 0 });
+const emptyProfit = (): ProfitTotals => ({ gross: 0, discounts: 0, drivers: 0, onlineFees: 0, net: 0, productCost: 0, expenses: 0, merchandise: 0, withdrawals: 0, profit: 0 });
 
 /**
  * Faturamento bruto, líquido e lucro do período, no total e por dia/semana/mês/ano.
@@ -479,6 +519,7 @@ export function buildProfit(data: FinanceDataset, grouping: CashFlowGrouping = '
   data.sales.forEach((s) => add(s.at, 'gross', s.amount));
   data.tabs.forEach((t) => add(t.closed_at, 'discounts', t.discount));
   (data.driverPayouts ?? []).forEach((p) => add(p.at, 'drivers', p.total));
+  (data.onlineFees ?? []).forEach((f) => add(f.at, 'onlineFees', f.fee ?? 0));
   data.items.filter((i) => !i.cancelled).forEach((i) => {
     const cost = i.product_id ? costs[i.product_id] : undefined;
     if (cost == null) { missing.add(i.product_name); return; }
@@ -489,7 +530,7 @@ export function buildProfit(data: FinanceDataset, grouping: CashFlowGrouping = '
   });
 
   const finish = <T extends ProfitTotals>(row: T): T => {
-    row.net = row.gross - row.drivers;
+    row.net = row.gross - row.drivers - row.onlineFees;
     row.profit = row.net - row.productCost - row.expenses;
     return row;
   };
