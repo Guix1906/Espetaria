@@ -1,4 +1,4 @@
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Package } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Courier } from './courierApi';
 import { CourierMap, type CourierInfo } from './CourierMap';
@@ -18,6 +18,17 @@ export function CourierTracking({ courier, eta, street, orderNumber, onBack, bac
   const left = info?.remaining ?? null, exact = left !== null && !info!.approximate;
   const here = exact && left < 25, near = exact && left < 260;
   const text = left === null ? null : distanceText(left);
+  const state = courier?.state ?? 'NONE', visited = !position && state === 'DONE', queued = !position && state === 'WAITING';
+  const title = position
+    ? here ? 'Chegou! Pode ir ao portão' : near && !lost ? 'Quase na sua porta' : 'Pedido a caminho'
+    : visited ? 'Já passou no seu endereço' : 'Saiu para entrega';
+  const place = info?.street ? `Passando ${/^(beco|largo)/i.test(info.street) ? 'no' : 'na'} ${info.street}` : 'A caminho';
+  const line = position ? (here ? 'Esperando você' : place)
+    : visited ? 'Se não recebeu, fale com a loja.'
+    : queued ? queueText(driver, courier!.before)
+    : 'Saindo da loja agora';
+  // Na fila a distância não é a dele ainda: mostra só o horário da loja
+  const showKm = !!text && !here && !visited && !queued;
   return (
     <>
       <div className="cm-stage">
@@ -28,32 +39,22 @@ export function CourierTracking({ courier, eta, street, orderNumber, onBack, bac
           <span className="cm-order">Pedido {orderNumber}</span>
         </div>
       </div>
-      {children}
-      {!position ? (
-        <div className="cm-info">
-          <h1 role="status">{courier?.state === 'DONE' ? 'O entregador já passou no seu endereço' : 'Seu pedido saiu para entrega'}</h1>
-          <p className="cm-hint">{courier?.state === 'DONE' ? 'Se não recebeu, fale com a loja.'
-            : courier?.state === 'WAITING' ? queueText(driver, courier.before)
-            : 'Saindo da loja. A moto anda no mapa assim que o entregador ligar a localização.'}</p>
-          {info && !text && courier?.state !== 'DONE' && <p className="cm-hint cm-ask">Marque sua casa no mapa, logo abaixo, para ver o ponto da entrega e os km.</p>}
-          {courier?.state !== 'DONE' && (
-            <div className="cm-nums">
-              {text && (courier?.state ?? 'NONE') === 'NONE' && <p className="cm-km">{text.value}<small>{text.unit}</small><em>{exact ? 'da loja até você' : 'da loja até a sua rua, mais ou menos'}</em></p>}
-              <p className={`cm-eta ${text ? '' : 'cm-eta-store'}`}>Chega entre<b>{eta}</b></p>
-            </div>
-          )}
+      <div className="cm-panel">
+        <div className="cm-title">
+          <span className="cm-face" aria-hidden="true">{driver ? driver.charAt(0).toUpperCase() : <Package />}</span>
+          <div><h1 role="status">{title}</h1><p>{driver && !queued && <b>{driver} · </b>}{line}</p></div>
         </div>
-      ) : <div className="cm-info">
-        <h1 role="status">{here ? 'Chegou! Pode ir ao portão' : near && !lost ? 'Está quase na sua porta' : 'Seu pedido está a caminho'}</h1>
-        {!text && <p className="cm-hint cm-ask">Marque sua casa no mapa, logo abaixo, para ver o ponto da entrega e os km.</p>}
-        {text && !here && (
-          <div className="cm-nums">
-            <p className="cm-km">{text.value}<small>{text.unit}</small><em>{exact ? 'até você' : 'até a sua rua, mais ou menos'}</em></p>
-            <p className="cm-eta">Chega em<b>{exact ? '' : 'cerca de '}{minutesFor(left!)} min</b>por volta das {clock(now + (left! / 6.6) * 1000)}</p>
-          </div>
+        {!visited && !here && (
+          <dl className="cm-tiles">
+            {showKm && <div><dt>{position ? 'Falta' : 'Distância'}</dt><dd>{text!.value} <small>{text!.unit}</small></dd><dd className="cm-sub">{exact ? (position ? 'até a sua casa' : 'da loja até você') : 'até a sua rua, mais ou menos'}</dd></div>}
+            {position && text
+              ? <div><dt>Chega em</dt><dd>{exact ? '' : '~'}{minutesFor(left!)} <small>min</small></dd><dd className="cm-sub">por volta das {clock(now + (left! / 6.6) * 1000)}</dd></div>
+              : <div><dt>Chega entre</dt><dd className="cm-range">{eta.replace(' e ', ' – ')}</dd><dd className="cm-sub">previsão da loja</dd></div>}
+          </dl>
         )}
-        <p className="cm-who"><span aria-hidden="true">{(driver || 'E').charAt(0).toUpperCase()}</span><span><b>{driver || 'Seu entregador'}</b>{here ? 'Esperando você' : info?.street ? `Passando ${/^(beco|largo)/i.test(info.street) ? 'no' : 'na'} ${info.street}` : 'A caminho'}</span></p>
-      </div>}
+        {info && !text && !visited && !queued && <p className="cm-ask">Marque sua casa no mapa, logo abaixo, para ver o ponto da entrega e os km.</p>}
+        {children}
+      </div>
     </>
   );
 }

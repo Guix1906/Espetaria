@@ -85,7 +85,7 @@ export function CourierMap({ position, home, streetHint, onInfo, onFail, follow 
           else if (ride.remaining !== null) {
             let w = 180, s = 90, e = -180, n = -90;
             for (const p of ahead) { const g = toLatLng(p); w = Math.min(w, g.lng); e = Math.max(e, g.lng); s = Math.min(s, g.lat); n = Math.max(n, g.lat); }
-            const fit = map.cameraForBounds([[w, s], [e, n]], { bearing: 0, maxZoom: 17, padding: { top: Math.min(118, H * 0.34), bottom: Math.min(80, H * 0.24), left: Math.min(62, W * 0.17), right: Math.min(62, W * 0.17) } });
+            const fit = map.cameraForBounds([[w, s], [e, n]], { bearing: 0, maxZoom: 17, padding: { top: Math.min(118, H * 0.34), bottom: Math.min(follow ? 80 : 108, H * 0.3), left: Math.min(62, W * 0.17), right: Math.min(62, W * 0.17) } });
             const c = fit?.center as { lng: number; lat: number } | undefined;
             if (fit && c) want = { lng: c.lng, lat: c.lat, zoom: fit.zoom ?? 15, pitch: 0, bearing: 0 };
           }
