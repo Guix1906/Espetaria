@@ -124,6 +124,13 @@
 @media (min-width: 700px) { .sd-shade { align-items: center; padding: 24px; } .sd-sheet { max-height: calc(100vh - 48px); border-radius: 26px; } }
 .sd-stage { position: relative; height: 320px; overflow: hidden; background: var(--sd-wine2); }
 .sd-stage .sd-rays { top: 50%; }
+/* pizza no celular: foto menor, para o tamanho aparecer sem rolar */
+@media (max-width: 699px) { .sd-stage.is-pizza { height: 172px; } .sd-stage.is-pizza .sd-pie { scale: .56; } .sd-stage.is-pizza + .sd-grow .sd-head { padding-top: 14px; } .sdel .sd-stage.is-pizza + .sd-grow .sd-head h2 { font-size: 31px; } .sd-stage.is-pizza + .sd-grow .sd-head p { margin-top: 4px; } .sd-stage.is-pizza + .sd-grow .sd-head + .sd-blk { padding-top: 16px; } }
+.sd-with { display: block; font-size: 15px; font-weight: 600; }
+.sd-pick-top { position: sticky; top: 0; z-index: 5; margin: 0 -20px; padding: 14px 20px 12px; background: var(--sd-wine); }
+.sdel .sd-pick-top h3 { font-size: 26px; }
+.sd-pick-top p { margin-top: 4px; color: var(--sd-soft); }
+.sd-pick-top b { color: var(--sd-gold); }
 .sdel .sd-close { position: absolute; z-index: 3; left: 16px; top: 14px; }
 .sd-pie { position: absolute; left: 50%; top: 50%; width: 292px; height: 292px; margin: -146px; transition: transform .6s var(--sd-ease); }
 .sd-pie div { position: absolute; background-size: cover; background-position: center; }

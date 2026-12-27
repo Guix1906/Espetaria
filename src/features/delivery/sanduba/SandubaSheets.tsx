@@ -77,34 +77,48 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
   const position = size ? whole.findIndex((s) => s.id === size.id) : whole.length - 1;
   const scale = slice ? 0.8 : 0.76 + 0.24 * (whole.length > 1 ? Math.max(position, 0) / (whole.length - 1) : 1);
   const sizesRef = useRef<HTMLDivElement>(null);
+  const flavorsRef = useRef<HTMLDivElement>(null);
+  const mix = !!size && max > 1;
+  const mixable = sizes.some((s) => s.max_flavors > 1);
+  // Escolheu um tamanho que aceita mais de um sabor: a janela desce sozinha até os sabores (pedido do dono, 27/12)
+  const goToFlavors = useRef(false);
+  useEffect(() => {
+    if (!goToFlavors.current) return;
+    goToFlavors.current = false;
+    if (mix) flavorsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [mix, size?.id]);
+  const pickSize = (id: string) => { goToFlavors.current = id !== size?.id; chooseSize(id); };
   const submit = () => {
     if (!missing) { onSubmit(); return; }
-    const el = sizesRef.current;
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const el = size ? flavorsRef.current : sizesRef.current;
+    el?.scrollIntoView({ behavior: 'smooth', block: size ? 'start' : 'center' });
     el?.classList.remove('sd-need'); void el?.offsetWidth; el?.classList.add('sd-need');
   };
   return (
     <Sheet label="Montar pizza" onClose={onClose}>
-      <div className="sd-stage"><div className="sd-rays" aria-hidden="true" /><Close onClose={onClose} /><PizzaPie flavors={shown} scale={scale} slice={slice} /></div>
+      <div className="sd-stage is-pizza"><div className="sd-rays" aria-hidden="true" /><Close onClose={onClose} /><PizzaPie flavors={shown} scale={scale} slice={slice} /></div>
       <div className="sd-grow pb-7">
         <div className="sd-head">
-          <h2>{sizes.some((s) => s.max_flavors > 1) ? 'Monte sua pizza' : flavorLabel(base.name)}</h2>
-          <p aria-live="polite">{shown.length ? shown.map((f) => `${shown.length > 1 ? `1/${shown.length} ` : ''}${flavorLabel(f.name)}`).join(' + ') : 'Nenhum sabor escolhido'}</p>{shown.length === 1 && shown[0]!.description && <p className="sd-about">{shown[0]!.description}</p>}
+          <h2>{mixable ? 'Monte sua pizza' : flavorLabel(base.name)}</h2>
+          <p aria-live="polite">{shown.length ? shown.map((f) => `${shown.length > 1 ? `1/${shown.length} ` : ''}${flavorLabel(f.name)}`).join(' + ') : 'Nenhum sabor escolhido'}</p>{!mixable && shown.length === 1 && shown[0]!.description && <p className="sd-about">{shown[0]!.description}</p>}
         </div>
         <div className="sd-blk" ref={sizesRef}>
-          <h3>Tamanho</h3>
+          <h3>{mixable ? '1. Escolha o tamanho' : 'Tamanho'}</h3>
           <div role="radiogroup" aria-label="Tamanho da pizza" className="sd-three">
             {sizes.map((s) => (
-              <button key={s.id} type="button" role="radio" aria-checked={s.id === size?.id} onClick={() => chooseSize(s.id)} className="sd-opt">
+              <button key={s.id} type="button" role="radio" aria-checked={s.id === size?.id} onClick={() => pickSize(s.id)} className="sd-opt">
                 <b>{s.label}</b>{formatBRL(flavorPrice(s, base) ?? 0)}<small>{s.max_flavors > 1 ? `até ${s.max_flavors} sabores` : '1 sabor'}</small>
               </button>
             ))}
           </div>
         </div>
-        {size && max > 1 && (
-          <div className="sd-blk" role="group" aria-label="Sabores">
-            <h3>Sabores</h3>
-            <p aria-live="polite">{flavors.length} de até {max}. {full ? 'Para trocar, tire um dos escolhidos.' : mixedPrices ? 'Vale o preço do sabor mais caro.' : 'Misture como quiser.'}</p>
+        {mix && (
+          <div className="sd-blk sd-pick" role="group" aria-label="Sabores" ref={flavorsRef}>
+            <div className="sd-pick-top">
+              <h3>2. Escolha os sabores</h3>
+              <p aria-live="polite"><b>{flavors.length} de até {max}.</b> {full ? 'Para trocar, tire um dos escolhidos.' : flavors.length ? `Escolha mais ${max - flavors.length} ou siga assim.` : 'Escolha pelo menos 1.'}</p>
+            </div>
+            {mixedPrices && <p>Vale o preço do sabor mais caro.</p>}
             {groups.map((group) => (
               <div key={group.name}>
                 <p className="sd-group">{group.name}</p>
@@ -129,7 +143,7 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
         {error && <p role="alert" className="sd-err mb-2">{error}</p>}
         <div className="sd-buy">
           <Quantity value={quantity} max={30} onChange={(d) => setQuantity((q) => q + d)} />
-          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(total)}</span></>}</button>
+          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <><span className="text-left">{editing ? 'Salvar' : 'Adicionar'}{mix && <small className="sd-with">com {flavors.length} {flavors.length > 1 ? 'sabores' : 'sabor'}</small>}</span><span className="sd-r">{formatBRL(total)}</span></>}</button>
         </div>
       </div>
     </Sheet>
