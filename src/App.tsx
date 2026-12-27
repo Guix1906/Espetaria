@@ -84,7 +84,7 @@ export function App() {
   }
   // Motoboy do Sanduba: link da loja, sem login (a chave vale como senha)
   if (BRAND.id === 'pontox' && hash.startsWith('#/entregador/')) {
-    return <Suspense fallback={screenLoading}><DriverPage token={hash.slice('#/entregador/'.length).split(/[?/]/)[0] ?? ''} /></Suspense>;
+    return <Suspense fallback={screenLoading}><DriverPage token={hash.slice('#/entregador/'.length).split(/[?/]/)[0] ?? ''} test={/[?&]teste=1\b/.test(hash)} /></Suspense>;
   }
 
   if (isInitializing) {

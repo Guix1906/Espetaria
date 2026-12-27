@@ -5,7 +5,7 @@ const CITY_SPEED = 6.6;
 /** GPS parado balança alguns metros: abaixo disto a moto não sai do lugar. */
 const JITTER = 12;
 
-const along = (path: Path, s: number): { point: Point; index: number } => {
+export const along = (path: Path, s: number): { point: Point; index: number } => {
   let left = Math.max(0, Math.min(s, path.length));
   for (let i = 1; i < path.points.length; i++) {
     const a = path.points[i - 1]!, b = path.points[i]!, d = gap(a, b);

@@ -1,6 +1,6 @@
 /* Mapa da entrega (cliente, motoboy e escolha da casa). As cores vêm de .sdel. */
-.cm-stage { position: relative; height: min(56dvh, 480px); min-height: 300px; overflow: hidden; background: #f3f1ec; color: var(--sd-ink); }
-.cm-stage-wait { height: min(56dvh, 480px); background: #f3f1ec; }
+.cm-stage { position: relative; height: min(48dvh, 440px); min-height: 280px; overflow: hidden; background: #f3f1ec; color: var(--sd-ink); }
+.cm-stage-wait { height: min(48dvh, 440px); background: #f3f1ec; }
 .cm-map { position: absolute !important; inset: 0; font: inherit; }
 .cm-wait { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 60px 28px; font-weight: 700; text-align: center; }
 .cm-top { position: absolute; z-index: 3; inset: max(14px, env(safe-area-inset-top)) 16px auto; display: flex; align-items: center; gap: 10px; pointer-events: none; }
@@ -49,6 +49,7 @@
 .cm-foot { padding: 16px 20px max(18px, env(safe-area-inset-bottom)); }
 .cm-foot > p:first-child { margin-bottom: 14px; font-size: 16px; line-height: 1.35; color: var(--sd-soft); }
 /* motoboy */
+.cm-test { padding: max(10px, env(safe-area-inset-top)) 20px 10px; background: var(--sd-gold); color: var(--sd-ink); font-size: 16px; font-weight: 800; line-height: 1.3; }
 .cm-driver { min-height: 100vh; min-height: 100dvh; max-width: 620px; margin: 0 auto; }
 .cm-driver .cm-stage { height: 58dvh; }
 .cm-start { padding: max(26px, env(safe-area-inset-top)) 20px 6px; }

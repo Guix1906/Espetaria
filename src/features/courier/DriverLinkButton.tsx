@@ -54,6 +54,8 @@ function DriverLinkDialog({ onClose }: { onClose: () => void }) {
               <button type="button" className="btn-primary min-h-[44px] flex-1 px-4" onClick={() => { void navigator.clipboard.writeText(link).then(() => notify('Link copiado.', 'success'), () => notify('Não deu para copiar. Use o QR Code.', 'error')); }}><Copy className="h-4 w-4" aria-hidden="true" />Copiar link</button>
               {canRenew && <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => void renew()}><RefreshCw className="h-4 w-4" aria-hidden="true" />Trocar link</button>}
             </div>
+            <a href={`${link}?teste=1`} target="_blank" rel="noreferrer" className="btn-secondary mt-2 min-h-[44px] w-full px-4">Testar sem motoboy</a>
+            <p className="mt-2 text-sm text-ink-muted">No teste, a moto anda sozinha da loja até a casa do pedido. Use só em pedido de teste.</p>
             <p className="mt-3 text-sm text-ink-muted">Quem tem este link vê o endereço das entregas prontas. Mande só para os motoboys.</p>
           </>
         )}

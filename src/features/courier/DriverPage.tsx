@@ -7,8 +7,8 @@ import './courier.css';
 import { CourierMap, type CourierInfo } from './CourierMap';
 import type { LatLng } from './cityGraph';
 import { loadCity } from './cityMap';
-import { toPoint, type CityGraph } from './cityGraph';
-import { tripOrder } from './courierTrip';
+import { SHOP, toLatLng, toPoint, type CityGraph, type Point } from './cityGraph';
+import { testRide, tripOrder } from './courierTrip';
 import { driverCall, saveDriverName, savedDriverName, usePositionSender, type DriverDelivery } from './courierApi';
 import { distanceText } from './courierMotion';
 
@@ -36,7 +36,7 @@ function useAwake(active: boolean) {
  * Página do motoboy (#/entregador/<chave>): UM toque por saída (pedido do dono, 27/12). Os prontos já vêm marcados;
  * depois de "Sair" o banco troca de entrega sozinho (supabase/pontox/026_saida_do_motoboy.sql) e "Entreguei" fica de reserva.
  */
-export function DriverPage({ token }: { token: string }) {
+export function DriverPage({ token, test = false }: { token: string; /** Teste sem sair do lugar: a moto anda sozinha da loja até a casa, pelas ruas. */ test?: boolean }) {
   const [name, setName] = useState(savedDriverName);
   const [list, setList] = useState<DriverDelivery[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -77,13 +77,32 @@ export function DriverPage({ token }: { token: string }) {
   // Trocou de entrega sozinho: um toque de vibração avisa sem precisar olhar
   const lastGoing = useRef<string | undefined>(undefined);
   useEffect(() => { if (goingId && lastGoing.current && lastGoing.current !== goingId) navigator.vibrate?.(250); lastGoing.current = goingId; }, [goingId]);
+  const testAt = useRef<Point>(toPoint(SHOP));
+  useEffect(() => {
+    if (!test || !goingId || !going) return;
+    const house = going.dest_lat != null && going.dest_lng != null ? toPoint({ lat: going.dest_lat, lng: going.dest_lng }) : graph?.street(going.street) ?? null;
+    const ride = graph && house ? testRide(graph, testAt.current, house, toPoint(SHOP)) : null;
+    if (!ride) { setGps(graph ? 'failed' : 'waiting'); return; }
+    const since = Date.now();
+    const tick = () => {
+      testAt.current = ride((Date.now() - since) / 1000);
+      const at = toLatLng(testAt.current);
+      push({ coords: { latitude: at.lat, longitude: at.lng, heading: null } } as unknown as GeolocationPosition);
+      setPosition(at); setGps('on');
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [test, goingId, going?.dest_lat, going?.dest_lng, graph, push]);
   useEffect(() => {
     if (!goingId) { setGps('off'); setPosition(null); setInfo(null); return; }
+    if (test) return;
     if (!('geolocation' in navigator)) { setGps('failed'); return; }
     setGps('waiting');
     const id = navigator.geolocation.watchPosition((p) => { push(p); setPosition({ lat: p.coords.latitude, lng: p.coords.longitude }); setGps('on'); }, (e) => setGps((g) => (e.code === 1 ? 'denied' : g === 'on' ? g : 'failed')), { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
     return () => navigator.geolocation.clearWatch(id);
-  }, [goingId, push]);
+  }, [test, goingId, push]);
 
   const leave = async (ids: string[], key: string) => {
     if (name.trim().length < 2) { setProblem('Escreva o seu nome antes de sair.'); nameRef.current?.focus(); return; }
@@ -105,13 +124,14 @@ export function DriverPage({ token }: { token: string }) {
   };
 
   const stale = sentAt > 0 && now - sentAt > 20000;
-  const status = gps === 'denied' ? 'Localização bloqueada' : gps === 'failed' ? 'Sem GPS agora' : offline || stale ? 'Sem internet' : sentAt ? 'O cliente está te vendo' : 'Procurando o GPS...';
+  const status = test && gps === 'failed' ? 'Marque a casa no mapa' : gps === 'denied' ? 'Localização bloqueada' : gps === 'failed' ? 'Sem GPS agora' : offline || stale ? 'Sem internet' : sentAt ? 'O cliente está te vendo' : 'Procurando o GPS...';
   const dest = going?.dest_lat != null && going.dest_lng != null ? { lat: going.dest_lat, lng: going.dest_lng } : null;
   const left = info?.remaining != null ? distanceText(info.remaining) : null;
   const address = (d: DriverDelivery) => <><b>{d.street}, {d.number}</b><span>{d.neighborhood}{d.complement && `, ${d.complement}`}</span>{d.reference && <span>Referência: {d.reference}</span>}{d.notes && <span className="cm-note">Recado: {d.notes}</span>}</>;
 
   return (
     <div className="menu-dark sdel cm-driver">
+      {test && <p className="cm-test" role="status">Modo de teste: a moto anda sozinha, sem usar o seu GPS.</p>}
       {going ? (
         <>
           {!mapFailed && (
@@ -156,7 +176,7 @@ export function DriverPage({ token }: { token: string }) {
           <div className="cm-go">
             <button type="button" disabled={busy !== null || !taking.length} onClick={() => void leave(taking.map((d) => d.id), 'sair')} className="sd-gold"><Navigation className="sd-ic" aria-hidden="true" />{busy === 'sair' ? 'Saindo...' : !taking.length ? 'Marque o que vai levar' : taking.length === 1 ? 'Sair com 1 entrega' : `Sair com ${taking.length} entregas`}</button>
           </div>
-          <p className="cm-hint">O celular vai pedir a sua localização. Cada cliente só vê a moto na vez dele. Deixe esta tela aberta e acesa no caminho.</p>
+          <p className="cm-hint">{test ? 'A moto sai da loja e vai até a casa sozinha.' : 'O celular vai pedir a sua localização.'} Cada cliente só vê a moto na vez dele. Deixe esta tela aberta e acesa no caminho.</p>
         </section>
       )}
       {going && queue.length > 0 && (
