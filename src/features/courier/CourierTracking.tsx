@@ -1,5 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Courier } from './courierApi';
 import { CourierMap, type CourierInfo } from './CourierMap';
 import { distanceText, minutesFor } from './courierMotion';
@@ -8,7 +8,7 @@ import { queueText } from './courierTrip';
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 /** Tela do cliente com o pedido na rua: mapa ao vivo, quilômetros até a casa e previsão. Sem a posição do motoboy, mostra o caminho e a previsão da loja. */
-export function CourierTracking({ courier, eta, street, orderNumber, onBack, backLabel, onFail }: { courier: Courier | null; /** Previsão da loja: "19:03 e 19:18". */ eta: string; street: string; orderNumber: number; onBack: () => void; backLabel: string; onFail: () => void }) {
+export function CourierTracking({ courier, eta, street, orderNumber, onBack, backLabel, onFail, children }: { /** Etapas do pedido, logo abaixo do mapa. */ children?: ReactNode; courier: Courier | null; /** Previsão da loja: "19:03 e 19:18". */ eta: string; street: string; orderNumber: number; onBack: () => void; backLabel: string; onFail: () => void }) {
   const [info, setInfo] = useState<CourierInfo | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
@@ -21,23 +21,31 @@ export function CourierTracking({ courier, eta, street, orderNumber, onBack, bac
   return (
     <>
       <div className="cm-stage">
-        <CourierMap position={position} home={courier?.dest ?? null} streetHint={street} onInfo={setInfo} onFail={onFail} />
+        <CourierMap position={position} home={courier?.dest ?? null} atShop={!position && (courier?.state ?? 'NONE') === 'NONE'} streetHint={street} onInfo={setInfo} onFail={onFail} />
         <div className="cm-top">
           <button type="button" onClick={onBack} aria-label={backLabel} className="cm-round"><ChevronLeft className="sd-ic" /></button>
           {position && <span className={`cm-live ${lost ? 'is-off' : ''}`}><i aria-hidden="true" />{lost ? `Sem sinal há ${quiet < 90 ? `${quiet} s` : `${Math.round(quiet / 60)} min`}` : 'Ao vivo'}</span>}
           <span className="cm-order">Pedido {orderNumber}</span>
         </div>
       </div>
+      {children}
       {!position ? (
         <div className="cm-info">
           <h1 role="status">{courier?.state === 'DONE' ? 'O entregador já passou no seu endereço' : 'Seu pedido saiu para entrega'}</h1>
           <p className="cm-hint">{courier?.state === 'DONE' ? 'Se não recebeu, fale com a loja.'
             : courier?.state === 'WAITING' ? queueText(driver, courier.before)
-            : 'A moto aparece no mapa assim que o entregador ligar a localização.'}</p>
-          {courier?.state !== 'DONE' && <p className="cm-eta cm-eta-store">Chega entre<b>{eta}</b></p>}
+            : 'Saindo da loja. A moto anda no mapa assim que o entregador ligar a localização.'}</p>
+          {info && !text && courier?.state !== 'DONE' && <p className="cm-hint cm-ask">Marque sua casa no mapa, logo abaixo, para ver o ponto da entrega e os km.</p>}
+          {courier?.state !== 'DONE' && (
+            <div className="cm-nums">
+              {text && (courier?.state ?? 'NONE') === 'NONE' && <p className="cm-km">{text.value}<small>{text.unit}</small><em>{exact ? 'da loja até você' : 'da loja até a sua rua, mais ou menos'}</em></p>}
+              <p className={`cm-eta ${text ? '' : 'cm-eta-store'}`}>Chega entre<b>{eta}</b></p>
+            </div>
+          )}
         </div>
       ) : <div className="cm-info">
         <h1 role="status">{here ? 'Chegou! Pode ir ao portão' : near && !lost ? 'Está quase na sua porta' : 'Seu pedido está a caminho'}</h1>
+        {!text && <p className="cm-hint cm-ask">Marque sua casa no mapa, logo abaixo, para ver o ponto da entrega e os km.</p>}
         {text && !here && (
           <div className="cm-nums">
             <p className="cm-km">{text.value}<small>{text.unit}</small><em>{exact ? 'até você' : 'até a sua rua, mais ou menos'}</em></p>

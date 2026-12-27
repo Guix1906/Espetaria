@@ -55,7 +55,7 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
     if (!error) { setList(data as DriverDelivery[]); setProblem(null); } else if (!down) { setList(null); setProblem(error); }
   }, [token]);
   useEffect(() => { document.title = `Entregas | ${BRAND.name}`; void load(); }, [load]);
-  useLivePolling(load, 10_000, !problem);
+  useLivePolling(load, test ? 3_000 : 10_000, !problem);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
 
   const going = useMemo(() => list?.find((d) => d.state === 'GOING' && d.status === 'OUT_FOR_DELIVERY') ?? null, [list]);
@@ -113,6 +113,15 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
     setBusy(null);
     if (error) setProblem(error); else { setChanged({}); window.scrollTo(0, 0); }
   };
+  // Teste: mandou para entrega no painel, a moto sai sozinha. Só com UMA entrega na lista, para nunca pegar pedido de cliente de verdade.
+  const alone = test && list?.length === 1 ? list[0]! : null;
+  const autoId = alone && alone.status === 'OUT_FOR_DELIVERY' && alone.state === 'NONE' && !alone.other_driver ? alone.id : null;
+  const autoDone = useRef('');
+  useEffect(() => {
+    if (!autoId || autoDone.current === autoId) return;
+    autoDone.current = autoId;
+    void driverCall('driver_start_trip', token, { p_order_ids: [autoId], p_name: name.trim().length > 1 ? name.trim() : 'Teste' }).then(({ error }) => { if (error) { autoDone.current = ''; setProblem(error); } void load(); });
+  }, [autoId, token, name, load]);
   const act = async (id: string, fn: 'driver_start' | 'driver_finish') => {
     if (fn === 'driver_start' && name.trim().length < 2) { setProblem('Escreva o seu nome antes de sair.'); nameRef.current?.focus(); return; }
     setBusy(id); setProblem(null);
@@ -131,7 +140,7 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
 
   return (
     <div className="menu-dark sdel cm-driver">
-      {test && <p className="cm-test" role="status">Modo de teste: a moto anda sozinha, sem usar o seu GPS.</p>}
+      {test && <p className="cm-test" role="status">{going ? 'Modo de teste: a moto anda sozinha, sem usar o seu GPS.' : 'Modo de teste: deixe esta página aberta e mande o pedido para entrega no painel. A moto sai sozinha.'}</p>}
       {going ? (
         <>
           {!mapFailed && (

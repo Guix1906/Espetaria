@@ -72,10 +72,14 @@ export async function createCityMap(container: HTMLElement, center = SHOP, zoom 
   }
   const map: CityMap = new M.Map({
     container, attributionControl: false, center: [center.lng, center.lat], zoom, minZoom: 11.5, maxZoom: 18.5, maxPitch: 60, fadeDuration: 150,
+    // Tela de celular com 3x de pontos desenharia mais que o dobro sem diferença visível
+    pixelRatio: Math.min(2, window.devicePixelRatio || 1),
     maxBounds: [[-45.25, -4.68], [-45.01, -4.46]], style: style(city),
   });
   map.touchZoomRotate.disableRotation();
   map.dragRotate.disable();
+  // Soltou o dedo: desliza só um pouco, sem jogar a moto para fora da tela
+  map.dragPan.enable({ linearity: 0.25, maxSpeed: 500, deceleration: 4000 });
   for (const [name, icon] of Object.entries(PLACES)) map.addImage(name, placeIcon(icon), { pixelRatio: 2 });
   await new Promise<void>((resolve, reject) => {
     const timer = window.setTimeout(() => reject(new Error('mapa')), 20000);

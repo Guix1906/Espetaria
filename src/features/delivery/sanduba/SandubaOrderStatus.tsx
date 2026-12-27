@@ -111,8 +111,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
     <div className="sd-page sd-narrow">
       {showMap ? (
         <Suspense fallback={<div className="cm-stage-wait" />}>
-          <CourierTracking courier={courier} eta={etaRange} street={order.address_street} onBack={onBack} backLabel={backLabel} orderNumber={order.order_number} onFail={() => setMapFailed(true)} />
-          {timeline}
+          <CourierTracking courier={courier} eta={etaRange} street={order.address_street} onBack={onBack} backLabel={backLabel} orderNumber={order.order_number} onFail={() => setMapFailed(true)}>{timeline}</CourierTracking>
         </Suspense>
       ) : <>
       <div className="sd-scene" style={{ background: SCENES[scene].background }}>
