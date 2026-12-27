@@ -75,9 +75,10 @@ function manualEvent(order: DeliveryOrder): WhatsAppEvent {
   return MANUAL_EVENT[order.status] ?? 'CONFIRMED';
 }
 
-/** Sanduba: a primeira aba é o quadro com produção e prontos lado a lado; quem saiu fica nos prontos até confirmar a entrega. */
-const hasBoard = BRAND.id === 'pontox';
-const isInProduction = (status: DeliveryOrder['status']) => status === 'CONFIRMED' || status === 'PREPARING' || status === 'READY' || (hasBoard && status === 'OUT_FOR_DELIVERY');
+/** A primeira aba é o quadro com produção e prontos lado a lado (Sanduba, 21/12; Sabor da Carne, 27/12); quem saiu fica nos prontos até confirmar a entrega. */
+/** Só o Sanduba diz "Em preparo" para tudo; na Sabor da Carne o pedido com espeto continua "Na brasa". */
+const alwaysPreparing = BRAND.id === 'pontox';
+const isInProduction = (status: DeliveryOrder['status']) => status === 'CONFIRMED' || status === 'PREPARING' || status === 'READY' || status === 'OUT_FOR_DELIVERY';
 
 const timeOf = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null);
 const minutesSince = (iso: string, now: number) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
@@ -250,7 +251,7 @@ export const DeliveryManagementView: React.FC = () => {
     switch (order.status) {
       case 'AWAITING_PAYMENT': return { label: 'Enviar link de pagamento', short: 'Link', icon: Send, tone: 'btn-secondary', run: () => resendPixLink(order) };
       case 'CONFIRMED': return { label: 'Iniciar preparo', short: 'Preparar', icon: BRAND.id === 'pontox' ? ChefHat : Flame, tone: 'btn-primary', run: advance };
-      case 'PREPARING': return { label: hasBoard ? sendLabel(order) : 'Pedido pronto', short: 'Pronto', icon: PackageCheck, tone: 'btn-success', run: advance };
+      case 'PREPARING': return { label: sendLabel(order), short: 'Pronto', icon: PackageCheck, tone: 'btn-success', run: advance };
       case 'READY': return pickup ? { label: isDineInOrder(order) ? 'Concluir pedido' : 'Cliente retirou', short: isDineInOrder(order) ? 'Concluir' : 'Retirou', icon: CheckCheck, tone: 'btn-success', run: advance } : { label: 'Saiu para entrega', short: 'Saiu', icon: Bike, tone: 'btn-primary', run: advance };
       case 'OUT_FOR_DELIVERY': return { label: 'Confirmar entrega', short: 'Entregue', icon: CheckCheck, tone: 'btn-success', run: advance };
       default: return null;
@@ -288,7 +289,7 @@ export const DeliveryManagementView: React.FC = () => {
           </span>
           <span className="min-w-0 flex-1">
             <h4 className="truncate text-base font-bold leading-tight text-ink">Pedido #{order.order_number}</h4>
-            <span className="block truncate text-xs text-ink-muted">{isPickup ? (isDineInOrder(order) ? 'Consumir no local' : 'Retirada no balcão') : 'Entrega'} · {hasBoard && order.status === 'PREPARING' ? 'Em preparo' : status.label}</span>
+            <span className="block truncate text-xs text-ink-muted">{isPickup ? (isDineInOrder(order) ? 'Consumir no local' : 'Retirada no balcão') : 'Entrega'} · {order.status === 'PREPARING' && (alwaysPreparing || !hasGrillItems(order)) ? 'Em preparo' : status.label}</span>
           </span>
           <span className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-mono text-sm font-semibold ${level === 'urgent' ? 'bg-rose-50 text-rose-700' : level === 'warning' ? 'bg-amber-50 text-amber-800' : 'bg-surface-muted text-ink-secondary'}`} title={isActive ? `${elapsed} min desde o pedido` : undefined}>
             <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{timeOf(order.created_at)}
@@ -331,7 +332,7 @@ export const DeliveryManagementView: React.FC = () => {
 
         <div className="flex gap-2">
           {action && (
-            <button type="button" onClick={action.run} className={`${action.tone} min-h-[44px] min-w-0 flex-1 whitespace-nowrap px-3 text-[15px] font-semibold`}>
+            <button type="button" onClick={action.run} className={`${action.tone} min-h-[44px] min-w-0 flex-1 px-2 text-[15px] font-semibold leading-tight sm:whitespace-nowrap sm:px-3`}>
               <action.icon className="h-4 w-4" aria-hidden="true" />{action.label}
             </button>
           )}
@@ -405,7 +406,7 @@ export const DeliveryManagementView: React.FC = () => {
         )}
 
         <div className={`flex h-7 items-center justify-between gap-2 rounded-b-xl px-3 text-xs font-bold ${level ? LEVEL_STRIP[level] : 'bg-surface-muted text-ink-secondary'}`}>
-          <span className="min-w-0 truncate">{itemCount} {itemCount === 1 ? 'item' : 'itens'} · {lateBy > 0 ? `Atrasado ${lateBy} min` : order.status === 'PREPARING' && (hasBoard || !hasGrillItems(order)) ? 'Em preparo' : status.label}</span>
+          <span className="min-w-0 truncate">{itemCount} {itemCount === 1 ? 'item' : 'itens'} · {lateBy > 0 ? `Atrasado ${lateBy} min` : order.status === 'PREPARING' && (alwaysPreparing || !hasGrillItems(order)) ? 'Em preparo' : status.label}</span>
           {isActive && <span className="shrink-0 font-mono text-sm font-black"><KDSElapsedTimer compact createdAt={stageStart(order)} /></span>}
         </div>
       </li>
@@ -424,7 +425,7 @@ export const DeliveryManagementView: React.FC = () => {
   };
 
   return (
-    <div className={`page-layout ${hasBoard ? '!max-w-none !space-y-3 lg:!p-4' : ''}`}>
+    <div className="page-layout !max-w-none !space-y-3 lg:!p-4">
 
       <PageHeader
         eyebrow="Pedidos e entregas"
@@ -489,7 +490,7 @@ export const DeliveryManagementView: React.FC = () => {
       <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-1 self-start rounded-xl bg-surface-muted p-1" role="group" aria-label="Tipo de pedido">
         {([['ALL', 'Todos'], ['DELIVERY', 'Entrega'], ['PICKUP', 'Retirada'], ['DINE_IN', 'Consumir no local']] as const).map(([key, label]) => {
-          const active = deliveryOrders.filter((o) => isOrderActiveInCurrentSession(o) && (isInProduction(o.status) || o.status === 'OUT_FOR_DELIVERY' || o.status === 'AWAITING_PAYMENT'));
+          const active = deliveryOrders.filter((o) => isOrderActiveInCurrentSession(o) && (isInProduction(o.status) || o.status === 'AWAITING_PAYMENT'));
           const count = key === 'ALL' ? active.filter((o) => orderKind(o) !== 'DINE_IN').length : active.filter((o) => orderKind(o) === key).length;
           return <button key={key} type="button" aria-pressed={kindFilter === key} onClick={() => setKindFilter(key)} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-3.5 text-sm font-medium transition-colors ${kindFilter === key ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-ink-muted hover:text-ink'}`}>{label} <span className="font-mono">{count}</span></button>;
         })}
@@ -497,7 +498,7 @@ export const DeliveryManagementView: React.FC = () => {
       {/* Etapa: a contagem fica no próprio filtro */}
       <div className="flex flex-wrap items-center gap-2">
         {([
-          ['ALL_ACTIVE', hasBoard ? 'Quadro' : 'Em produção', countActive, BRAND.id === 'pontox' ? ChefHat : Flame],
+          ['ALL_ACTIVE', 'Quadro', countActive, BRAND.id === 'pontox' ? ChefHat : Flame],
           ...(countAwaiting > 0 ? [['AWAITING_PAYMENT', 'Aguardando pagamento', countAwaiting, Clock3] as const] : []),
           ['READY', 'Prontos', countReady, PackageCheck],
           ['OUT_FOR_DELIVERY', 'Em entrega', countDispatched, Bike],
@@ -511,7 +512,7 @@ export const DeliveryManagementView: React.FC = () => {
       </div>
       </div>
 
-      {hasBoard && filter === 'ALL_ACTIVE' ? (
+      {filter === 'ALL_ACTIVE' ? (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={inStage('production').length} empty="Nenhum pedido em produção.">
             {inStage('production').map(renderCard)}
