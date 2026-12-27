@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Courier } from './courierApi';
 import { CourierMap, type CourierInfo } from './CourierMap';
 import { distanceText, minutesFor } from './courierMotion';
+import { queueText } from './courierTrip';
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -29,9 +30,9 @@ export function CourierTracking({ courier, eta, street, orderNumber, onBack, bac
       </div>
       {!position ? (
         <div className="cm-info">
-          <h1 role="status">{courier?.state === 'DONE' ? 'O entregador avisou que entregou' : 'Seu pedido saiu para entrega'}</h1>
+          <h1 role="status">{courier?.state === 'DONE' ? 'O entregador já passou no seu endereço' : 'Seu pedido saiu para entrega'}</h1>
           <p className="cm-hint">{courier?.state === 'DONE' ? 'Se não recebeu, fale com a loja.'
-            : courier?.state === 'WAITING' ? `${driver || 'O entregador'} está terminando outra entrega. A sua é a próxima dele.`
+            : courier?.state === 'WAITING' ? queueText(driver, courier.before)
             : 'A moto aparece no mapa assim que o entregador ligar a localização.'}</p>
           {courier?.state !== 'DONE' && <p className="cm-eta cm-eta-store">Chega entre<b>{eta}</b></p>}
         </div>

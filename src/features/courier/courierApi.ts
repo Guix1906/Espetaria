@@ -8,6 +8,8 @@ export interface Courier {
   dest: LatLng | null;
   state: 'NONE' | 'WAITING' | 'GOING' | 'DONE';
   driver: string;
+  /** Na fila: quantas entregas ele faz antes desta. */
+  before: number;
   /** Última posição, só enquanto a entrega deste cliente está a caminho. */
   position: LatLng | null;
   /** Quando a posição foi medida, no relógio deste aparelho. */
@@ -20,7 +22,7 @@ export function toCourier(data: unknown, now: number): Courier | null {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
   return {
-    dest: point(d.dest_lat, d.dest_lng), state: (d.state as Courier['state']) ?? 'NONE', driver: String(d.driver ?? ''),
+    dest: point(d.dest_lat, d.dest_lng), state: (d.state as Courier['state']) ?? 'NONE', driver: String(d.driver ?? ''), before: Number(d.before ?? 0),
     position: point(d.lat, d.lng), seenAt: now - Number(d.age ?? 0) * 1000,
   };
 }
@@ -55,6 +57,8 @@ export interface DriverDelivery {
   id: string; order_number: number; status: string; customer: string; street: string; number: string; neighborhood: string;
   complement: string | null; reference: string | null; notes: string | null; dest_lat: number | null; dest_lng: number | null;
   state: Courier['state']; other_driver: string | null;
+  /** Está com este celular; seq = ordem na saída; pick = já vem marcado para sair. */
+  mine: boolean; seq: number; pick: boolean;
 }
 const KEYS = { name: 'sanduba.motoboy.nome', device: 'sanduba.motoboy.aparelho' };
 const read = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
@@ -70,7 +74,7 @@ export function driverDevice() {
 }
 
 export interface DriverCall { data: unknown; error: string | null; offline: boolean }
-export async function driverCall(fn: 'driver_deliveries' | 'driver_start' | 'driver_report' | 'driver_finish', token: string, args: Record<string, unknown> = {}): Promise<DriverCall> {
+export async function driverCall(fn: 'driver_deliveries' | 'driver_start_trip' | 'driver_start' | 'driver_report' | 'driver_finish', token: string, args: Record<string, unknown> = {}): Promise<DriverCall> {
   try {
     const { data, error } = await supabase.rpc(fn, { p_token: token, p_device: driverDevice(), ...args });
     // Sem código = nem chegou ao banco

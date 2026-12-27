@@ -6,6 +6,9 @@ import '../delivery/sanduba/sanduba.css';
 import './courier.css';
 import { CourierMap, type CourierInfo } from './CourierMap';
 import type { LatLng } from './cityGraph';
+import { loadCity } from './cityMap';
+import { toPoint, type CityGraph } from './cityGraph';
+import { tripOrder } from './courierTrip';
 import { driverCall, saveDriverName, savedDriverName, usePositionSender, type DriverDelivery } from './courierApi';
 import { distanceText } from './courierMotion';
 
@@ -29,7 +32,10 @@ function useAwake(active: boolean) {
   return awake;
 }
 
-/** Página do motoboy (#/entregador/<chave>): escolhe a entrega, toca em "Ir agora" e o cliente passa a ver a moto. */
+/**
+ * Página do motoboy (#/entregador/<chave>): UM toque por saída (pedido do dono, 27/12). Os prontos já vêm marcados;
+ * depois de "Sair" o banco troca de entrega sozinho (supabase/pontox/026_saida_do_motoboy.sql) e "Entreguei" fica de reserva.
+ */
 export function DriverPage({ token }: { token: string }) {
   const [name, setName] = useState(savedDriverName);
   const [list, setList] = useState<DriverDelivery[] | null>(null);
@@ -53,12 +59,24 @@ export function DriverPage({ token }: { token: string }) {
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
 
   const going = useMemo(() => list?.find((d) => d.state === 'GOING' && d.status === 'OUT_FOR_DELIVERY') ?? null, [list]);
-  const waiting = list?.filter((d) => d.id !== going?.id && d.state !== 'DONE') ?? [];
+  // Ruas da cidade, para pôr a casa mais perto primeiro; sem elas, vai na ordem do pedido
+  const [graph, setGraph] = useState<CityGraph | null>(null);
+  useEffect(() => { let alive = true; void loadCity().then((c) => { if (alive) setGraph(c.graph); }).catch(() => undefined); return () => { alive = false; }; }, []);
+  const [changed, setChanged] = useState<Record<string, boolean>>({});
+  const picked = (d: DriverDelivery) => changed[d.id] ?? d.pick;
+  const queue = (list ?? []).filter((d) => d.mine && d.state === 'WAITING' && d.status === 'OUT_FOR_DELIVERY').sort((a, b) => a.seq - b.seq);
+  const free = (list ?? []).filter((d) => d.id !== going?.id && d.state === 'NONE' || (!going && d.mine && d.state === 'WAITING'));
+  const visited = (list ?? []).filter((d) => d.mine && d.state === 'DONE');
+  const ordered = tripOrder(free, (d) => (d.dest_lat != null && d.dest_lng != null ? toPoint({ lat: d.dest_lat, lng: d.dest_lng }) : graph?.street(d.street) ?? null));
+  const taking = ordered.filter((d) => picked(d) && !d.other_driver);
   const { push, sentAt } = usePositionSender(token, !!going, () => void load());
   const awake = useAwake(!!going);
 
   // Lê o GPS só durante uma entrega
   const goingId = going?.id;
+  // Trocou de entrega sozinho: um toque de vibração avisa sem precisar olhar
+  const lastGoing = useRef<string | undefined>(undefined);
+  useEffect(() => { if (goingId && lastGoing.current && lastGoing.current !== goingId) navigator.vibrate?.(250); lastGoing.current = goingId; }, [goingId]);
   useEffect(() => {
     if (!goingId) { setGps('off'); setPosition(null); setInfo(null); return; }
     if (!('geolocation' in navigator)) { setGps('failed'); return; }
@@ -67,6 +85,15 @@ export function DriverPage({ token }: { token: string }) {
     return () => navigator.geolocation.clearWatch(id);
   }, [goingId, push]);
 
+  const leave = async (ids: string[], key: string) => {
+    if (name.trim().length < 2) { setProblem('Escreva o seu nome antes de sair.'); nameRef.current?.focus(); return; }
+    setBusy(key); setProblem(null);
+    saveDriverName(name.trim());
+    const { error } = await driverCall('driver_start_trip', token, { p_order_ids: ids, p_name: name.trim() });
+    await load();
+    setBusy(null);
+    if (error) setProblem(error); else { setChanged({}); window.scrollTo(0, 0); }
+  };
   const act = async (id: string, fn: 'driver_start' | 'driver_finish') => {
     if (fn === 'driver_start' && name.trim().length < 2) { setProblem('Escreva o seu nome antes de sair.'); nameRef.current?.focus(); return; }
     setBusy(id); setProblem(null);
@@ -98,6 +125,7 @@ export function DriverPage({ token }: { token: string }) {
             {gps === 'denied' && <p className="sd-err" role="alert">Abra os ajustes do navegador, permita a localização para este site e recarregue a página.</p>}
             {!awake && gps !== 'denied' && <p className="cm-hint">Não deixe a tela apagar: com ela apagada o cliente para de ver a moto.</p>}
             {problem && <p className="sd-err" role="alert">{problem}</p>}
+            <p className="cm-hint">{dest ? 'Ao sair da porta, a próxima entrega entra sozinha. Só toque em "Entreguei" se ela não trocar.' : 'O cliente não marcou a casa no mapa. Toque em "Entreguei" quando terminar.'}</p>
             <button type="button" disabled={busy !== null} onClick={() => void act(going.id, 'driver_finish')} className="sd-gold mt-3">{busy === going.id ? 'Salvando...' : 'Entreguei'}</button>
           </div>
         </>
@@ -109,21 +137,65 @@ export function DriverPage({ token }: { token: string }) {
           {problem && <p className="sd-err" role="alert">{problem}</p>}
           {offline && <p className="sd-err" role="status">Sem internet. Tentando de novo...</p>}
           {!list && !problem && !offline && <p role="status">Carregando...</p>}
-          {list && !waiting.length && <p className="cm-empty">Nenhuma entrega pronta agora. Quando a loja liberar uma, ela aparece aqui sozinha.</p>}
+          {list && !free.length && <p className="cm-empty">Nenhuma entrega pronta agora. Quando a loja liberar uma, ela aparece aqui sozinha.</p>}
         </div>
       )}
-      {waiting.length > 0 && (
-        <section className="cm-list" aria-label="Entregas para fazer">
-          <h2>{going ? 'Depois desta' : 'Para entregar'}</h2>
+      {!going && ordered.length > 0 && (
+        <section className="cm-list" aria-label="Entregas para levar">
+          <h2>O que você vai levar?</h2>
           <ul>
-            {waiting.map((d) => (
-              <li key={d.id}>
-                <div className="cm-address"><span className="cm-tag">Pedido {d.order_number}, {d.customer}</span>{address(d)}{d.other_driver && <span className="cm-note">{d.other_driver} está levando.</span>}</div>
-                {!going && <button type="button" disabled={busy !== null} onClick={() => void act(d.id, 'driver_start')} className="sd-gold"><Navigation className="sd-ic" aria-hidden="true" />{busy === d.id ? 'Abrindo...' : 'Ir agora'}</button>}
+            {ordered.map((d) => (
+              <li key={d.id} className={d.other_driver ? 'is-taken' : undefined}>
+                <label className="cm-pick">
+                  <input type="checkbox" checked={picked(d) && !d.other_driver} disabled={!!d.other_driver || busy !== null} onChange={(e) => setChanged((c) => ({ ...c, [d.id]: e.target.checked }))} />
+                  <span className="cm-address"><span className="cm-tag">Pedido {d.order_number}, {d.customer}</span>{address(d)}{d.other_driver && <span className="cm-note">{d.other_driver} está levando.</span>}</span>
+                </label>
               </li>
             ))}
           </ul>
-          {!going && <p className="cm-hint">Ao tocar em "Ir agora", o celular pede a sua localização. Só o cliente desta entrega vê, e para quando você tocar em "Entreguei". Deixe a tela acesa no caminho.</p>}
+          <div className="cm-go">
+            <button type="button" disabled={busy !== null || !taking.length} onClick={() => void leave(taking.map((d) => d.id), 'sair')} className="sd-gold"><Navigation className="sd-ic" aria-hidden="true" />{busy === 'sair' ? 'Saindo...' : !taking.length ? 'Marque o que vai levar' : taking.length === 1 ? 'Sair com 1 entrega' : `Sair com ${taking.length} entregas`}</button>
+          </div>
+          <p className="cm-hint">O celular vai pedir a sua localização. Cada cliente só vê a moto na vez dele. Deixe esta tela aberta e acesa no caminho.</p>
+        </section>
+      )}
+      {going && queue.length > 0 && (
+        <section className="cm-list" aria-label="Próximas entregas">
+          <h2>Depois desta</h2>
+          <ul>
+            {queue.map((d) => (
+              <li key={d.id}>
+                <div className="cm-address"><span className="cm-tag">Pedido {d.order_number}, {d.customer}</span>{address(d)}</div>
+                <button type="button" disabled={busy !== null} onClick={() => void act(d.id, 'driver_start')} className="sd-ghost mt-3">{busy === d.id ? 'Trocando...' : 'Ir para esta agora'}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {going && ordered.some((d) => !d.other_driver) && (
+        <section className="cm-list" aria-label="Outras entregas na loja">
+          <h2>Prontas na loja</h2>
+          <ul>
+            {ordered.filter((d) => !d.other_driver).map((d) => (
+              <li key={d.id}>
+                <div className="cm-address"><span className="cm-tag">Pedido {d.order_number}, {d.customer}</span>{address(d)}</div>
+                <button type="button" disabled={busy !== null} onClick={() => void leave([d.id], d.id)} className="sd-ghost mt-3">{busy === d.id ? 'Juntando...' : 'Levar também'}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {visited.length > 0 && (
+        <section className="cm-list" aria-label="Entregas já visitadas">
+          <h2>Já visitadas</h2>
+          <ul>
+            {visited.map((d) => (
+              <li key={d.id}>
+                <div className="cm-address"><span className="cm-tag">Pedido {d.order_number}, {d.customer}</span>{address(d)}</div>
+                <button type="button" disabled={busy !== null} onClick={() => void act(d.id, 'driver_start')} className="sd-ghost mt-3">{busy === d.id ? 'Voltando...' : 'Ainda não entreguei'}</button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>

@@ -43,8 +43,8 @@ function DriverLinkDialog({ onClose }: { onClose: () => void }) {
         </div>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-[15px] text-ink-secondary">
           <li>O motoboy lê este QR Code com o celular dele (só na primeira vez).</li>
-          <li>Com o pedido pronto, ele toca em "Ir agora" e permite a localização.</li>
-          <li>O cliente vê a moto no mapa até ele tocar em "Entreguei".</li>
+          <li>Os pedidos prontos já aparecem marcados. Ao sair, ele toca uma vez em "Sair" e permite a localização.</li>
+          <li>Cada cliente vê a moto na vez dele. A entrega troca sozinha quando ele sai da porta da casa marcada.</li>
         </ol>
         {error && <p role="alert" className="mt-4 rounded-md bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
         {link && (

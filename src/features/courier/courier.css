@@ -62,6 +62,10 @@
 .sdel .cm-list h2 { font-size: 27px; }
 .cm-list li { margin-top: 12px; padding: 18px; border-radius: 18px; background: var(--sd-wine2); }
 .cm-list li .sd-gold { margin-top: 14px; }
+.sdel .cm-list .cm-pick { display: flex; align-items: flex-start; gap: 14px; cursor: pointer; font-weight: 500; }
+.sdel .cm-list .cm-pick input { appearance: auto; width: 28px; min-width: 28px; height: 28px; min-height: 0; flex: none; margin: 1px 0 0; padding: 0; border-radius: 6px; accent-color: var(--sd-gold); }
+.cm-list li.is-taken { opacity: .6; }
+.cm-go { position: sticky; bottom: 0; z-index: 4; margin: 0 -20px; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--sd-wine) 70%, transparent); }
 .cm-hint { margin-top: 14px; font-size: 16px; line-height: 1.4; color: var(--sd-soft); }
 @media (max-height: 620px) and (max-width: 819px) { .sdel .cm-stage .cm-view:not(:disabled) { padding: 0 13px; } .cm-km { font-size: 48px; } }
 @media (max-width: 350px) { .cm-km { font-size: 46px; } .cm-eta b { font-size: 20px; } .cm-order { display: none; } }
