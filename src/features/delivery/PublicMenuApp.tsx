@@ -936,20 +936,21 @@ export function PublicMenuApp() {
     const payTitle = o.payment_method === 'CARTAO_ONLINE' ? 'Pague com cartão' : 'Pague o PIX';
     const payText = awaitingPay ? 'Falta só pagar: o pedido vai para o preparo assim que o pagamento for confirmado.' : 'Pague pelo app do seu banco. Seu pedido já foi para o preparo.';
     const showPixColumn = (awaitingPay || o.payment_method === 'PIX') && !o.paid_at && !['DELIVERED', 'CANCELLED'].includes(o.status);
+    const newOrderButton = <button type="button" onClick={() => go('menu', true)} className="flex h-12 items-center justify-center rounded-md border border-line-strong bg-surface px-2 text-[15px] font-semibold text-brand-700 hover:bg-canvas">Fazer novo pedido</button>;
     screen = isDesktop ? (
       <div className="min-h-screen px-12 py-10">
         <div className={`mx-auto grid max-w-[1000px] gap-10 rounded-2xl border border-line bg-surface p-8 ${showPixColumn ? 'grid-cols-[420px_1fr]' : 'max-w-[620px]'}`}>
           {showPixColumn && <div className="space-y-4 border-r border-surface-muted pr-10"><h2 className="text-[24px] font-semibold">{payTitle}</h2><p className="text-[15px] text-ink-muted">{payText}</p><OrderPixBlock order={o} /></div>}
           <div>
-            <OrderStatusView order={o} showPix={false} />
-            <button type="button" onClick={() => go('menu', true)} className="mt-3 h-[52px] w-full rounded-md text-[16px] font-semibold text-brand-700 hover:bg-canvas">Fazer novo pedido</button>
+            <OrderStatusView order={o} showPix={false} action={newOrderButton} />
           </div>
         </div>
       </div>
     ) : (
-      <div className="mx-auto max-w-xl px-5 pb-10">
+      <div className="mx-auto max-w-xl px-5">
         <TopBar title="Seu pedido" onBack={() => go('menu', true)} />
-        {showPixColumn && (
+        {/* Esperando o pagamento online: o pagar vem primeiro. PIX comum aparece compacto junto do andamento. */}
+        {showPixColumn && awaitingPay && (
           <div className="pb-6 pt-6 text-center">
             <p className="font-mono text-[13px] text-ink-muted">Pedido #{o.order_number}</p>
             <h2 className="mt-1 text-[24px] font-semibold">{payTitle}</h2>
@@ -958,8 +959,7 @@ export function PublicMenuApp() {
             <div className="mt-6 border-t border-line" />
           </div>
         )}
-        <div className="pt-6"><OrderStatusView order={o} showPix={false} /></div>
-        <button type="button" onClick={() => go('menu', true)} className="mt-3 h-[52px] w-full rounded-md text-[16px] font-semibold text-brand-700">Fazer novo pedido</button>
+        <div className="pt-4"><OrderStatusView order={o} showPix={!awaitingPay} action={newOrderButton} /></div>
       </div>
     );
   } else if (step === 'cart') {
