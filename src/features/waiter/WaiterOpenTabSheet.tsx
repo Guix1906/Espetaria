@@ -11,14 +11,14 @@ interface Props {
   onSubmit: (data: { people: number; name: string; notes: string }) => void;
 }
 
-/** Abrir comanda: pessoas (1–99, padrão 2), nome e observação opcionais. */
+/** Abrir comanda: pessoas (1–99), nome e observação. Nada vem marcado (pedido do dono, 27/12); sem escolher, a mesa abre com 1 pessoa. */
 export function WaiterOpenTabSheet({ table, error, onClose, onSubmit }: Props) {
-  const [people, setPeople] = useState(2);
+  const [people, setPeople] = useState(0);
   const [customPeople, setCustomPeople] = useState(false);
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
   const [showNotes, setShowNotes] = useState(false);
-  const submit = (event: FormEvent) => { event.preventDefault(); onSubmit({ people, name, notes }); };
+  const submit = (event: FormEvent) => { event.preventDefault(); onSubmit({ people: Math.max(1, people), name, notes }); };
   return (
     <WaiterSheet label={`Abrir comanda da mesa ${table.number}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-5 overflow-y-auto px-4 pb-4 pt-1" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>

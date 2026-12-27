@@ -22,7 +22,11 @@ export function Dialog({ label, onClose, children, placement = 'center' }: Dialo
     const previousFocus = document.activeElement;
 
     // Native dialogs keep nested payments above checkout and make the background inert.
+    // O navegador põe o foco no primeiro botão ao abrir, e no celular ele parecia já escolhido (contorno grosso).
+    // O foco fica na janela; só um campo com autoFocus continua recebendo.
+    const chosen = previousFocus instanceof HTMLElement && dialog.contains(previousFocus) ? previousFocus : dialog;
     dialog.showModal();
+    chosen.focus({ preventScroll: true });
     if (openDialogCount === 0) {
       previousOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
