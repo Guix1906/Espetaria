@@ -330,16 +330,12 @@ html:has(.waiter-shell) { overflow: hidden; scrollbar-gutter: auto; overscroll-b
   .app-fade-in, .pulse-attention, .skeleton-shimmer { animation: none !important; }
 }
 
-/* Sanduba do Del (pontox): medidas e fonte da marca (só quando VITE_BRAND=pontox) */
-html[data-brand="pontox"] {
+/* Visual do painel (Grafite Carvão + Branco / Cinza Gelo, letra Urbanist): todo o Sanduba e, desde 27/12, o painel inteiro
+   da Sabor da Carne (data-tela posto pelo AdminWorkspace). Entrada, cardápio e celular do garçom dela seguem em terracota. */
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) {
   --app-topbar-height: 68px;
   --font-app: 'Urbanist', 'Segoe UI', system-ui, sans-serif;
   --font-num: var(--font-app);
-}
-/* Paleta Grafite Carvão + Branco / Cinza Gelo: todo o Sanduba e, na Sabor da Carne, só Visão geral e Salão
-   (data-tela posto pelo AdminWorkspace; menu lateral, topo e marca continuam em terracota) */
-html[data-brand="pontox"],
-html[data-tela="grafite"] :is(.app-workspace, .dialog-root:not(.dialog-root--navigation)) {
   /* Grafite carvão principal com contraste alto */
   --color-brand-50: 250 250 250; --color-brand-100: 244 244 245; --color-brand-200: 228 228 231;
   --color-brand-300: 161 161 170; --color-brand-400: 113 113 122; --color-brand-500: 20 20 20;
@@ -353,8 +349,6 @@ html[data-tela="grafite"] :is(.app-workspace, .dialog-root:not(.dialog-root--nav
   --tinta-400: 161 161 170; --tinta-500: 113 113 122; --tinta-600: 82 82 91; --tinta-700: 63 63 70;
   --tinta-800: 39 39 42; --tinta-900: 20 20 20; --tinta-950: 9 9 11;
 }
-html[data-tela="grafite"] .app-workspace { background: rgb(var(--color-canvas)); color: rgb(var(--color-ink)); }
-html[data-tela="grafite"], html[data-tela="grafite"] body { background: #FFFFFF; }
 /* Cardápio e acompanhamento: vinho, marfim e dourado da logo (ver delivery/sanduba/sanduba.css) */
 html[data-brand="pontox"] .menu-dark {
   --color-canvas: 43 7 13; --color-surface: 67 12 21; --color-surface-soft: 92 20 32; --color-surface-muted: 116 28 42;
@@ -372,35 +366,35 @@ html[data-brand="pontox"] .menu-dark button:disabled {
   background-color: rgb(92 20 32);
   border-color: rgb(138 53 65);
 }
-html[data-brand="pontox"],
-html[data-brand="pontox"] body,
-html[data-brand="pontox"] .font-sans { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
-html[data-brand="pontox"] .font-mono,
-html[data-brand="pontox"] .tabular-nums,
-html[data-brand="pontox"] .stat-value,
-html[data-brand="pontox"] th,
-html[data-brand="pontox"] td,
-html[data-brand="pontox"] .apexcharts-canvas text { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
-html[data-brand="pontox"] body { background: #FFFFFF; }
-html[data-brand="pontox"] .app-topbar {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]),
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) body,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .font-sans { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .font-mono,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .tabular-nums,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .stat-value,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) th,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) td,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .apexcharts-canvas text { font-family: var(--font-app); font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) body { background: #FFFFFF; }
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .app-topbar {
   background: #111111;
   align-items: center;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
-html[data-brand="pontox"] .app-sidebar {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .app-sidebar {
   background: linear-gradient(180deg, #161616 0%, #111111 65%, #0A0A0A 100%);
   color: rgb(228 228 231);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
-html[data-brand="pontox"] .app-sidebar a[aria-current="page"],
-html[data-brand="pontox"] .app-sidebar button[aria-current="page"] {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .app-sidebar a[aria-current="page"],
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .app-sidebar button[aria-current="page"] {
   background: #FFFFFF;
   color: #111111;
   font-weight: 600;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
-html[data-brand="pontox"] .app-sidebar a[aria-current="page"] svg,
-html[data-brand="pontox"] .app-sidebar button[aria-current="page"] svg {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .app-sidebar a[aria-current="page"] svg,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .app-sidebar button[aria-current="page"] svg {
   color: #111111;
 }
 :is(html[data-brand="pontox"], html[data-tela="grafite"]) .surface-card {
@@ -450,17 +444,19 @@ html[data-brand="pontox"] .app-sidebar button[aria-current="page"] svg {
   padding-left: 0.5rem;
   padding-right: 0.5rem;
 }
-html[data-brand="pontox"] .page-layout {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .page-layout {
   animation: pontox-page-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
-html[data-brand="pontox"] .btn-primary,
-html[data-brand="pontox"] .btn-secondary {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-primary,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-secondary {
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
 }
-html[data-brand="pontox"] .btn-primary:active:not(:disabled),
-html[data-brand="pontox"] .btn-secondary:active:not(:disabled) {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-primary:active:not(:disabled),
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-secondary:active:not(:disabled) {
   transform: scale(0.985);
 }
+/* Item aberto do menu é branco: o número dele precisa ficar escuro */
+html[data-tela="grafite"] .app-sidebar .nav-item[aria-current="page"] > span:last-child:not(.flex-1) { background: rgb(228 228 231); color: #111111; }
 @keyframes pontox-page-enter {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -471,7 +467,7 @@ select {
   vertical-align: middle;
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-brand="pontox"] .page-layout { animation: none !important; }
+  :is(html[data-brand="pontox"], html[data-tela="grafite"]) .page-layout { animation: none !important; }
   .del-loader-float, .del-loader-coin, .del-loader-shadow { animation: none !important; }
 }
 
