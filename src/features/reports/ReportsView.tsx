@@ -11,8 +11,9 @@ import { formatBRL } from '../../lib/formatters';
 import { METHOD_LABELS, downloadCsv, drawerMovements, sumBy, summarizeWaiterReceipts, type FinanceDataset } from '../../lib/financeData';
 import { useFinanceData } from '../finance/useFinanceData';
 import { Empty } from '../finance/FinanceView';
+import { OrdersReport } from './OrdersReport';
 
-type Section = 'sales' | 'products' | 'waiters' | 'delivery' | 'hours' | 'losses' | 'shifts';
+type Section = 'orders' | 'sales' | 'products' | 'waiters' | 'delivery' | 'hours' | 'losses' | 'shifts';
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'sales', label: 'Vendas' }, { id: 'products', label: 'Produtos' }, { id: 'waiters', label: 'Garçons' },
   { id: 'delivery', label: 'Delivery' }, { id: 'hours', label: 'Horários' }, { id: 'losses', label: 'Cancelamentos e perdas' }, { id: 'shifts', label: 'Turnos' },
@@ -22,16 +23,25 @@ const STATUS: Record<string, string> = { CONFIRMED: 'Recebido', PREPARING: 'Na b
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleDateString('sv-SE');
 
-export function ReportsView() {
+export function ReportsView({ onOpenFiscal }: { onOpenFiscal?: () => void }) {
+  const isSanduba = BRAND.id === 'pontox';
   const [period, setPeriod] = useState<Period>(() => defaultPeriod('30d'));
-  const [section, setSection] = useState<Section>('sales');
-  const { data, loading, error } = useFinanceData(period);
+  const [section, setSection] = useState<Section>(isSanduba ? 'orders' : 'sales');
 
   return (
     <div className="page-layout">
       <PageHeader title="Relatórios" description="O que vendeu, quanto, quando, por quem e onde. Tudo com exportação para planilha." />
-      <SectionTabs label="Relatórios" items={SECTIONS} value={section} onChange={setSection} />
+      <SectionTabs label="Relatórios" items={isSanduba ? [{ id: 'orders' as const, label: 'Pedidos' }, ...SECTIONS] : SECTIONS} value={section} onChange={setSection} />
       <PeriodPicker value={period} onChange={setPeriod} presets={['today', '7d', '30d', 'month', 'last', '12m', 'year']} />
+      {section === 'orders' ? <OrdersReport period={period} onOpenFiscal={onOpenFiscal} /> : <FinanceSections period={period} section={section} />}
+    </div>
+  );
+}
+
+function FinanceSections({ period, section }: { period: Period; section: Section }) {
+  const { data, loading, error } = useFinanceData(period);
+  return (
+    <>
       {error && <p role="alert" className="notice border-rose-200 bg-rose-50 text-rose-800">{error}</p>}
       {!data ? (loading ? <div className="surface-card p-6"><BrandLoader size={76} label="Carregando relatório..." /></div> : <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">Sem dados.</div>) : (
         <>
@@ -44,7 +54,7 @@ export function ReportsView() {
           {section === 'shifts' && <Shifts data={data} />}
         </>
       )}
-    </div>
+    </>
   );
 }
 

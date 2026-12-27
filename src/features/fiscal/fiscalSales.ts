@@ -164,17 +164,17 @@ export function fiscalCsvRows(sales: FiscalSale[]): (string | number)[][] {
 const newestFirst = (sales: (FiscalSale | null)[]) =>
   sales.filter((s): s is FiscalSale => s !== null).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 const toItem = (r: Row): FiscalItem => ({ product_id: (r.product_id as string) ?? null, name: String(r.product_name), quantity: num(r.quantity), unitPrice: num(r.unit_price) });
 
-function groupBy<T>(rows: Row[], field: string, map: (r: Row) => T): Map<string, T[]> {
+export function groupBy<T>(rows: Row[], field: string, map: (r: Row) => T): Map<string, T[]> {
   const out = new Map<string, T[]>();
   rows.forEach((r) => { const id = r[field] as string; const list = out.get(id); if (list) list.push(map(r)); else out.set(id, [map(r)]); });
   return out;
 }
 
 /** Linhas ligadas a uma lista de ids: lotes de 100 ids, cada lote paginado. */
-async function fetchByIds(table: string, columns: string, field: string, ids: string[]): Promise<Row[]> {
+export async function fetchByIds(table: string, columns: string, field: string, ids: string[]): Promise<Row[]> {
   const chunks = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
   const out: Row[] = [];
   // No máximo 6 consultas ao mesmo tempo, para não pesar no banco durante o movimento

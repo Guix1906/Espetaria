@@ -171,7 +171,7 @@ export function AdminWorkspace() {
             {activeTab === 'finance' && <FinanceView />}
             {activeTab === 'fiscal' && <FiscalNotesView onOpenSettings={openFiscalSettings} />}
             {activeTab === 'customers' && <CustomersView />}
-            {activeTab === 'reports' && <ReportsView />}
+            {activeTab === 'reports' && <ReportsView onOpenFiscal={allowedTabs.includes('fiscal') ? () => setActiveTab('fiscal') : undefined} />}
             {activeTab === 'master' && <MasterDashboardView onOpenShiftClick={() => setIsShiftModalOpen(true)} onNavigateTab={setActiveTab} />}
             {activeTab === 'stock' && <DailyStockView onOpenShiftClick={() => setIsShiftModalOpen(true)} />}
             {activeTab === 'audit' && <AuditLogView />}
