@@ -16,8 +16,9 @@ import { EntriesPanel, EntryForm } from './EntriesPanel';
 import { ProfitPanel } from './ProfitPanel';
 import { ShiftSummaryCard } from './ShiftSummaryCard';
 import { MovementDialog } from './MovementDialog';
+import { OperationsPanel } from './OperationsPanel';
 
-type Tab = 'overview' | 'result' | 'cashflow' | 'PAGAR' | 'RECEBER';
+type Tab = 'overview' | 'operations' | 'online' | 'result' | 'cashflow' | 'PAGAR' | 'RECEBER';
 
 export function FinanceView() {
   const [period, setPeriod] = useState<Period>(() => defaultPeriod('30d'));
@@ -40,14 +41,14 @@ export function FinanceView() {
         )} />
       {movement && <MovementDialog initialKind={movement} onClose={() => setMovement(null)} onSaved={() => { setMovement(null); void reload(); }} />}
       <ShiftSummaryCard />
-      <SectionTabs label="Seções do financeiro" value={tab} onChange={setTab} items={[{ id: 'overview', label: 'Visão geral' }, { id: 'result', label: 'Bruto, líquido e lucro' }, { id: 'cashflow', label: 'Fluxo de caixa' }, { id: 'PAGAR', label: 'Contas a pagar' }, { id: 'RECEBER', label: 'Contas a receber' }]} />
+      <SectionTabs label="Seções do financeiro" value={tab} onChange={setTab} items={[{ id: 'overview', label: 'Visão geral' }, ...(BRAND.id === 'pontox' ? [{ id: 'operations' as const, label: 'Operações' }, { id: 'online' as const, label: 'Pagamento online' }] : []), { id: 'result', label: 'Bruto, líquido e lucro' }, { id: 'cashflow', label: 'Fluxo de caixa' }, { id: 'PAGAR', label: 'Contas a pagar' }, { id: 'RECEBER', label: 'Contas a receber' }]} />
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-ink-secondary">Período</span>
-        <PeriodPicker value={period} onChange={setPeriod} />
+        <PeriodPicker value={period} onChange={setPeriod} showDates />
         {loading && data && <span className="text-xs text-ink-muted" role="status">Atualizando...</span>}
       </div>
       {error && <p role="alert" className="notice border-rose-200 bg-rose-50 text-rose-800">{error}</p>}
-      {!data ? (loading ? <div className="surface-card p-6"><BrandLoader size={76} label="Carregando dados do período..." /></div> : <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">Sem dados.</div>) : (
+      {tab === 'operations' || tab === 'online' ? <OperationsPanel key={tab} period={period} onlineOnly={tab === 'online'} /> : !data ? (loading ? <div className="surface-card p-6"><BrandLoader size={76} label="Carregando dados do período..." /></div> : <div className="surface-card p-10 text-center text-sm text-ink-muted" role="status">Sem dados.</div>) : (
         <>
           {tab === 'overview' && <Overview data={data} />}
           {tab === 'result' && <ProfitPanel data={data} />}
@@ -287,8 +288,19 @@ export function CashFlow({ data, reload }: { data: FinanceDataset; reload: () =>
       notify(err instanceof Error ? err.message : 'Não foi possível estornar a venda.', 'error');
     }
   };
+  const revenue = data.sales.reduce((s, x) => s + x.amount, 0);
+  const inflow = flow.reduce((s, b) => s + b.inflow, 0);
+  const outflow = flow.reduce((s, b) => s + b.outflow, 0);
+  const fullDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR');
   return (
     <div className="space-y-6">
+      {/* Faturamento das datas escolhidas em cima (pedido do dono, 27/12) */}
+      <section aria-label="Faturamento do período" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiCard label={data.from === data.to ? `Faturamento em ${fullDate(data.from)}` : `Faturamento de ${fullDate(data.from)} a ${fullDate(data.to)}`} value={formatBRL(revenue)} icon={TrendingUp} tone="success" size="lg"
+          hint={`${data.sales.length.toLocaleString('pt-BR')} ${data.sales.length === 1 ? 'pagamento recebido' : 'pagamentos recebidos'}${inflow - revenue > 0.009 ? ` · mais ${formatBRL(inflow - revenue)} de outras entradas` : ''}`} />
+        <KpiCard label="Saídas" value={formatBRL(outflow)} icon={TrendingDown} tone="danger" size="lg" hint="Contas pagas e saídas lançadas" />
+        <KpiCard label="Saldo do período" value={formatBRL(inflow - outflow)} icon={Scale} tone={inflow < outflow ? 'danger' : 'brand'} size="lg" hint="Entradas menos saídas" />
+      </section>
       <section className="surface-card p-4 sm:p-5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">Fluxo de caixa</h2>

@@ -5,6 +5,8 @@ export interface OnlinePayment extends MpPayment {
   payment_type_id?: string;
   payment_method_id?: string;
   currency_id?: string;
+  card?: { last_four_digits?: string | null } | null;
+  transaction_details?: { net_received_amount?: number | null } | null;
 }
 
 /** Prazo mínimo do PIX no Mercado Pago. */
@@ -17,6 +19,21 @@ export function methodOf(p: OnlinePayment): 'PIX' | 'CREDITO' | 'DEBITO' | 'CART
   if (p.payment_type_id === 'credit_card') return 'CREDITO';
   if (p.payment_type_id === 'debit_card') return 'DEBITO';
   return 'CARTAO_ONLINE';
+}
+
+/** Bandeira com o mesmo nome usado no painel (src/lib/cardBrand.ts). */
+const BRANDS: Record<string, string> = { visa: 'Visa', debvisa: 'Visa', master: 'Mastercard', debmaster: 'Mastercard', elo: 'Elo', debelo: 'Elo', hipercard: 'Hipercard', amex: 'Amex' };
+
+/** O que o Financeiro mostra do pagamento online: bandeira, final do cartão e quanto sobra depois da taxa. Nada além disso é guardado. */
+export function detailOfPayment(p: OnlinePayment): { provider_id: string; brand: string | null; last4: string | null; net: number | null } {
+  const card = p.payment_type_id === 'credit_card' || p.payment_type_id === 'debit_card';
+  const net = Number(p.transaction_details?.net_received_amount);
+  return {
+    provider_id: String(p.id),
+    brand: card && p.payment_method_id ? BRANDS[p.payment_method_id] ?? p.payment_method_id : null,
+    last4: card && /^\d{4}$/.test(p.card?.last_four_digits ?? '') ? p.card!.last_four_digits! : null,
+    net: net > 0 ? net : null,
+  };
 }
 
 export type Outcome = 'release' | 'refund' | 'ignore';

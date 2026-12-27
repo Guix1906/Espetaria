@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { todayISO } from '../../lib/financeData';
 
@@ -28,8 +29,17 @@ export function defaultPeriod(id = 'month'): Period {
 
 const dateInput = '!border-0 !shadow-none !ring-0 h-11 min-w-0 flex-1 bg-transparent px-2 font-mono text-[13px] tabular-nums outline-none focus-visible:bg-surface-muted sm:w-[8.5rem] sm:flex-none';
 
+/** Data inteira e de um ano possível: enquanto o ano está sendo digitado o navegador entrega "0002-12-27". */
+export const isUsableDate = (date: string) => /^20[2-9]\d-\d{2}-\d{2}$/.test(date);
+
+function DateField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (date: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return <><label className="sr-only" htmlFor={id}>{label}</label><input id={id} type="date" className={dateInput} value={draft} onChange={(e) => { setDraft(e.target.value); if (isUsableDate(e.target.value)) onChange(e.target.value); }} onBlur={() => { if (!isUsableDate(draft)) setDraft(value); }} /></>;
+}
+
 /** Período em uma barra só: lista de atalhos + intervalo de datas. */
-export function PeriodPicker({ value, onChange, presets }: { value: Period; onChange: (p: Period) => void; presets?: string[] }) {
+export function PeriodPicker({ value, onChange, presets, showDates = false }: { value: Period; onChange: (p: Period) => void; presets?: string[]; showDates?: boolean }) {
   const list = PERIOD_PRESETS.filter((p) => !presets || presets.includes(p.id));
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center" aria-label="Período">
@@ -46,13 +56,12 @@ export function PeriodPicker({ value, onChange, presets }: { value: Period; onCh
           <option value="custom">Escolher datas</option>
         </select>
       </div>
-      {/* Datas só aparecem quando pedidas: o atalho já diz o período */}
-      {value.preset === 'custom' && <div className="flex items-center rounded-md border border-line-strong bg-surface text-sm">
-        <label className="sr-only" htmlFor="period-from">De</label>
-        <input id="period-from" type="date" className={dateInput} value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ from: e.target.value, to: value.to, preset: 'custom' })} />
-        <span className="px-1 text-ink-muted" aria-hidden="true">–</span>
-        <label className="sr-only" htmlFor="period-to">Até</label>
-        <input id="period-to" type="date" className={dateInput} value={value.to} min={value.from} onChange={(e) => e.target.value && onChange({ from: value.from, to: e.target.value, preset: 'custom' })} />
+      {/* Nos relatórios as datas só aparecem quando pedidas; no Financeiro ficam sempre à vista (pedido do dono, 27/12) */}
+      {(showDates || value.preset === 'custom') && <div className="flex items-center rounded-md border border-line-strong bg-surface text-sm">
+        <span className="pl-2.5 text-ink-muted" aria-hidden="true">De</span>
+        <DateField id="period-from" label="Data inicial" value={value.from} onChange={(from) => onChange({ from, to: from > value.to ? from : value.to, preset: 'custom' })} />
+        <span className="text-ink-muted" aria-hidden="true">até</span>
+        <DateField id="period-to" label="Data final" value={value.to} onChange={(to) => onChange({ from: to < value.from ? to : value.from, to, preset: 'custom' })} />
       </div>}
     </div>
   );

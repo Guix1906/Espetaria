@@ -1,7 +1,8 @@
 import { isLocalTableNumber } from '../../lib/localTables';
+import { BRAND } from '../../lib/brand';
 import React, { useState, useEffect } from 'react';
 import { Printer, AlertTriangle, CheckCircle2, RefreshCw, Server, X } from 'lucide-react';
-import { usePrintStore } from '../../stores/usePrintStore';
+import { HAS_GRILL_PRINTER, usePrintStore } from '../../stores/usePrintStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { Dialog } from '../ui/Dialog';
 import { useFeedback } from '../ui/FeedbackProvider';
@@ -180,7 +181,7 @@ export const PrinterStatusWidget: React.FC = () => {
         }`}
         title={
           allOk
-            ? 'Cozinha e Churrasqueira conectadas e prontas'
+            ? (BRAND.id === 'pontox' ? 'Impressora da cozinha conectada e pronta' : 'Cozinha e Churrasqueira conectadas e prontas')
             : !isBridgeAlive
             ? 'Atenção: Computador de impressão da loja offline. Clique para detalhes.'
             : `Atenção: ${failedJobs.length} cupom(ns) não impressos. Clique para detalhes.`
@@ -235,7 +236,11 @@ export const PrinterDiagnosticsModal: React.FC<{ isOpen: boolean; onClose: () =>
     setTestSuccessMessage(null);
     try {
       await sendTestPrintAll();
-      setTestSuccessMessage('Cupons de teste enviados para a Cozinha e Churrasqueira!');
+      setTestSuccessMessage(
+        BRAND.id === 'pontox'
+          ? 'Cupom de teste enviado para a cozinha!'
+          : 'Cupons de teste enviados para a Cozinha e Churrasqueira!',
+      );
       setTimeout(() => setTestSuccessMessage(null), 5000);
     } catch (err: any) {
       notify(`Falha ao disparar teste: ${err.message || 'Erro desconhecido'}`, 'error');
@@ -319,7 +324,7 @@ export const PrinterDiagnosticsModal: React.FC<{ isOpen: boolean; onClose: () =>
                         j.sector === 'GRILL' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'
                       }`}
                     >
-                      {j.sector === 'GRILL' ? 'Churrasqueira' : 'Cozinha'}
+                      {j.sector === 'GRILL' && HAS_GRILL_PRINTER ? 'Churrasqueira' : 'Cozinha'}
                     </span>
                     <span className="font-bold text-ink">#{j.order_number}</span>
                     <span className="text-ink-muted truncate">
@@ -384,7 +389,7 @@ export const PrinterDiagnosticsModal: React.FC<{ isOpen: boolean; onClose: () =>
         </div>
 
         {/* Cartões das Impressoras de Rede */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className={`grid grid-cols-1 gap-3 ${HAS_GRILL_PRINTER ? 'sm:grid-cols-2' : ''}`}>
           {/* Cozinha */}
           <div
             className={`rounded-xl border p-3.5 space-y-2 ${
@@ -428,7 +433,8 @@ export const PrinterDiagnosticsModal: React.FC<{ isOpen: boolean; onClose: () =>
             </p>
           </div>
 
-          {/* Churrasqueira */}
+          {/* Churrasqueira (só na loja que tem essa impressora) */}
+          {HAS_GRILL_PRINTER && (
           <div
             className={`rounded-xl border p-3.5 space-y-2 ${
               !isBridgeAlive
@@ -470,6 +476,7 @@ export const PrinterDiagnosticsModal: React.FC<{ isOpen: boolean; onClose: () =>
                 : 'Conectada e pronta para imprimir.'}
             </p>
           </div>
+          )}
         </div>
 
         {testSuccessMessage && (
@@ -488,7 +495,7 @@ export const PrinterDiagnosticsModal: React.FC<{ isOpen: boolean; onClose: () =>
             className="btn-primary w-full sm:flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2"
           >
             <Printer className="w-4 h-4" />
-            {isTesting ? 'Enviando teste...' : 'Imprimir cupom de teste nas duas'}
+            {isTesting ? 'Enviando teste...' : HAS_GRILL_PRINTER ? 'Imprimir cupom de teste nas duas' : 'Imprimir cupom de teste'}
           </button>
 
           <button

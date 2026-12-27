@@ -28,6 +28,12 @@ describe('Pagamento online do Sanduba do Del', () => {
     expect(pay.methodOf({ payment_type_id: 'account_money' })).toBe('CARTAO_ONLINE');
   });
 
+  it('Financeiro: bandeira, final e líquido do cartão; no PIX só o líquido', () => {
+    expect(pay.detailOfPayment({ ...paid, payment_method_id: 'debmaster', payment_type_id: 'debit_card', card: { last_four_digits: '4242' }, transaction_details: { net_received_amount: 43.2 } })).toEqual({ provider_id: '9', brand: 'Mastercard', last4: '4242', net: 43.2 });
+    expect(pay.detailOfPayment({ ...paid, payment_type_id: 'bank_transfer', payment_method_id: 'pix', card: {}, transaction_details: { net_received_amount: 45.05 } })).toEqual({ provider_id: '9', brand: null, last4: null, net: 45.05 });
+    expect(pay.detailOfPayment(paid)).toEqual({ provider_id: '9', brand: 'Visa', last4: null, net: null });
+  });
+
   it('página do cartão: valor do pedido, sem boleto/PIX/parcelas, vence junto com o pedido', () => {
     const p = pay.buildPreference(order, { notificationUrl: 'https://x/fn', appUrl: 'https://loja.app/', minutes: 30, storeName: 'Sanduba do Del' });
     expect(p.items[0]).toMatchObject({ unit_price: 45.5, quantity: 1, currency_id: 'BRL' });

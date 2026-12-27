@@ -1,3 +1,4 @@
+import { BRAND } from '../lib/brand';
 import { isLocalTableNumber } from '../lib/localTables';
 import { create } from 'zustand';
 import { PrintJob, PrintJobItem, PrinterStatusRecord } from '../types/domain';
@@ -8,6 +9,9 @@ import { useSettingsStore } from './useSettingsStore';
 import { appStorage } from '../lib/storage';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { callRpc } from '../lib/remote';
+
+/** Sanduba do Del só tem a impressora da cozinha (pedido do dono, 27/12); a Sabor da Carne usa churrasqueira e cozinha. */
+export const HAS_GRILL_PRINTER = BRAND.id !== 'pontox';
 
 const STORAGE_KEY = 'espetaria_print_queue_v1';
 
@@ -170,10 +174,11 @@ export const usePrintStore = create<PrintState>((set, get) => ({
 
   sendTestPrintAll: async () => {
     if (!isSupabaseConfigured) {
-      await get().sendTestPrint('GRILL');
+      if (HAS_GRILL_PRINTER) await get().sendTestPrint('GRILL');
       await get().sendTestPrint('KITCHEN');
       return;
     }
+    if (!HAS_GRILL_PRINTER) { await get().sendTestPrint('KITCHEN'); return; }
     await callRpc('enqueue_test_print_all', {}, 'PrintStore');
   },
 

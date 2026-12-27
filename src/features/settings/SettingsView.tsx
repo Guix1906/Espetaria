@@ -26,7 +26,7 @@ import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { SectionTabs } from '../../components/ui/SectionTabs';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { usePrintStore } from '../../stores/usePrintStore';
+import { HAS_GRILL_PRINTER, usePrintStore } from '../../stores/usePrintStore';
 import type { PixKeyType, ProductionSector } from '../../types/enums';
 import { generatePixPayload } from '../../lib/pix';
 import { PixQrCode } from '../pix/PixQrCode';
@@ -72,7 +72,9 @@ function readSavedTab(): SettingsTab {
 }
 
 /** Setores de impressão, na mesma regra do printer-bridge (bar e caixa sem impressora própria saem na churrasqueira). */
-const PRINTER_SECTORS: { sector: ProductionSector; title: string; ip: string; description: string; icon: typeof Store; tone: string }[] = [
+const PRINTER_SECTORS: { sector: ProductionSector; title: string; ip: string; description: string; icon: typeof Store; tone: string }[] = !HAS_GRILL_PRINTER ? [
+  { sector: 'KITCHEN', title: 'Cozinha', ip: 'IP: aguardando o computador da loja', description: 'Todos os cupons saem aqui: pedidos, bebidas, via do motoboy e conta da mesa.', icon: UtensilsCrossed, tone: 'bg-emerald-100 text-emerald-800' },
+] : [
   { sector: 'GRILL', title: 'Churrasqueira', ip: 'IP: aguardando o computador da loja', description: 'Espetos com o ponto da carne em destaque, a via do motoboy quando o delivery tem espeto e a conta da mesa.', icon: Flame, tone: 'bg-amber-100 text-amber-800' },
   { sector: 'KITCHEN', title: 'Cozinha', ip: 'IP: aguardando o computador da loja', description: 'Porções e acompanhamentos, a cópia do espeto com acompanhamento e a via do motoboy quando não há espeto.', icon: UtensilsCrossed, tone: 'bg-emerald-100 text-emerald-800' },
 ];
@@ -482,7 +484,7 @@ export const SettingsView: React.FC = () => {
             <div className="text-xs leading-relaxed">
               <p className="font-bold">Proteção contra cupom duplicado ativa</p>
               <p className="mt-0.5 text-emerald-800">
-                Cada pedido gera um único cupom por setor. Se a energia cair durante uma impressão, o cupom volta marcado como 2ª via, para a churrasqueira e a cozinha não prepararem o mesmo item duas vezes.
+                Cada pedido gera um único cupom por setor. Se a energia cair durante uma impressão, o cupom volta marcado como 2ª via, para {HAS_GRILL_PRINTER ? 'a churrasqueira e a cozinha não prepararem' : 'a cozinha não preparar'} o mesmo item duas vezes.
               </p>
             </div>
           </div>

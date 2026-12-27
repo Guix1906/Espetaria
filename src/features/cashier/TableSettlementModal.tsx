@@ -29,6 +29,8 @@ import React, { useEffect, useState } from 'react';
 import { Dialog } from '../../components/ui/Dialog';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { METHOD_LABELS } from '../../lib/financeData';
+import { CARD_BRANDS, brandNote, isCardMethod, type CardBrand } from '../../lib/cardBrand';
+import { PaymentIcon } from '../../components/ui/PaymentIcon';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
@@ -114,6 +116,8 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
 
   // Estados de novo pagamento
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('PIX');
+  /** Bandeira do cartão na maquininha (opcional; aparece no Financeiro → Operações). */
+  const [cardBrand, setCardBrand] = useState<CardBrand | null>(null);
   const [payMode, setPayMode] = useState<'TOTAL' | 'PARTIAL'>('TOTAL');
   const [splitByItems, setSplitByItems] = useState<boolean>(false);
   const [selectedItemQty, setSelectedItemQty] = useState<Record<string, number>>({});
@@ -293,6 +297,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       if (paymentMethod === 'DINHEIRO' && cashGivenNumber > amount) {
         notes = `Recebido: ${formatBRL(cashGivenNumber)} • Troco: ${formatBRL(cashChange)}`;
       }
+      if (cardBrand && isCardMethod(paymentMethod)) notes = [brandNote(cardBrand), notes].filter(Boolean).join(' • ');
       // Quem recebeu do cliente fica junto do pagamento (o caixa só repassa)
       if (receiverName) notes = [notes, `Recebido pelo garçom ${receiverName}`].filter(Boolean).join(' • ');
       if (payMode === 'PARTIAL' && splitByItems && selectedItemsEntries.length > 0) {
@@ -314,6 +319,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
       setPaymentAmount('');
       setCashTendered('');
       setPaymentNotes('');
+      setCardBrand(null);
       setSelectedItemQty({});
     } catch (err) {
       setErrorMessage((err as Error).message);
@@ -495,6 +501,19 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
               );
             })}
           </div>
+
+          {BRAND.id === 'pontox' && isCardMethod(paymentMethod) && (
+            <div role="group" aria-label="Bandeira do cartão (opcional)">
+              <p className="mb-1 text-sm font-semibold text-ink-secondary">Bandeira <span className="font-normal text-ink-muted">(opcional)</span></p>
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(CARD_BRANDS) as CardBrand[]).map((b) => (
+                  <button key={b} type="button" aria-pressed={cardBrand === b} onClick={() => setCardBrand(cardBrand === b ? null : b)} aria-label={CARD_BRANDS[b]} title={CARD_BRANDS[b]} className="choice min-h-[44px] px-2">
+                    <PaymentIcon method="CREDITO" brand={CARD_BRANDS[b]} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {paymentMethod === 'PIX' && (
             <button type="button" onClick={() => setIsPixModalOpen(true)} className="btn-secondary min-h-[44px] w-full text-sm font-semibold">

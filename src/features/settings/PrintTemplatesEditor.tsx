@@ -55,7 +55,7 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 export function PrintTemplatesEditor() {
   const { settings, updateSettings } = useSettingsStore();
   const [draft, setDraft] = useState<PrintTemplates>(() => resolvePrintTemplates(settings.print_templates));
-  const [target, setTarget] = useState<Target>('GRILL');
+  const [target, setTarget] = useState<Target>(BRAND.id === 'pontox' ? 'KITCHEN' : 'GRILL');
   const [deliveryPreview, setDeliveryPreview] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -78,7 +78,7 @@ export function PrintTemplatesEditor() {
           <h2 className="text-lg font-bold">Modelos de impressão</h2>
           <p className="mt-1 text-sm text-ink-muted">
             {BRAND.id === 'pontox' ? (
-              <>Pedidos do salão e do delivery são divididos automaticamente entre <strong>chapa/forno</strong> e <strong>cozinha/porções</strong> (conforme o setor de cada produto). No delivery, cada cupom sai com etiqueta do cliente.</>
+              <>Todos os pedidos do salão e do delivery saem na <strong>impressora da cozinha</strong>. No delivery, o cupom sai com etiqueta do cliente.</>
             ) : (
               <>Pedidos do garçom e do delivery são divididos automaticamente: <strong>espetos</strong> vão para a impressora da churrasqueira e <strong>acompanhamentos</strong> para a da cozinha (conforme o setor de cada produto). No delivery, cada cupom sai com uma etiqueta do cliente para identificar a embalagem.</>
             )}
@@ -86,8 +86,8 @@ export function PrintTemplatesEditor() {
         </div>
 
         <div className="filter-bar" aria-label="Modelo">
-          <FilterChip active={target === 'GRILL'} onClick={() => setTarget('GRILL')}>{BRAND.id === 'pontox' ? 'Chapa / Forno' : 'Churrasqueira (espetos)'}</FilterChip>
-          <FilterChip active={target === 'KITCHEN'} onClick={() => setTarget('KITCHEN')}>{BRAND.id === 'pontox' ? 'Cozinha / Porções' : 'Cozinha (acompanhamentos)'}</FilterChip>
+          {BRAND.id !== 'pontox' && <FilterChip active={target === 'GRILL'} onClick={() => setTarget('GRILL')}>Churrasqueira (espetos)</FilterChip>}
+          <FilterChip active={target === 'KITCHEN'} onClick={() => setTarget('KITCHEN')}>{BRAND.id === 'pontox' ? 'Cozinha' : 'Cozinha (acompanhamentos)'}</FilterChip>
           <FilterChip active={target === 'EXPEDICAO'} onClick={() => { setTarget('EXPEDICAO'); setDeliveryPreview(true); }}>Expedição delivery (caixa)</FilterChip>
         </div>
 

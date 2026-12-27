@@ -15,7 +15,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 import { buildPaymentBody, parseWebhookPaymentId, type PixOrder } from '../pix-mercadopago/logic.ts';
-import { buildPreference, methodOf, type OnlinePayment, outcomeOf, payMinutes } from './logic.ts';
+import { buildPreference, detailOfPayment, methodOf, type OnlinePayment, outcomeOf, payMinutes } from './logic.ts';
 
 const MP = 'https://api.mercadopago.com';
 const APP_URL = Deno.env.get('SANDUBA_APP_URL') || 'https://sandubadodel.pontopdv.tech';
@@ -71,6 +71,22 @@ async function settle(db: Db, payment: OnlinePayment): Promise<void> {
     ? await db.rpc('release_online_payment', { p_order_id: order.id, p_provider_id: String(payment.id), p_amount: payment.transaction_amount, p_method: methodOf(payment) })
     : await db.rpc('register_online_refund', { p_order_id: order.id, p_provider_id: String(payment.id), p_kind: payment.status });
   if (error) throw new Error(error.message);
+  if (outcome === 'release') await saveDetail(db, order.id, payment);
+}
+
+/** Bandeira, final do cartão e valor líquido para o Financeiro. O pedido já foi liberado: falha aqui não pode atrapalhar. */
+async function saveDetail(db: Db, orderId: string, payment: OnlinePayment): Promise<void> {
+  try {
+    const detail = detailOfPayment(payment);
+    const { data: saved, error: readError } = await db.from('audit_logs').select('id').eq('action', 'PAGAMENTO_ONLINE_DETALHE')
+      .eq('entity_id', orderId).eq('new_data->>provider_id', detail.provider_id).limit(1);
+    if (readError) throw new Error(readError.message);
+    if (saved?.length) return;
+    const { error } = await db.from('audit_logs').insert({ action: 'PAGAMENTO_ONLINE_DETALHE', entity_type: 'delivery_orders', entity_id: orderId, new_data: detail });
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    console.error('[pagamento-online] detalhe não gravado', orderId, err);
+  }
 }
 
 const notificationUrl = () => `${FUNCTION_URL}?action=webhook&token=${encodeURIComponent(Deno.env.get('SANDUBA_MP_WEBHOOK_TOKEN') ?? '')}`;

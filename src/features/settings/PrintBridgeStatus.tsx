@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Server, Printer, RefreshCw } from 'lucide-react';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
-import { usePrintStore } from '../../stores/usePrintStore';
+import { HAS_GRILL_PRINTER, usePrintStore } from '../../stores/usePrintStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import type { PrintJob } from '../../types/domain';
 
@@ -147,7 +147,7 @@ export function PrintBridgeStatus({ jobs }: { jobs: PrintJob[] }) {
               setTestSuccess(null);
               try {
                 await sendTestPrintAll();
-                setTestSuccess('Cupom de teste enviado para a Cozinha e Churrasqueira!');
+                setTestSuccess(HAS_GRILL_PRINTER ? 'Cupom de teste enviado para a Cozinha e Churrasqueira!' : 'Cupom de teste enviado para a cozinha!');
                 setTimeout(() => setTestSuccess(null), 5000);
               } catch (e: any) {
                 notify('Erro ao disparar teste: ' + (e.message || 'Erro desconhecido'), 'error');
@@ -158,7 +158,7 @@ export function PrintBridgeStatus({ jobs }: { jobs: PrintJob[] }) {
             className="btn-primary py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5"
           >
             <Printer className="w-3.5 h-3.5" />
-            {testingAll ? 'Enviando teste...' : 'Testar todas as impressoras'}
+            {testingAll ? 'Enviando teste...' : HAS_GRILL_PRINTER ? 'Testar todas as impressoras' : 'Testar a impressora'}
           </button>
 
           <button
