@@ -331,7 +331,7 @@ html:has(.waiter-shell) { overflow: hidden; scrollbar-gutter: auto; overscroll-b
 }
 
 /* Visual do painel (Grafite Carvão + Branco / Cinza Gelo, letra Urbanist): todo o Sanduba e, desde 27/12, o painel inteiro
-   da Sabor da Carne (data-tela posto pelo AdminWorkspace). Entrada, cardápio e celular do garçom dela seguem em terracota. */
+   da Sabor da Carne, com a entrada e o app do garçom (data-tela posto pelo App). O cardápio do cliente dela segue como era. */
 :is(html[data-brand="pontox"], html[data-tela="grafite"]) {
   --app-topbar-height: 68px;
   --font-app: 'Urbanist', 'Segoe UI', system-ui, sans-serif;

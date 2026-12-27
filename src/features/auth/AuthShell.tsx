@@ -96,7 +96,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
     );
   }
   return (
-    <div className="flex min-h-[100dvh] items-stretch justify-center bg-[#EFE7DB] lg:items-center lg:p-10">
+    <div className="flex min-h-[100dvh] items-stretch justify-center bg-surface-muted lg:items-center lg:p-10">
       <div className="flex w-full flex-col overflow-hidden bg-white lg:min-h-[600px] lg:max-w-[1040px] lg:flex-row lg:rounded-[20px] lg:shadow-[0_30px_80px_-30px_rgba(43,33,28,0.35)]">
         <aside className={`relative flex shrink-0 flex-col justify-end gap-3 overflow-hidden ${BRAND.wideLogo ? 'bg-[radial-gradient(120%_80%_at_20%_15%,#2a2224_0%,#141012_55%,#0b0909_100%)]' : 'bg-brand-500'} px-5 py-4 text-canvas lg:w-[44%] lg:gap-4 lg:p-12`} style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
           {/* Alvo da marca em grande escala, como textura do painel */}
@@ -105,15 +105,15 @@ function AuthFrame({ children }: { children: ReactNode }) {
             // Logo do restaurante em destaque (arquivo original, letras claras sobre o vermelho)
             <img src={BRAND.wideLogo} alt={BRAND.name} width={1680} height={600} className="relative w-[200px] self-start lg:absolute lg:left-10 lg:right-10 lg:top-12 lg:w-auto lg:max-w-[calc(100%-5rem)] lg:top-14" />
           ) : (
-            <span className="relative hidden text-sm text-[#FBE9DF]/80 lg:absolute lg:left-12 lg:top-12 lg:block">{storeLabel}</span>
+            <span className="relative hidden text-sm text-white/70 lg:absolute lg:left-12 lg:top-12 lg:block">{storeLabel}</span>
           )}
           <div className="relative">
             <span className="lg:hidden"><PontoLogo size={30} inverted /></span>
             <span className="hidden lg:inline"><PontoLogo size={64} inverted /></span>
           </div>
-          <p className="relative hidden max-w-xs text-xl leading-snug text-[#FBE9DF] lg:block">Seu restaurante sempre no ponto.</p>
+          <p className="relative hidden max-w-xs text-xl leading-snug text-white/90 lg:block">Seu restaurante sempre no ponto.</p>
           <div className="relative mt-2 hidden h-px w-16 bg-canvas/40 lg:block" aria-hidden="true" />
-          <p className="relative hidden text-sm text-[#FBE9DF]/80 lg:block">Salão, churrasqueira, cozinha e delivery em um só lugar.</p>
+          <p className="relative hidden text-sm text-white/70 lg:block">Salão, churrasqueira, cozinha e delivery em um só lugar.</p>
         </aside>
         <main className="flex flex-1 flex-col justify-start bg-white px-5 py-6 sm:px-12 sm:py-10 lg:justify-center lg:px-[72px]">
           <div className="mx-auto w-full max-w-sm">{children}</div>
@@ -184,9 +184,9 @@ export function friendlyAuthError(failure: unknown, fallback = 'Não foi possív
   return message || fallback;
 }
 
-/** Campo no estilo da marca: rótulo discreto, borda clara, foco em terracota. */
+/** Campo no estilo da marca: rótulo discreto, borda clara, foco na cor da marca. */
 export const authInput =
-  'mt-1.5 h-12 w-full rounded-[10px] border border-line bg-white px-3.5 text-base text-ink outline-none transition-[border-color,box-shadow] focus:border-brand-500 focus:shadow-[0_0_0_1px_#B5502E]';
+  'mt-1.5 h-12 w-full rounded-[10px] border border-line bg-white px-3.5 text-base text-ink outline-none transition-[border-color,box-shadow] focus:border-brand-500 focus:shadow-[0_0_0_1px_rgb(var(--color-brand-500))]';
 export const authLabel = 'text-sm text-ink-muted';
 export const authButton =
   'flex h-[52px] w-full items-center justify-center rounded-[10px] bg-ink text-[17px] font-medium text-canvas transition-colors hover:bg-brand-500 disabled:opacity-60';
