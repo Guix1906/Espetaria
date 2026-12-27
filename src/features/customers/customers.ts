@@ -90,5 +90,12 @@ export function filterCustomers(rows: CustomerRow[], filter: CustomerFilter, sea
     .sort((a, b) => (sort === 'ORDERS' ? b.orders - a.orders : sort === 'RECENT' ? (b.lastAt ?? '').localeCompare(a.lastAt ?? '') : 0) || a.name.localeCompare(b.name, 'pt-BR'));
 }
 
+/** Ranking dos ativos por número de pedidos (sistema antigo + novo); empate: quem comprou por último. */
+export function topActive(rows: CustomerRow[], size = 10): CustomerRow[] {
+  return rows.filter((r) => r.group === 'ACTIVE')
+    .sort((a, b) => b.orders - a.orders || (b.lastAt ?? '').localeCompare(a.lastAt ?? '') || a.name.localeCompare(b.name, 'pt-BR'))
+    .slice(0, size);
+}
+
 /** Nome vem de quem pede pelo cardápio: não deixa a planilha ler como fórmula. */
 export const safeCell = (v: string) => (/^[=+\-@\t]/.test(v) ? `'${v}` : v);

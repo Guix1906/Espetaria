@@ -93,6 +93,11 @@ describe('cupom da cozinha no Sanduba', () => {
     const t = text(table({ table_number: 901, customer_name: 'Maria', payload: { waiter: 'Administrador', order_notes: 'PEDIDO DO CLIENTE (QR DA MESA)' } }));
     expect(t).toContain('CONSUMO LOCAL');
     expect(t).toContain('Maria');
+    // único papel do consumo local: leva a logo e o topo do cupom do cliente; a mesa comum continua sem logo
+    expect(t).toMatch(/LOGO/);
+    expect(t).toMatch(/CLIENTE\s+Maria/);
+    expect(t).toContain('ITENS DO PEDIDO');
+    expect(text(table({ table_number: 7 }))).not.toMatch(/LOGO/);
     expect(t).not.toMatch(/Administrador|QR DA MESA|MESA 901/);
   });
 

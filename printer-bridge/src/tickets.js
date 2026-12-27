@@ -275,13 +275,24 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
   const byCustomer = /^(PEDIDO DO CLIENTE|CARDÁPIO ·)/i.test(note);
 
   reprintMark(r, job);
-  r.align('left').size(1).pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.delivery?.created_at || job.created_at).replace(',', ''));
-  strip(r, where);
-  r.align('center').size(4).bold().line(`PEDIDO ${job.order_number}`);
   const name = job.delivery?.customer_name || job.customer_name;
-  if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
-  else r.bold(false).size(5).line(byCustomer ? 'Pedido pelo celular do cliente' : payload.waiter ? `Garçom: ${payload.waiter}` : '');
-  r.size(1).align('left').divider('=');
+  // Consumo no local só tem este papel (não sai a via do cliente): vai com a logo e o mesmo topo do cupom de entrega (26/12)
+  if (isLocalTableJob(job)) {
+    r.align('center');
+    if (config.logo) r.image(config.logo);
+    strip(r, where);
+    r.align('center').size(4).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(5).line(formatDateFull(job.created_at));
+    r.size(1).align('left').divider('=');
+    r.line('CLIENTE').size(4).bold().line(name || 'Cliente').bold(false).size(1).feed(1);
+    r.pair('ITENS DO PEDIDO', SECTOR_TITLES[job.sector] || 'COZINHA').divider();
+  } else {
+    r.align('left').size(1).pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.delivery?.created_at || job.created_at).replace(',', ''));
+    strip(r, where);
+    r.align('center').size(4).bold().line(`PEDIDO ${job.order_number}`);
+    if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
+    else r.bold(false).size(5).line(byCustomer ? 'Pedido pelo celular do cliente' : payload.waiter ? `Garçom: ${payload.waiter}` : '');
+    r.size(1).align('left').divider('=');
+  }
 
   const items = job.items || [];
   items.forEach((item, index) => {

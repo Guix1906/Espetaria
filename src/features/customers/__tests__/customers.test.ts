@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOYALTY, buildCards, type LoyaltyOrder } from '../../loyalty/loyalty';
-import { buildCustomers, filterCustomers, safeCell, type CustomerRecord } from '../customers';
+import { buildCustomers, filterCustomers, safeCell, topActive, type CustomerRecord } from '../customers';
 
 const now = new Date('2026-12-21T18:00:00Z');
 const rec = (id: string, phone: string | null, legacy_orders: number, last: string | null, name = id): CustomerRecord =>
@@ -45,6 +45,15 @@ describe('clientes', () => {
     expect(filterCustomers(rows, 'ALL', 'jose', 'NAME')).toHaveLength(1);
     expect(filterCustomers(rows, 'ALL', '1110001', 'NAME')[0]!.name).toBe('Ana');
     expect(filterCustomers(rows, 'ALL', '', 'ORDERS')[0]!.name).toBe('José');
+  });
+
+  it('ranking: só ativos, soma antigo e novo, desempata por quem comprou por último', () => {
+    const base = [rec('Sumido', '99922220001', 500, '2026-01-01'), rec('A', '99922220002', 10, '2026-12-01'), rec('B', '99922220003', 10, '2026-12-15'), rec('C', '99922220004', 9, '2026-12-02'),
+      ...Array.from({ length: 12 }, (_, i) => rec(`x${i}`, `9993333${String(i).padStart(4, '0')}`, 1, '2026-12-05'))];
+    const orders = [order('99922220004', '2026-12-20T20:00:00Z'), order('99922220004', '2026-12-20T21:00:00Z')];
+    const top = topActive(buildCustomers(base, orders, [], now));
+    expect(top).toHaveLength(10);
+    expect(top.slice(0, 3).map((r) => [r.name, r.orders])).toEqual([['C', 11], ['B', 10], ['A', 10]]);
   });
 
   it('nome que parece fórmula sai como texto na planilha', () => {

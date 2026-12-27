@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Contact, Download, Gift, MessageCircle, RefreshCw, Search, UserCheck, UserPlus, Users, UserX, Wallet } from 'lucide-react';
+import { Contact, Download, Gift, MessageCircle, RefreshCw, Search, Trophy, UserCheck, UserPlus, Users, UserX, Wallet } from 'lucide-react';
 import { BrandLoader } from '../../components/ui/BrandLoader';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -16,7 +16,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { CustomerDialog, INPUT, LoyaltyView, Panel, dateOf, loadLoyalty, maskPhone, type Start, type Use } from '../loyalty/LoyaltyView';
 import { CashbackView } from '../loyalty/CashbackView';
 import { buildCards, normalizePhone, type LoyaltyConfig, type LoyaltyOrder } from '../loyalty/loyalty';
-import { buildCustomers, filterCustomers, safeCell, type CustomerFilter, type CustomerGroup, type CustomerRecord, type CustomerRow, type CustomerSort } from './customers';
+import { buildCustomers, filterCustomers, safeCell, topActive, type CustomerFilter, type CustomerGroup, type CustomerRecord, type CustomerRow, type CustomerSort } from './customers';
 
 const PAGE = 50;
 const CARD_DAYS = 400; // mesma janela do cartão no cardápio
@@ -81,6 +81,7 @@ function CustomerList() {
     return buildCustomers(data.records, data.orders, buildCards(data.orders.filter((o) => o.at >= since), data.uses, data.config, new Date(), data.starts), new Date(), !!data.starts?.length);
   }, [data]);
   const shown = useMemo(() => filterCustomers(rows, filter, search, sort), [rows, filter, search, sort]);
+  const top = useMemo(() => topActive(rows), [rows]);
   const count = (g: CustomerGroup) => rows.filter((r) => r.group === g).length;
 
   if (!data) {
@@ -105,6 +106,26 @@ function CustomerList() {
         <KpiCard label="Inativos" value={count('INACTIVE').toLocaleString('pt-BR')} hint="Mais de 30 dias sem comprar" icon={UserX} />
         <KpiCard label="Em potencial" value={count('POTENTIAL').toLocaleString('pt-BR')} hint="Cadastrados, sem compra" icon={UserPlus} />
       </div>
+
+      {top.length > 0 && (
+        <section className="overflow-hidden rounded-lg border border-line bg-surface" aria-labelledby="top-customers-title">
+          <div className="border-b border-line px-4 py-3">
+            <h2 id="top-customers-title" className="flex items-center gap-2 text-[15px] font-semibold text-ink"><Trophy className="h-4 w-4 text-brand-700" aria-hidden="true" />{top.length === 1 ? 'Quem mais compra' : `Os ${top.length} que mais compram`}</h2>
+            <p className="mt-0.5 text-sm text-ink-muted">Clientes ativos, pelo total de pedidos. Toque para abrir a ficha.</p>
+          </div>
+          <ol className="gap-x-6 px-1 py-1 lg:grid lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-5">
+            {top.map((r, i) => (
+              <li key={r.key} className="min-w-0">
+                <button type="button" onClick={() => setOpenKey(r.key)} className="flex min-h-[52px] w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm hover:bg-surface-muted">
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-mono text-sm font-semibold ${i < 3 ? 'bg-brand-700 text-white' : 'bg-surface-muted text-ink-secondary'}`}>{i + 1}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink">{r.name || 'Sem nome'}</span><span className="block text-[13px] text-ink-muted">Última compra em {dateOf(r.lastAt!)}</span></span>
+                  <span className="shrink-0 text-right"><span className="font-mono text-base font-semibold text-ink">{r.orders.toLocaleString('pt-BR')}</span><span className="ml-1 text-[13px] text-ink-muted">{r.orders === 1 ? 'pedido' : 'pedidos'}</span></span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {FILTERS.map(([id, label]) => <FilterChip key={id} active={filter === id} onClick={() => pick(id)}>{label}</FilterChip>)}
