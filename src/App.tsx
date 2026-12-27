@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { useRealtimeSync } from './hooks/useRealtimeSync';
 import { AuthShell } from './features/auth/AuthShell';
 import { lazyNamed } from './lib/lazyWithReload';
@@ -43,6 +43,18 @@ export function App() {
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
+
+  // Sabor da Carne: entrada, painel e app do garçom com as cores, a letra e os componentes do Sanduba (27/12, pedido do dono);
+  // logo e funções são as dela. Fica no <html> porque as janelas são desenhadas fora da tela. As telas do cliente não mudam.
+  const teamScreen = !isPublicRoute(window.location.pathname, hash);
+  useLayoutEffect(() => {
+    if (BRAND.id === 'pontox' || !teamScreen) return;
+    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const before = bar?.content;
+    document.documentElement.dataset.tela = 'grafite';
+    if (bar) bar.content = '#141414';
+    return () => { delete document.documentElement.dataset.tela; if (bar && before) bar.content = before; };
+  }, [teamScreen]);
 
   // Cardápio digital público: não depende de login nem da sessão da equipe
   // Endereço oficial: /cardapio (o antigo #/cardapio continua funcionando)

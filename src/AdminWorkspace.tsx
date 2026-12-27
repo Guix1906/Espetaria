@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/layout/Header';
 import { isPendingProduction } from './lib/productionStatus';
 import { NavigationTabs } from './components/layout/NavigationTabs';
@@ -138,14 +138,6 @@ export function AdminWorkspace() {
     }
     previousTab.current = activeTab;
   }, [activeTab]);
-
-  // Sabor da Carne: painel inteiro com o visual do Sanduba (27/12, pedido do dono); logo e nome são os dela.
-  // Fica no <html> porque as janelas (Dialog) são desenhadas fora da área do painel; ao sair do painel, volta a terracota.
-  useLayoutEffect(() => {
-    if (BRAND.id === 'pontox') return;
-    document.documentElement.dataset.tela = 'grafite';
-    return () => { delete document.documentElement.dataset.tela; };
-  }, []);
 
   // Só os números do menu: a moldura (e a tela aberta) não redesenha a cada mudança do banco
   const openTablesCount = useTableStore((s) => s.tables.filter((table) => table.status === 'OCUPADA' || table.status === 'AGUARDANDO_CONTA').length);

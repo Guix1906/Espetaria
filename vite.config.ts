@@ -70,7 +70,7 @@ export default defineConfig(({ mode }) => {
         name: isSanduba ? 'Sanduba do Del' : 'Ponto — Sabor da Carne',
         short_name: isSanduba ? 'Sanduba do Del' : 'Ponto',
         description: isSanduba ? 'Sistema de gestão do Sanduba do Del' : 'Sistema Integrado de Gestão Operacional para Espetaria',
-        theme_color: '#B5502E',
+        theme_color: '#141414',
         background_color: '#F5EFE6',
         display: 'standalone',
         orientation: 'any',
