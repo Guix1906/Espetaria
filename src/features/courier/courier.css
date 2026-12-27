@@ -1,0 +1,65 @@
+/* Mapa da entrega (cliente, motoboy e escolha da casa). As cores vêm de .sdel. */
+.cm-stage { position: relative; height: min(56dvh, 480px); min-height: 300px; overflow: hidden; background: #f3f1ec; color: var(--sd-ink); }
+.cm-stage-wait { height: min(56dvh, 480px); background: #f3f1ec; }
+.cm-map { position: absolute !important; inset: 0; font: inherit; }
+.cm-wait { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 60px 28px; font-weight: 700; text-align: center; }
+.cm-top { position: absolute; z-index: 3; inset: max(14px, env(safe-area-inset-top)) 16px auto; display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.cm-top > * { pointer-events: auto; }
+.sdel .cm-round, .cm-live, .cm-order, .sdel .cm-view { background: #fff; color: var(--sd-ink); box-shadow: 0 2px 10px rgb(43 7 13 / .22); }
+.sdel .cm-round { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 50%; }
+.cm-live, .cm-order { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 15px; border-radius: 20px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.cm-order { margin-left: auto; }
+.cm-live i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: #1f9d4d; animation: cm-live 1.8s ease-out infinite; }
+.cm-live.is-off i { background: #d9541e; animation: none; }
+@keyframes cm-live { from { box-shadow: 0 0 0 0 rgb(31 157 77 / .55); } to { box-shadow: 0 0 0 11px rgb(31 157 77 / 0); } }
+.sdel .cm-view { position: absolute; z-index: 3; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 23px; font-size: 16px; font-weight: 800; }
+.cm-view svg { width: 20px; height: 20px; }
+.cm-credit { position: absolute; z-index: 2; left: 8px; bottom: 8px; padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / .75); color: #5b5248; font-size: 13px; }
+/* marcadores */
+.cm-moto { width: 96px; height: 96px; background: url('/mapa/moto.webp') 0 0 / 900% 800%; will-change: transform; z-index: 3; pointer-events: none; }
+.cm-shop { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgb(43 7 13 / .35); z-index: 1; }
+.cm-shop img { display: block; width: 40px; height: 40px; }
+.cm-home { z-index: 2; pointer-events: none; }
+.cm-home > div { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 3px solid #fff; border-radius: 50% 50% 50% 6px; transform: rotate(-45deg); background: #b3202f; box-shadow: -3px 3px 9px rgb(43 7 13 / .35); }
+.cm-home svg { width: 22px; height: 22px; transform: rotate(45deg); color: #fff; }
+.cm-home.is-approx > div { background: #7d7068; }
+.cm-halo { width: 26px; height: 26px; border-radius: 50%; background: rgb(179 32 47 / .25); }
+.cm-halo::after { content: ''; display: block; width: 100%; height: 100%; border: 2px solid #b3202f; border-radius: 50%; animation: cm-halo 2s ease-out infinite; }
+@keyframes cm-halo { to { transform: scale(3); opacity: 0; } }
+/* números do cliente */
+.cm-info { padding: 20px 20px 0; }
+.sdel .cm-info h1 { font-size: 30px; }
+.cm-nums { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-top: 12px; }
+.cm-km { font: 400 58px/.95 var(--sd-title); color: var(--sd-gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cm-km small { margin-left: 6px; font-size: 27px; }
+.cm-km em { display: block; margin-top: 6px; font: 600 16px/1.2 var(--font-app); color: var(--sd-soft); white-space: normal; }
+.cm-eta { text-align: right; font-size: 16px; line-height: 1.3; color: var(--sd-soft); }
+.cm-eta b { display: block; font-size: 23px; font-weight: 800; color: var(--sd-ivory); white-space: nowrap; }
+.cm-who { display: flex; align-items: center; gap: 13px; margin: 18px 0 4px; font-size: 16px; line-height: 1.3; color: var(--sd-soft); }
+.cm-who > span:first-child { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 50%; background: var(--sd-wine3); color: var(--sd-ivory); font-size: 19px; font-weight: 800; }
+.cm-who b { display: block; font-size: 18px; font-weight: 800; color: var(--sd-ivory); }
+/* escolher a casa */
+.cm-picker { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; }
+.cm-picker .cm-stage { flex: 1; height: auto; }
+.cm-pin { position: absolute; z-index: 2; left: 50%; top: 50%; margin: -53px 0 0 -22px; transition: transform .18s ease-out; }
+.cm-pin.is-up { transform: translateY(-9px); }
+.cm-pin::after { content: ''; position: absolute; left: 18px; top: 49px; width: 8px; height: 8px; border-radius: 50%; background: rgb(43 7 13 / .55); }
+.cm-foot { padding: 16px 20px max(18px, env(safe-area-inset-bottom)); }
+.cm-foot > p:first-child { margin-bottom: 14px; font-size: 16px; line-height: 1.35; color: var(--sd-soft); }
+/* motoboy */
+.cm-driver { min-height: 100vh; min-height: 100dvh; max-width: 620px; margin: 0 auto; }
+.cm-driver .cm-stage { height: 58dvh; }
+.cm-start { padding: max(26px, env(safe-area-inset-top)) 20px 6px; }
+.sdel .cm-start h1 { margin-top: 12px; font-size: 40px; }
+.cm-empty { margin-top: 22px; color: var(--sd-soft); }
+.cm-address { display: grid; gap: 3px; font-size: 17px; line-height: 1.35; color: var(--sd-soft); }
+.cm-address b { font-size: 22px; font-weight: 800; line-height: 1.2; color: var(--sd-ivory); }
+.cm-tag { font-size: 16px; font-weight: 700; color: var(--sd-gold); }
+.cm-note { color: var(--sd-ivory); font-weight: 700; }
+.cm-list { padding: 24px 20px 30px; }
+.sdel .cm-list h2 { font-size: 27px; }
+.cm-list li { margin-top: 12px; padding: 18px; border-radius: 18px; background: var(--sd-wine2); }
+.cm-list li .sd-gold { margin-top: 14px; }
+.cm-hint { margin-top: 14px; font-size: 16px; line-height: 1.4; color: var(--sd-soft); }
+@media (max-height: 620px) and (max-width: 819px) { .sdel .cm-stage .cm-view:not(:disabled) { padding: 0 13px; } .cm-km { font-size: 48px; } }
+@media (max-width: 350px) { .cm-km { font-size: 46px; } .cm-eta b { font-size: 20px; } .cm-order { display: none; } }

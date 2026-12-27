@@ -146,6 +146,7 @@ import { useAdvanceDelivery } from './useAdvanceDelivery';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { BoardColumn } from '../orders/BoardColumn';
 import { NewOrderButton } from '../orders/NewOrderButton';
+import { DriverLinkButton } from '../courier/DriverLinkButton';
 import { byReadyTime, isReadyColumn, orderStage, sendLabel } from '../orders/orderBoard';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { KDSElapsedTimer, LEVEL_STRIP, useNow } from '../kds/KDSElapsedTimer';
@@ -438,6 +439,7 @@ export const DeliveryManagementView: React.FC = () => {
           canCancel ? (
             <div className="flex flex-wrap items-center gap-2">
               <NewOrderButton />
+              {BRAND.id === 'pontox' && <DriverLinkButton />}
               <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${!isDeliveryClosed ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
                 <span className={`h-2 w-2 rounded-full ${!isDeliveryClosed ? 'bg-emerald-600 animate-pulse' : 'bg-rose-600'}`} />
                 {!isDeliveryClosed ? 'Delivery aberto' : 'Delivery fechado'}

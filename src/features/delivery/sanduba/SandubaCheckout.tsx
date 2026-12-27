@@ -1,5 +1,7 @@
-import { Banknote, Bike, ChevronLeft, Coins, CreditCard, Plus, QrCode, ShoppingBag, UtensilsCrossed } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { Banknote, Bike, Check, ChevronLeft, Coins, CreditCard, MapPin, Plus, QrCode, ShoppingBag, UtensilsCrossed } from 'lucide-react';
+import { Suspense, useRef, useState, type ReactNode } from 'react';
+import { lazyNamed } from '../../../lib/lazyWithReload';
+import type { LatLng } from '../../courier/cityGraph';
 import { BRAND } from '../../../lib/brand';
 import { formatBRL, formatDoneness } from '../../../lib/formatters';
 import type { DeliveryPaymentMethod, Product } from '../../../types/domain';
@@ -7,6 +9,8 @@ import type { MeatDoneness } from '../../../types/enums';
 import { LoyaltyNotice, type CashbackView } from '../../loyalty/LoyaltyNotice';
 import { goodPhoto, itemParts, pizzaBackground } from './art';
 import { Quantity } from './SandubaSheets';
+
+const HousePicker = lazyNamed(() => import('../../courier/HousePicker'), 'HousePicker');
 
 export interface BagLine { id: string; productId: string; product: Product; quantity: number; doneness?: MeatDoneness | null; notes?: string | null }
 
@@ -79,7 +83,7 @@ export function SandubaBag({ cart, subtotal, isOpen, error, feeNote, suggestions
 }
 
 type Mode = 'DELIVERY' | 'DINE_IN' | 'PICKUP';
-interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string }
+interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string; /** Casa marcada no mapa (opcional). */ pin?: LatLng | null }
 type FieldKey = 'name' | 'phone' | 'neighborhood' | 'street' | 'number';
 type OptionalKey = 'complement' | 'reference' | 'courierNote';
 const isOptional = (key: string): key is OptionalKey => ['complement', 'reference', 'courierNote'].includes(key);
@@ -103,6 +107,7 @@ const PAY_ICON: Record<string, typeof Bike> = { PIX: QrCode, DINHEIRO: Banknote 
 /** Finalização em uma tela só: como receber, dados, pagamento e resumo. */
 export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, modes, onMode, address, eta, tableMode, dinePayment, customer, saveCustomer, maskPhone, validPhone, zones, payments, payment, onPayment, cashFields, cashback, isOpen, sending, error, onBack, onSend }: CheckoutProps) {
   const [tried, setTried] = useState(false);
+  const [picking, setPicking] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
   const delivery = mode === 'DELIVERY';
   const problems: Partial<Record<FieldKey, string>> = {};
@@ -164,6 +169,11 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
                   {field('street', 'Rua', text('street', { autoComplete: 'address-line1' }))}
                   {field('number', 'Número', text('number', { inputMode: 'numeric', autoComplete: 'address-line2' }))}
                 </div>
+                <button type="button" onClick={() => setPicking(true)} className={`sd-pin ${customer.pin ? 'is-on' : ''}`}>
+                  <span aria-hidden="true">{customer.pin ? <Check className="sd-ic" /> : <MapPin className="sd-ic" />}</span>
+                  <span>{customer.pin ? 'Casa marcada no mapa' : 'Marcar minha casa no mapa'}<small>{customer.pin ? 'Toque para mudar' : 'Opcional. Você vê a moto chegando e a distância certa.'}</small></span>
+                </button>
+                {picking && <Suspense fallback={null}><HousePicker initial={customer.pin ?? null} street={customer.street} onClose={() => setPicking(false)} onConfirm={(pin) => { saveCustomer({ pin }); setPicking(false); }} /></Suspense>}
                 {field('complement', <>Complemento <i>(opcional)</i></>, text('complement', { autoComplete: 'address-line3', maxLength: 80, placeholder: 'Ex.: casa azul, portão branco' }))}
                 {field('reference', <>Ponto de referência <i>(opcional)</i></>, text('reference', { autoComplete: 'off', maxLength: 120, placeholder: 'Ex.: perto da praça' }))}
                 {field('courierNote', <>Recado para o entregador <i>(opcional)</i></>, text('courierNote', { autoComplete: 'off', maxLength: 140, placeholder: 'Ex.: campainha quebrada, ligar' }), <p className="sd-hint">Sai no cupom da entrega. Observação do lanche fica no próprio item.</p>)}

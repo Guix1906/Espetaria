@@ -212,6 +212,11 @@
 .sd-f.is-ok .sd-field:not(:has(select))::after { content: ''; position: absolute; right: 18px; top: 18px; width: 9px; height: 17px; border: solid #1c7a45; border-width: 0 4px 4px 0; transform: rotate(42deg); }
 .sdel .sd-f.is-bad input, .sdel .sd-f.is-bad select { border-color: #ff8a70; }
 .sd-two { display: grid; grid-template-columns: minmax(0, 1fr) 108px; gap: 12px; }
+/* marcar a casa no mapa */
+.sdel .sd-pin { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 18px; padding: 14px 16px; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--sd-gold); color: var(--sd-ivory); font-size: 18px; font-weight: 700; line-height: 1.25; text-align: left; }
+.sd-pin > span:first-child { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--sd-gold); color: var(--sd-ink); }
+.sd-pin small { display: block; margin-top: 2px; font-size: 16px; font-weight: 500; color: var(--sd-soft); }
+.sdel .sd-pin.is-on { box-shadow: inset 0 0 0 2px var(--sd-line); }
 .sd-hint { margin-top: 7px; font-size: 16px; color: var(--sd-soft); }
 .sd-pays { display: grid; gap: 10px; margin-top: 14px; }
 .sdel .sd-pays .sd-opt { display: flex; align-items: center; gap: 14px; width: 100%; padding: 15px 16px; font-size: 18px; font-weight: 700; line-height: 1.25; text-align: left; }

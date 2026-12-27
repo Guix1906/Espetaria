@@ -91,7 +91,8 @@ export default defineConfig(({ mode }) => {
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
         // Ícones do Sanduba não são baixados nos aparelhos da Sabor da Carne
-        ...(isSanduba ? {} : { globIgnores: ['**/node_modules/**/*', 'brand/sanduba-icone-*'] }),
+        // nem o mapa da entrega nos da equipe: quem usa é o cliente e o motoboy, sempre pela internet
+        globIgnores: ['**/node_modules/**/*', 'mapa/**', 'assets/v2-maplibre*', ...(isSanduba ? [] : ['brand/sanduba-icone-*'])],
         // Fotos dos produtos (Supabase Storage ou outro link): ficam guardadas no aparelho e abrem na hora
         runtimeCaching: [{
           urlPattern: ({ request }) => request.destination === 'image',

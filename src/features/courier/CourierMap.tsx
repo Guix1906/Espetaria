@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState } from 'react';
+import type { GeoJSONSource, Map as CityMap, Marker } from 'maplibre-gl';
+import { BRAND } from '../../lib/brand';
+import { createCityMap } from './cityMap';
+import { SHOP, toLatLng, toPoint, type LatLng, type Point } from './cityGraph';
+import { CourierMotion } from './courierMotion';
+
+export interface CourierInfo { /** Metros pelas ruas; null = sem casa para medir. */ remaining: number | null; /** Casa não marcada: medido até o meio da rua. */ approximate: boolean; street: string }
+type View = 'auto' | 'near' | 'free';
+
+interface Props {
+  position: LatLng | null;
+  home: LatLng | null;
+  /** Rua do pedido, para uma distância aproximada quando a casa não foi marcada. */
+  streetHint?: string;
+  onInfo: (info: CourierInfo) => void;
+  onFail?: () => void;
+  /** Tela do motoboy: começa seguindo a moto. */
+  follow?: boolean;
+}
+
+const HOUSE = '<div><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L2.500 11.200h3V20h5v-5.500h3V20h5v-8.800h3z"/></svg></div>';
+const element = (className: string, html = '') => { const el = document.createElement('div'); el.className = className; el.innerHTML = html; return el; };
+const turn = (a: number, b: number) => ((b - a + 540) % 360) - 180;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Mapa com a moto andando de verdade: desliza entre uma leitura do GPS e outra e enquadra sozinho a moto e a casa. */
+export function CourierMap({ position, home, streetHint, onInfo, onFail, follow = false }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>(follow ? 'near' : 'auto');
+  const [ready, setReady] = useState(false);
+  const live = useRef({ view, onInfo, onFail, approximate: false, jump: true });
+  live.current.view = view; live.current.onInfo = onInfo; live.current.onFail = onFail;
+  const motion = useRef<CourierMotion | null>(null);
+  const places = useRef<{ map: CityMap; home: Marker; halo: Marker; street: (name: string) => Point | null } | null>(null);
+
+  useEffect(() => {
+    let alive = true, frame = 0, dispose = () => {};
+    void createCityMap(box.current!).then(({ map, graph, M }) => {
+      if (!alive) { map.remove(); return; }
+      const ride = new CourierMotion(graph);
+      motion.current = ride;
+      const marker = (el: HTMLElement, anchor: 'center' | 'bottom', offset: [number, number] = [0, 0]) => new M.Marker({ element: el, anchor, offset, subpixelPositioning: true }).setLngLat([SHOP.lng, SHOP.lat]);
+      marker(element('cm-shop', `<img alt="${BRAND.name}" src="${BRAND.logo}">`), 'center').addTo(map);
+      places.current = { map, halo: marker(element('cm-halo'), 'center'), home: marker(element('cm-home', HOUSE), 'bottom', [0, -9]), street: (name) => graph.street(name) };
+      const bikeEl = element('cm-moto'), bike = marker(bikeEl, 'center', [0, -17]);
+      for (const event of ['dragstart', 'zoomstart'] as const) map.on(event, (e) => { if ((e as { originalEvent?: Event }).originalEvent) setView('free'); });
+      dispose = () => map.remove();
+
+      let before = performance.now(), drawn = 0, told = 0, shown = false, spriteAt = -1, routeNames = '';
+      const loop = (now: number) => {
+        frame = requestAnimationFrame(loop);
+        const dt = Math.min(0.05, (now - before) / 1000); before = now;
+        ride.step(dt);
+        const at = ride.position;
+        if (!at) return;
+        if (ride.jumped) { ride.jumped = false; live.current.jump = true; }
+        const { jump, view: mode } = live.current, here = toLatLng(at), ahead = ride.ahead;
+        if (!shown) { shown = true; bike.addTo(map); }
+        bike.setLngLat([here.lng, here.lat]);
+        if (now - drawn > 60 || jump) {
+          drawn = now;
+          const coordinates = ride.remaining === null ? [] : ahead.map((p) => { const g = toLatLng(p); return [g.lng, g.lat]; });
+          (map.getSource('ahead') as GeoJSONSource).setData({ type: 'FeatureCollection', features: coordinates.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }] : [] });
+        }
+        if (mode !== 'free') {
+          const size = map.getContainer(), H = size.clientHeight, W = size.clientWidth;
+          let want = { lng: here.lng, lat: here.lat, zoom: 16.4, pitch: 0, bearing: 0 };
+          if (mode === 'near') want = { ...want, zoom: 17.1, pitch: 45, bearing: ride.heading };
+          else if (ride.remaining !== null) {
+            let w = 180, s = 90, e = -180, n = -90;
+            for (const p of ahead) { const g = toLatLng(p); w = Math.min(w, g.lng); e = Math.max(e, g.lng); s = Math.min(s, g.lat); n = Math.max(n, g.lat); }
+            const fit = map.cameraForBounds([[w, s], [e, n]], { bearing: 0, maxZoom: 17, padding: { top: Math.min(118, H * 0.34), bottom: Math.min(80, H * 0.24), left: Math.min(62, W * 0.17), right: Math.min(62, W * 0.17) } });
+            const c = fit?.center as { lng: number; lat: number } | undefined;
+            if (fit && c) want = { lng: c.lng, lat: c.lat, zoom: fit.zoom ?? 15, pitch: 0, bearing: 0 };
+          }
+          const k = jump ? 1 : 1 - Math.exp(-dt * (mode === 'near' ? 3.2 : 2)), slow = jump ? 1 : 1 - Math.exp(-dt * 1.8), c = map.getCenter();
+          map.jumpTo({ center: [mix(c.lng, want.lng, k), mix(c.lat, want.lat, k)], zoom: mix(map.getZoom(), want.zoom, slow), pitch: mix(map.getPitch(), want.pitch, slow), bearing: map.getBearing() + turn(map.getBearing(), want.bearing) * slow });
+        }
+        // 72 fotos da moto, uma a cada 5 graus (public/mapa/moto.webp, 9 colunas por 8 linhas)
+        const sprite = Math.round((((ride.heading - map.getBearing()) % 360) + 360) % 360 / 5) % 72;
+        if (sprite !== spriteAt) { spriteAt = sprite; bikeEl.style.backgroundPosition = `${(sprite % 9) / 8 * 100}% ${Math.floor(sprite / 9) / 7 * 100}%`; }
+        live.current.jump = false;
+        if (now - told > 300) {
+          told = now;
+          live.current.onInfo({ remaining: ride.remaining, approximate: live.current.approximate, street: ride.street });
+          // Nome das ruas do caminho fica ao lado da linha vermelha, não em cima dela
+          const list = ride.streets, key = list.join('|');
+          if (key !== routeNames) { routeNames = key; const on = ['in', ['get', 'n'], ['literal', list]]; map.setFilter('nomes', ['all', ['has', 'n'], ['!', on]] as never); map.setFilter('nomesRota', ['all', ['has', 'n'], on] as never); }
+        }
+      };
+      frame = requestAnimationFrame(loop);
+      setReady(true);
+    }).catch(() => { if (alive) live.current.onFail?.(); });
+    return () => { alive = false; cancelAnimationFrame(frame); dispose(); motion.current = null; places.current = null; };
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !motion.current || !places.current) return;
+    const exact = home ? toPoint(home) : null, spot = exact ?? (streetHint ? places.current.street(streetHint) : null);
+    live.current.approximate = !exact && !!spot;
+    live.current.jump = true;
+    motion.current.setHome(spot);
+    const { map, home: pin, halo } = places.current;
+    if (!spot) { pin.remove(); halo.remove(); return; }
+    const at = toLatLng(spot);
+    for (const m of [halo, pin]) { m.setLngLat([at.lng, at.lat]); m.addTo(map); }
+    pin.getElement().classList.toggle('is-approx', !exact);
+  }, [ready, home?.lat, home?.lng, streetHint]);
+
+  useEffect(() => { if (ready && position) motion.current?.update(position, performance.now()); }, [ready, position]);
+
+  return (
+    <>
+      <div ref={box} className="cm-map" />
+      {!ready && <p className="cm-wait" role="status">Abrindo o mapa...</p>}
+      {ready && (
+        <button type="button" className="cm-view" onClick={() => setView((v) => (v === 'auto' ? 'near' : 'auto'))}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>
+          <span>{view === 'auto' ? 'Seguir a moto' : view === 'near' ? 'Ver o caminho' : 'Centralizar'}</span>
+        </button>
+      )}
+      <a className="cm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
+    </>
+  );
+}

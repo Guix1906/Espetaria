@@ -33,6 +33,8 @@ import { goodPhoto } from './sanduba/art';
 import { SandubaBag, SandubaBagLines, SandubaCheckout, type BagLine } from './sanduba/SandubaCheckout';
 import { SandubaMenu } from './sanduba/SandubaMenu';
 import { flyToBag } from './sanduba/flyToBag';
+import type { LatLng } from '../courier/cityGraph';
+import { saveDestination } from '../courier/courierApi';
 import { extrasFor, withExtras, withoutExtras } from '../../lib/extras';
 import type { ExtraChoice } from '../../types/domain';
 import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
@@ -142,7 +144,7 @@ function useIsDesktop() {
 }
 
 /** reference e courierNote (recado para o entregador) só existem na finalização do Sanduba. */
-interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string }
+interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string; pin?: LatLng | null }
 const NO_CUSTOMER: Customer = { name: '', phone: '', neighborhood: '', street: '', number: '', complement: '', reference: '', courierNote: '' };
 function loadCustomer(): Customer {
   try { return { ...NO_CUSTOMER, ...JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') }; }
@@ -562,7 +564,11 @@ export function PublicMenuApp() {
     return () => window.clearTimeout(id);
   }, [menuError]);
 
-  const saveCustomer = (patch: Partial<Customer>) => setCustomer((c) => { const n = { ...c, ...patch }; try { localStorage.setItem(SAVED_KEY, JSON.stringify(n)); } catch { /* sem armazenamento */ } return n; });
+  const saveCustomer = (patch: Partial<Customer>) => setCustomer((c) => {
+    const n = { ...c, ...patch };
+    // Mudou o endereço: a casa marcada no mapa era a outra
+    if (!('pin' in patch) && (['street', 'number', 'neighborhood'] as const).some((k) => k in patch && patch[k] !== c[k])) n.pin = null;
+     try { localStorage.setItem(SAVED_KEY, JSON.stringify(n)); } catch { /* sem armazenamento */ } return n; });
 
   const minOrder = BRAND.id === 'pontox' ? Number(settings.min_delivery_order ?? 0) : 0;
   const validateDelivery = () => {
@@ -621,7 +627,7 @@ export function PublicMenuApp() {
         go('sent', true);
         return;
       }
-      await submitDeliveryOrder({
+      const placed = await submitDeliveryOrder({
         shiftId: currentShift.id, orderType, notes: isDineIn ? DINE_IN_NOTE : (SANDUBA && !isPickup && customer.courierNote.trim()) || undefined, customerName: customer.name.trim(), phone: customer.phone.trim(),
         addressStreet: isPickup ? '' : customer.street.trim(), addressNumber: isPickup ? '' : customer.number.trim(), addressNeighborhood: isPickup ? '' : customer.neighborhood,
         addressComplement: isPickup ? undefined : customer.complement.trim() || undefined,
@@ -630,6 +636,8 @@ export function PublicMenuApp() {
         cashChangeFor: payment === 'DINHEIRO' && !noChange ? parseMoney(changeFor) : undefined,
         cashback: cashbackUsed || undefined,
       });
+      // A casa marcada vai depois do pedido: se falhar, o pedido já está feito e dá para marcar no acompanhamento
+      if (SANDUBA && !isPickup && customer.pin) void saveDestination(placed.id, customer.pin);
       setWantsCashback(false);
       go('sent', true);
     } catch (e) {

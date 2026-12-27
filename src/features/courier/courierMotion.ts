@@ -1,0 +1,121 @@
+import { gap, makePath, toPoint, type CityGraph, type LatLng, type Path, type Point, type Snap } from './cityGraph';
+
+/** Média de uma moto dentro da cidade, com esquinas: 24 km/h. */
+const CITY_SPEED = 6.6;
+/** GPS parado balança alguns metros: abaixo disto a moto não sai do lugar. */
+const JITTER = 12;
+
+const along = (path: Path, s: number): { point: Point; index: number } => {
+  let left = Math.max(0, Math.min(s, path.length));
+  for (let i = 1; i < path.points.length; i++) {
+    const a = path.points[i - 1]!, b = path.points[i]!, d = gap(a, b);
+    if (left <= d || i === path.points.length - 1) { const t = d ? Math.min(1, left / d) : 0; return { point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], index: i - 1 }; }
+    left -= d;
+  }
+  return { point: path.points[0]!, index: 0 };
+};
+
+/**
+ * Leva a moto de uma leitura do GPS até a outra pelas ruas, sem pular, e mede o que falta até a casa.
+ * Só conta: quem desenha é o CourierMap.
+ */
+export class CourierMotion {
+  /** Trecho entre onde a moto aparece e a última leitura do GPS. */
+  private lead: Path | null = null;
+  private s = 0;
+  private speed = 0;
+  private pace = 4000;
+  private lastAt = 0;
+  private here: Snap | null = null;
+  private home: { snap: Snap | null; point: Point } | null = null;
+  private rest: Path | null = null;
+  heading = 0;
+  /** Vira true quando a moto é posta direto num lugar novo (primeira leitura ou volta depois de muito tempo sem sinal). */
+  jumped = false;
+
+  constructor(private graph: CityGraph) {}
+
+  setHome(point: Point | null) {
+    this.home = point && { snap: this.graph.snap(point, 200), point };
+    this.measure();
+  }
+
+  update(position: LatLng, now: number) {
+    const raw = toPoint(position), snap = this.expected(raw) ?? this.graph.snap(raw, 45), target = snap?.point ?? raw;
+    if (this.lastAt) this.pace = Math.max(1500, Math.min(4500, now - this.lastAt));
+    this.lastAt = now;
+    if (!this.lead) { this.place(target, snap); this.jumped = true; return; }
+    const end = this.lead.points[this.lead.points.length - 1]!;
+    if (gap(end, target) < JITTER) return;
+    const current = along(this.lead, this.s).point, straight = gap(current, target);
+    const from = this.graph.snap(current, 45);
+    const way = from && snap ? this.graph.route(from, snap, false) : makePath([current, target]);
+    // Volta grande demais para poucos segundos: foi falha do GPS ou ficou sem sinal; põe a moto no lugar
+    if (!way || straight > 1200 || way.length > straight * 3 + 120) { this.place(target, snap); this.jumped = true; return; }
+    this.lead = makePath([current, ...way.points], [way.names[0] ?? '', ...way.names]);
+    this.s = 0;
+    this.here = snap;
+    this.measure();
+  }
+
+  /** Perto do caminho até a casa, a leitura vale nele: o erro do GPS não joga a moto para a pista ou a rua ao lado. */
+  private expected(raw: Point): Snap | null {
+    let best: Point | null = null, near = 22;
+    for (const path of [this.lead, this.rest]) for (let i = 1; path && i < path.points.length; i++) {
+      const a = path.points[i - 1]!, b = path.points[i]!, d = gap(a, b);
+      if (!d) continue;
+      const t = Math.max(0, Math.min(1, ((raw[0] - a[0]) * (b[0] - a[0]) + (raw[1] - a[1]) * (b[1] - a[1])) / (d * d)));
+      const p: Point = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], away = gap(raw, p);
+      if (away < near) { near = away; best = p; }
+    }
+    return best && this.graph.snap(best, 5);
+  }
+
+  private place(point: Point, snap: Snap | null) {
+    this.lead = makePath([point, point]);
+    this.s = 0; this.speed = 0; this.here = snap;
+    this.measure();
+  }
+
+  private measure() {
+    if (!this.lead || !this.home) { this.rest = null; return; }
+    const at = this.lead.points[this.lead.points.length - 1]!;
+    const way = this.here && this.home.snap ? this.graph.route(this.here, this.home.snap) : null;
+    this.rest = way ?? makePath([at, this.home.point]);
+  }
+
+  /** Avança o desenho; dt em segundos. */
+  step(dt: number) {
+    if (!this.lead) return;
+    const left = this.lead.length - this.s;
+    this.speed += (left / (this.pace / 1000) - this.speed) * (1 - Math.exp(-dt * 1.8));
+    this.s = Math.min(this.lead.length, this.s + Math.max(0, this.speed) * dt);
+    if (left < 1) return;
+    const a = along(this.lead, this.s - 2).point, b = along(this.lead, this.s + 5).point;
+    if (gap(a, b) > 0.5) this.heading = (Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI + 360) % 360;
+  }
+
+  get position(): Point | null { return this.lead && along(this.lead, this.s).point; }
+  get street(): string {
+    if (!this.lead) return '';
+    const name = this.lead.names[along(this.lead, this.s).index];
+    return name || this.rest?.names[0] || '';
+  }
+  /** Nomes das ruas do caminho, sem repetir. */
+  get streets(): string[] { return this.rest ? [...new Set([...(this.lead?.names ?? []), ...this.rest.names].filter(Boolean))].sort() : []; }
+  /** Linha do que falta: de onde a moto aparece até a casa. */
+  get ahead(): Point[] {
+    if (!this.lead) return [];
+    const { point, index } = along(this.lead, this.s);
+    return [point, ...this.lead.points.slice(index + 1), ...(this.rest?.points.slice(1) ?? [])];
+  }
+  /** Metros até a casa pelas ruas; null = sem casa para medir. */
+  get remaining(): number | null { return this.lead && this.rest ? this.lead.length - this.s + this.rest.length : null; }
+}
+
+export const minutesFor = (meters: number) => Math.max(1, Math.round(meters / CITY_SPEED / 60));
+/** 1240 → "1,2" km; 143 → "140" m. */
+export function distanceText(meters: number): { value: string; unit: 'km' | 'm' } {
+  if (meters >= 950) return { value: (meters / 1000).toFixed(1).replace('.', ','), unit: 'km' };
+  return { value: String(Math.max(10, Math.round(meters / 10) * 10)), unit: 'm' };
+}

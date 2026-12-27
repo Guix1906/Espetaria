@@ -1,5 +1,7 @@
-import { Check, ChevronLeft } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { Check, ChevronLeft, MapPin } from 'lucide-react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { lazyNamed } from '../../../lib/lazyWithReload';
+import { saveDestination, useCourier } from '../../courier/courierApi';
 import { isDineInOrder, isPickupOrder } from '../../../lib/deliveryStatus';
 import { DEFAULT_DELIVERY_ETA, DEFAULT_PICKUP_ETA, parseEta } from '../../../lib/eta';
 import { formatBRL, formatDoneness } from '../../../lib/formatters';
@@ -11,6 +13,9 @@ import { OrderPixBlock, PAY_LABEL, addMin, buildSteps, hhmm, statusTitle } from 
 import { itemParts } from './art';
 import { SCENES, type SceneKey } from './scenes';
 import './sanduba.css';
+
+const CourierTracking = lazyNamed(() => import('../../courier/CourierTracking'), 'CourierTracking');
+const HousePicker = lazyNamed(() => import('../../courier/HousePicker'), 'HousePicker');
 
 const DELIVERY_SCENES: SceneKey[] = ['received', 'confirmed', 'preparing', 'ready', 'onWay', 'done'];
 const PICKUP_SCENES: SceneKey[] = ['received', 'confirmed', 'preparing', 'ready', 'done'];
@@ -35,6 +40,13 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
   const scene = sceneFor(order);
   const art = useMemo(() => ({ __html: SCENES[scene].art() }), [scene]);
   const payTitle = order.payment_method === 'CARTAO_ONLINE' ? 'Pague com cartão' : 'Pague o PIX';
+  // Moto no mapa: só na entrega e só enquanto este pedido está a caminho
+  const canMark = !pickup && !cancelled && !done;
+  const { courier, reload } = useCourier(order.id, canMark, order.status === 'OUT_FOR_DELIVERY');
+  const [mapFailed, setMapFailed] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const onTheWay = order.status === 'OUT_FOR_DELIVERY' ? courier : null;
+  const showMap = !!onTheWay?.position && !mapFailed;
   // Etapa nova: volta ao alto, onde está o desenho
   useEffect(() => { window.scrollTo(0, 0); }, [order.status]);
 
@@ -82,13 +94,18 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
 
   return (
     <div className="sd-page sd-narrow">
+      {showMap ? (
+        <Suspense fallback={<div className="cm-stage-wait" />}>
+          <CourierTracking courier={onTheWay!} street={order.address_street} onBack={onBack} backLabel={backLabel} orderNumber={order.order_number} onFail={() => setMapFailed(true)} />
+        </Suspense>
+      ) : <>
       <div className="sd-scene" style={{ background: SCENES[scene].background }}>
         <button type="button" onClick={onBack} aria-label={backLabel} className="sd-round sd-close"><ChevronLeft className="sd-ic" /></button>
         <span className="sd-num">Pedido {order.order_number}</span>
         <div key={scene} className="sd-art" dangerouslySetInnerHTML={art} />
       </div>
       <div className="sd-prog" aria-hidden="true">{steps.map((s, i) => <i key={s.title} className={i < current || done ? 'is-done' : i === current ? 'is-now' : undefined} />)}</div>
-      <div className="sd-now" role="status"><h1 key={order.status}>{statusTitle(order, true)}</h1><p>{steps[current]?.desc}</p></div>
+      <div className="sd-now" role="status"><h1 key={order.status}>{statusTitle(order, true)}</h1><p>{onTheWay?.state === 'WAITING' ? `${onTheWay.driver || 'O entregador'} está terminando outra entrega. A sua é a próxima dele, e o mapa aparece aqui.` : onTheWay?.state === 'DONE' ? `${onTheWay.driver || 'O entregador'} avisou que entregou. Se não recebeu, fale com a loja.` : steps[current]?.desc}</p></div>
       <div className="sd-eta">
         {done
           ? <><span>{pickup ? 'Concluído às' : 'Entregue às'}</span><strong>{hhmm(order.delivered_at) ?? 'agora'}</strong></>
@@ -96,6 +113,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
           ? <><span>Pronto desde</span><strong>{hhmm(order.ready_at) ?? 'agora'}</strong></>
           : <><span>{pickup ? 'Fica pronto entre' : 'Chega entre'}</span><strong>{hhmm(addMin(order.created_at, eta[0]))} e {hhmm(addMin(order.created_at, eta[1]))}</strong></>}
       </div>
+      </>}
       {card && card.purchases > 0 && (
         <section className="sd-card">
           <h2>Seu cartão fidelidade</h2>
@@ -110,6 +128,15 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
         })}
       </ol>
       {order.payment_method === 'PIX' && !order.paid_at && !done && <div className="sd-pad"><OrderPixBlock order={order} /></div>}
+      {canMark && (
+        <div className="sd-pad">
+          <button type="button" onClick={() => setPicking(true)} className={`sd-pin ${courier?.dest ? 'is-on' : ''}`}>
+            <span aria-hidden="true">{courier?.dest ? <Check className="sd-ic" /> : <MapPin className="sd-ic" />}</span>
+            <span>{courier?.dest ? 'Casa marcada no mapa' : 'Marcar minha casa no mapa'}<small>{courier?.dest ? 'Toque para mudar' : 'Para ver a distância certa quando a moto sair.'}</small></span>
+          </button>
+        </div>
+      )}
+      {picking && <Suspense fallback={null}><HousePicker initial={courier?.dest ?? null} street={order.address_street} onClose={() => setPicking(false)} onConfirm={async (home) => { const problem = await saveDestination(order.id, home, 2); if (problem) return problem; await reload(); setPicking(false); return null; }} /></Suspense>}
       {summary}
       {buttons}
     </div>

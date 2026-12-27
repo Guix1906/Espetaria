@@ -16,6 +16,7 @@ const LoginScreen = lazyNamed(() => import('./features/auth/LoginScreen'), 'Logi
 const WaiterPortal = lazyNamed(() => import('./features/waiter/WaiterPortal'), 'WaiterPortal');
 const PublicMenuPage = lazyNamed(() => import('./features/delivery/PublicMenuPage'), 'PublicMenuPage');
 const PublicOrderTrackingPage = lazyNamed(() => import('./features/delivery/PublicOrderTrackingPage'), 'PublicOrderTrackingPage');
+const DriverPage = lazyNamed(() => import('./features/courier/DriverPage'), 'DriverPage');
 const TableOrderPage = lazyNamed(() => import('./features/delivery/TableOrderPage'), 'TableOrderPage');
 
 const screenLoading = <BrandLoader fullScreen label="Carregando..." />;
@@ -80,6 +81,10 @@ export function App() {
   // Acompanhamento do pedido: link enviado na mensagem de WhatsApp
   if (hash.startsWith('#/pedido/')) {
     return <Suspense fallback={screenLoading}><PublicOrderTrackingPage orderId={hash.slice('#/pedido/'.length).split(/[?/]/)[0] ?? ''} /></Suspense>;
+  }
+  // Motoboy do Sanduba: link da loja, sem login (a chave vale como senha)
+  if (BRAND.id === 'pontox' && hash.startsWith('#/entregador/')) {
+    return <Suspense fallback={screenLoading}><DriverPage token={hash.slice('#/entregador/'.length).split(/[?/]/)[0] ?? ''} /></Suspense>;
   }
 
   if (isInitializing) {
