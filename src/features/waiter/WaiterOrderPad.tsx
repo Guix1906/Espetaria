@@ -28,6 +28,7 @@ import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { ProductThumb } from './ProductThumb';
 import { syncService } from '../../lib/syncService';
+import { usePendingOrders } from '../../lib/orderOutbox';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
 import { canCloseTabs } from '../../lib/tabPermissions';
 import { billRequestSummary, isTabInClosing, receiptSummary, useStaffNameMap } from '../../lib/staffNames';
@@ -99,6 +100,8 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [isSettlementOpen, setIsSettlementOpen] = useState(false);
   const [orderSent, setOrderSent] = useState(false);
+  // A confirmação verde só aparece depois que o banco recebeu o pedido
+  const sending = usePendingOrders((s) => s.pending.find((o) => o.tableId === table.id));
   const [billRequested, setBillRequested] = useState(false);
   const [showPhotos, setShowPhotos] = useState(() => {
     try { return localStorage.getItem('ponto_waiter_show_photos') !== 'false'; } catch { return true; }
@@ -430,7 +433,8 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                       .catch((err: unknown) => notify(err instanceof Error ? err.message : 'Não foi possível abrir a comanda.', 'error'));
                   }}>Abrir comanda</button>
               </div>)
-          : orderSent && cartCount === 0 ? <div role="status" className="notice items-center justify-between border-emerald-200 bg-emerald-50 text-emerald-800"><div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5" aria-hidden="true" /><span>Pedido enviado à produção.</span></div><button type="button" className="icon-button bg-emerald-50 text-emerald-800" onClick={() => setOrderSent(false)} aria-label="Dispensar confirmação"><X className="h-4 w-4" /></button></div>
+          : sending && !(dedicated && sending.waiting) ? <p role="status" className={`notice ${sending.waiting ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-line bg-surface-soft text-ink-secondary'}`}>{sending.waiting ? 'Sem internet agora. O pedido está guardado e sai sozinho quando voltar. Não lance de novo.' : 'Enviando o pedido...'}</p>
+          : orderSent && !sending && cartCount === 0 ? <div role="status" className="notice items-center justify-between border-emerald-200 bg-emerald-50 text-emerald-800"><div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5" aria-hidden="true" /><span>Pedido enviado à produção.</span></div><button type="button" className="icon-button bg-emerald-50 text-emerald-800" onClick={() => setOrderSent(false)} aria-label="Dispensar confirmação"><X className="h-4 w-4" /></button></div>
           : isTabInClosing(activeTab) ? <p role="status" className="notice border-brand-200 bg-brand-50 text-brand-900">Em fechamento: {receiptSummary(activeTab!, staffNames, me)}. O caixa encerra a mesa.</p>
           : (billRequested || table.status === 'AGUARDANDO_CONTA') ? <p role="status" className="notice border-brand-200 bg-brand-50 text-brand-900">{billRequestSummary(activeTab, staffNames, me) ?? 'Conta pedida'}. Aguarde o atendimento do caixa.</p>
           : null}

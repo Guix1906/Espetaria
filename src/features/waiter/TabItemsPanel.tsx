@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { isPizzaItemName, pizzaChoiceFromName } from '../../lib/pizza';
 import { extrasFromName } from '../../lib/extras';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -47,7 +48,7 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
   const [reprintingAll, setReprintingAll] = useState(false);
   const [repeatingItemId, setRepeatingItemId] = useState<string | null>(null);
 
-  const handleRepeatItem = (item: OrderItem) => {
+  const handleRepeatItem = async (item: OrderItem) => {
     if (!tab) {
       notify('Comanda aberta não encontrada nesta mesa.', 'error');
       return;
@@ -75,6 +76,16 @@ export function TabItemsPanel({ table, compact = false }: TabItemsPanelProps) {
     if (!prod.available) {
       notify(`${item.product_name} está esgotado no momento.`, 'error');
       return;
+    }
+    // Sabor da Carne (27/12): um toque manda direto para a produção, então confirma antes
+    if (BRAND.id !== 'pontox') {
+      const details = [item.doneness ? formatDoneness(item.doneness) : null, item.notes].filter(Boolean).join(' · ');
+      const answer = await requestChoice({
+        title: `Pedir mais 1 ${item.product_name}?`,
+        message: `${details ? `${details}. ` : ''}Vai direto para a produção.`,
+        choices: [{ value: 'yes', label: 'Sim, pedir mais 1' }],
+      });
+      if (answer !== 'yes') return;
     }
     setRepeatingItemId(item.id);
     try {

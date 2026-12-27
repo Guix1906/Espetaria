@@ -4,6 +4,8 @@ let isReloading = false;
 
 function isUserInteracting(): boolean {
   if (typeof document === 'undefined') return false;
+  // Pedido ainda saindo do aparelho (mesma chave de orderOutbox): espera terminar antes de recarregar
+  try { if (localStorage.getItem('ponto_pedidos_a_enviar')) return true; } catch {}
   // Modal ou gaveta aberta (diálogo na tela)
   const hasModal = Boolean(document.querySelector('dialog[open], [role="dialog"], .dialog-panel'));
   // Usuário digitando em formulário ou observação de pedido
