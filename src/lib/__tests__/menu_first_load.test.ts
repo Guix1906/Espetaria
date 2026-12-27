@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getProductAvailability } from '../productAvailability';
-import { isPublicRoute } from '../pwaUpdate';
+import { canRefreshClient, isPublicRoute } from '../pwaUpdate';
 import type { DailyPrepStock, Product } from '../../types/domain';
 
 const product = (over: Partial<Product>) => ({ id: 'p', name: 'Espeto com acompanhamento', active: true, available: true, tracks_stock: true, ...over }) as Product;
@@ -15,6 +15,15 @@ describe('primeira abertura do cardápio', () => {
     expect(isPublicRoute('/', '#/pedido/abc')).toBe(true);
     expect(isPublicRoute('/', '#/garcom')).toBe(false);
     expect(isPublicRoute('/', '')).toBe(false);
+  });
+});
+
+describe('cardápio na versão nova', () => {
+  it('recarrega ao abrir ou com a sacola vazia, nunca no meio do pedido nem digitando', () => {
+    expect(canRefreshClient(800, false, false)).toBe(true);
+    expect(canRefreshClient(600000, true, false)).toBe(true);
+    expect(canRefreshClient(600000, false, false)).toBe(false);
+    expect(canRefreshClient(600000, true, true)).toBe(false);
   });
 });
 

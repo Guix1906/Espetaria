@@ -107,6 +107,8 @@ export default defineConfig(({ mode }) => {
             }],
           },
         }],
+        // O cardápio do cliente vem sempre do site, nunca da cópia guardada pelo painel
+        navigateFallbackDenylist: [/^\/cardapio/],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

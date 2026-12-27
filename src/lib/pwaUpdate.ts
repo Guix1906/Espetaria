@@ -54,6 +54,37 @@ export function removeServiceWorker() {
   void navigator.serviceWorker.getRegistrations().then((list) => list.forEach((registration) => void registration.unregister())).catch(() => {});
 }
 
+/** Cliente só olhando o cardápio, com a sacola vazia e nenhuma janela aberta (PublicMenuApp marca): recarregar não perde nada. */
+export function markClientIdle(idle: boolean) {
+  if (idle) document.documentElement.dataset.clienteLivre = '1';
+  else delete document.documentElement.dataset.clienteLivre;
+}
+export const canRefreshClient = (sinceLoadMs: number, idle: boolean, typing: boolean) => !typing && (idle || sinceLoadMs < 4000);
+
+/**
+ * Telas do cliente (27/12): aparelho que também usa o painel abria o cardápio pela cópia guardada, e aba esquecida aberta
+ * ficava na versão antiga. Confere ao abrir e ao voltar para a aba; recarrega no máximo 1 vez por versão.
+ */
+export function initClientRefresh() {
+  if (typeof window === 'undefined' || !import.meta.env.PROD) return;
+  removeServiceWorker();
+  const check = async () => {
+    try {
+      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const build = res.ok ? ((await res.json()) as { buildTime?: string }).buildTime : null;
+      if (!build || build === __APP_BUILD_TIME__ || sessionStorage.getItem('ponto_client_refresh') === build) return;
+      const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
+      if (!canRefreshClient(performance.now(), document.documentElement.dataset.clienteLivre === '1', typing)) return;
+      sessionStorage.setItem('ponto_client_refresh', build);
+      const regs = await navigator.serviceWorker?.getRegistrations?.();
+      await Promise.all((regs ?? []).map((reg) => reg.unregister()));
+      window.location.reload();
+    } catch { /* sem internet: tenta na próxima volta */ }
+  };
+  void check();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });
+}
+
 export function initAutoUpdate() {
   if (typeof window === 'undefined') return;
 

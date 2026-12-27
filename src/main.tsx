@@ -5,7 +5,7 @@ import App from './App';
 document.documentElement.dataset.brand = BRAND.id;
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { FeedbackProvider } from './components/ui/FeedbackProvider';
-import { initAutoUpdate, isPublicRoute, removeServiceWorker } from './lib/pwaUpdate';
+import { initAutoUpdate, initClientRefresh, isPublicRoute } from './lib/pwaUpdate';
 import './index.css';
 
 // Volta da página de pagamento do Mercado Pago (/?pedido=<id>&...): abre o acompanhamento do pedido
@@ -13,7 +13,7 @@ const paidOrder = /[?&]pedido=([0-9a-f-]{36})(?:[&?]|$)/i.exec(window.location.s
 if (paidOrder) window.history.replaceState(null, '', `/#/pedido/${paidOrder}`);
 
 // Sistema de auto-atualização instantânea para garçons e salão (cliente só abre a tela pelo link)
-if (isPublicRoute(window.location.pathname, window.location.hash)) removeServiceWorker();
+if (isPublicRoute(window.location.pathname, window.location.hash)) initClientRefresh();
 else initAutoUpdate();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

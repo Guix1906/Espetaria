@@ -22,6 +22,7 @@ import type { DeliveryOrder, DeliveryOrderType, DeliveryPaymentMethod, Product }
 import type { MeatDoneness } from '../../types/enums';
 import { OrderPixBlock, OrderStatusView } from './OrderStatusView';
 import { DeliveryPixPanel } from './DeliveryTrackingModal';
+import { markClientIdle } from '../../lib/pwaUpdate';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { generateId } from '../../lib/utils';
 import { LoyaltyNotice, useLoyalty } from '../loyalty/LoyaltyNotice';
@@ -469,6 +470,9 @@ export function PublicMenuApp() {
   }, [visible, catName, comboOf]);
   const qtyInCart = (id: string) => cart.filter((c) => c.productId === id).reduce((s, c) => s + c.quantity, 0);
   const count = cart.reduce((s, c) => s + c.quantity, 0);
+  // Versão nova do site só entra sozinha enquanto não há nada a perder
+  const idle = step === 'menu' && !cart.length && !sheetProduct;
+  useEffect(() => { markClientIdle(idle); return () => markClientIdle(false); }, [idle]);
   const subtotal = cart.reduce((s, c) => s + c.product.price * c.quantity, 0);
   const isPickup = orderMode !== 'DELIVERY';
   const isDineIn = orderMode === 'DINE_IN';
