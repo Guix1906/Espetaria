@@ -54,6 +54,27 @@ export function groupFamilies<T extends { name: string }>(groups: T[]): { name: 
   return out;
 }
 
+/** Bebidas, paletas e sorvetes: lista compacta com foto pequena, para o cardápio não ficar comprido (27/12). */
+export const isCompactCategory = (category: string) => /^(bebida|paleta|picol|sorvete)/i.test(category.trim());
+
+/** Na lista, a pizza mostra só o que a diferencia; a massa está dita no topo e a descrição inteira aparece ao montar. */
+export function pizzaToppings(description?: string | null): string {
+  const text = description?.trim() ?? '';
+  const [, lead = '', rest = text] = /^(sem queijo\.\s*)?([\s\S]*)$/i.exec(text) ?? [];
+  let out = rest.replace(/^massa semi-italiana(,\s*|\s+e\s+)/i, '');
+  const noSauce = out.replace(/^molho( artesanal)?( de tomate)?(,\s*|\s+e\s+)/i, '');
+  // Sem molho (pizza doce) a mussarela continua escrita: ali ela não é óbvia
+  if (noSauce !== out) out = noSauce.replace(/^mussarela,\s*/i, '');
+  return lead + out.charAt(0).toUpperCase() + out.slice(1);
+}
+
+/** Fileira "Mais pedidos": só com pelo menos quatro itens à venda e com foto; bebida e sorvete não entram. */
+export function topPicks<T extends { id: string }>(ids: string[], groups: { name: string; items: T[] }[], canShow: (product: T, category: string) => boolean): { product: T; category: string }[] {
+  const byId = new Map(groups.filter((g) => !isCompactCategory(g.name)).flatMap((g) => g.items.map((product) => [product.id, { product, category: g.name }] as const)));
+  const picks = ids.flatMap((id) => { const pick = byId.get(id); return pick && canShow(pick.product, pick.category) ? [pick] : []; }).slice(0, 8);
+  return picks.length >= 4 ? picks : [];
+}
+
 /** Título e linha de detalhe do item: sabores da pizza ou adicionais do lanche. */
 export function itemParts(name: string): { title: string; detail: string | null } {
   const { title, extras } = splitExtras(name);

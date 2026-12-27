@@ -100,7 +100,7 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
       <div className="sd-grow pb-7">
         <div className="sd-head">
           <h2>{mixable ? 'Monte sua pizza' : flavorLabel(base.name)}</h2>
-          <p aria-live="polite">{shown.length ? shown.map((f) => `${shown.length > 1 ? `1/${shown.length} ` : ''}${flavorLabel(f.name)}`).join(' + ') : 'Nenhum sabor escolhido'}</p>{!mixable && shown.length === 1 && shown[0]!.description && <p className="sd-about">{shown[0]!.description}</p>}
+          <p aria-live="polite">{shown.length ? shown.map((f) => `${shown.length > 1 ? `1/${shown.length} ` : ''}${flavorLabel(f.name)}`).join(' + ') : 'Nenhum sabor escolhido'}</p>{(!mixable || (size && max === 1)) && shown.length === 1 && shown[0]!.description && <p className="sd-about">{shown[0]!.description}</p>}
         </div>
         <div className="sd-blk" ref={sizesRef}>
           <h3>{mixable ? '1. Escolha o tamanho' : 'Tamanho'}</h3>

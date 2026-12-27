@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { DeliveryOrder } from '../../../types/domain';
-import { LOW_RES_PHOTOS, PIZZA_CUTOUTS, goodPhoto, groupFamilies, pizzaBackground, pizzaImage, splitPizzaName } from '../sanduba/art';
+import { LOW_RES_PHOTOS, PIZZA_CUTOUTS, goodPhoto, groupFamilies, isCompactCategory, pizzaBackground, pizzaImage, pizzaToppings, splitPizzaName, topPicks } from '../sanduba/art';
 import { sceneFor } from '../sanduba/SandubaOrderStatus';
 import { SCENES } from '../sanduba/scenes';
 
@@ -51,6 +51,29 @@ describe('abas do cardápio do Sanduba', () => {
     expect(splitPizzaName('Pizza Grande: Lampião + Churrasco')).toEqual({ title: 'Pizza Grande', detail: '1/2 Lampião, 1/2 Churrasco' });
     expect(splitPizzaName('Pizza Fatia 25 cm: Camarão')).toEqual({ title: 'Pizza Fatia 25 cm', detail: 'Camarão' });
     expect(splitPizzaName('Texas')).toEqual({ title: 'Texas', detail: null });
+  });
+});
+
+describe('lista mais curta e mais pedidos', () => {
+  it('na lista a pizza mostra só o que a diferencia', () => {
+    expect(pizzaToppings('Massa semi-italiana, molho, mussarela, carne seca, queijo coalho e mel.')).toBe('Carne seca, queijo coalho e mel.');
+    expect(pizzaToppings('Massa semi-italiana, molho e quatro queijos.')).toBe('Quatro queijos.');
+    expect(pizzaToppings('Molho artesanal, mussarela, presunto e milho.')).toBe('Presunto e milho.');
+    expect(pizzaToppings('Molho, mussarela e abacaxi.')).toBe('Mussarela e abacaxi.');
+    expect(pizzaToppings('Massa semi-italiana, mussarela, chocolate e banana.')).toBe('Mussarela, chocolate e banana.');
+    expect(pizzaToppings('Sem queijo. Massa semi-italiana, molho artesanal de tomate, muita calabresa fatiada e orégano.')).toBe('Sem queijo. Muita calabresa fatiada e orégano.');
+    expect(pizzaToppings('Camarão temperado com queijo derretido.')).toBe('Camarão temperado com queijo derretido.');
+    expect(pizzaToppings(null)).toBe('');
+  });
+  it('só bebida, paleta e sorvete ficam na lista compacta', () => {
+    expect(['Bebidas', 'Paletas e Picolés', 'Sorvetes', 'Pizzas Doces', 'Massas', 'Combos'].filter(isCompactCategory)).toEqual(['Bebidas', 'Paletas e Picolés', 'Sorvetes']);
+  });
+  it('mais pedidos: na ordem das vendas, sem bebida nem esgotado, e só com quatro itens ou mais', () => {
+    const groups = [{ name: 'Hambúrgueres', items: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id })) }, { name: 'Bebidas', items: [{ id: 'refri' }] }];
+    const ids = (list: string[], out = '') => topPicks(list, groups, (p) => p.id !== out).map((t) => t.product.id);
+    expect(ids(['refri', 'c', 'a', 'sumiu', 'e', 'b'])).toEqual(['c', 'a', 'e', 'b']);
+    expect(ids(['c', 'a', 'e', 'b'], 'a')).toEqual([]);
+    expect(ids([])).toEqual([]);
   });
 });
 

@@ -5,7 +5,8 @@ import { formatBRL } from '../../../lib/formatters';
 import { flavorLabel, isPizzaCategory } from '../../../lib/pizza';
 import type { DeliveryOrder, Product } from '../../../types/domain';
 import { statusTitle } from '../OrderStatusView';
-import { goodPhoto, groupFamilies, pizzaBackground, pizzaImage } from './art';
+import { goodPhoto, groupFamilies, isCompactCategory, pizzaBackground, pizzaImage, pizzaToppings, topPicks } from './art';
+import { useTopProducts } from './useTopProducts';
 
 interface SandubaMenuProps {
   /** Categorias do cadastro, na ordem, já filtradas pela busca. */
@@ -31,6 +32,8 @@ const sectionId = (name: string) => `sd-${name.normalize('NFD').replace(/[^\w]+/
 /** Cardápio do Sanduba: vitrine com a pizza girando, abas juntas por família e itens com foto grande. */
 export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSoldOut, qtyInCart, priceOf, onPick, tracking, onTracking, children }: SandubaMenuProps) {
   const families = useMemo(() => groupFamilies(groups), [groups]);
+  const topIds = useTopProducts();
+  const top = topPicks(topIds, groups, (p, category) => !isSoldOut(p) && (isPizzaCategory(category) || !!goodPhoto(p)));
   const [active, setActive] = useState('');
   const [searching, setSearching] = useState(false);
   const catsRef = useRef<HTMLElement>(null);
@@ -76,35 +79,38 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
         <button type="button" disabled={out} onClick={() => onPick(p)} aria-label={`${p.name}, ${out ? 'esgotado' : spokenPrice(p)}`} className={`sd-tile ${pizza ? 'is-pizza' : ''} ${out ? 'is-out' : ''}`}>
           <figure>
             {pizza ? <PizzaDisc product={p} /> : <img src={goodPhoto(p)!} alt="" loading="lazy" decoding="async" />}
-            {count > 0 && <span className="sd-count">{count}</span>}
+            {!out && <span className="sd-add" aria-hidden="true">{count || <Plus className="sd-ic" />}</span>}
           </figure>
           <b>{pizza ? flavorLabel(p.name) : p.name}</b>
-          {p.description && <small>{p.description}</small>}
+          {p.description && <small>{pizza ? pizzaToppings(p.description) : p.description}</small>}
           {out ? <span className="sd-out">Esgotado</span> : priceTag(p)}
         </button>
       </li>
     );
   };
-  const row = (p: Product) => {
+  const row = (p: Product, compact: boolean) => {
     const out = isSoldOut(p);
+    const photo = compact ? goodPhoto(p) : null;
     const count = qtyInCart(p.id);
     return (
       <li key={p.id}>
-        <button type="button" disabled={out} onClick={() => onPick(p)} aria-label={`${p.name}, ${out ? 'esgotado' : spokenPrice(p)}`} className={out ? 'is-out' : undefined}>
-          <span><b>{p.name}</b>{p.description && <small>{p.description}</small>}</span>
-          {out ? <span className="sd-out">Esgotado</span> : priceTag(p)}
+        <button type="button" disabled={out} onClick={() => onPick(p)} aria-label={`${p.name}, ${out ? 'esgotado' : spokenPrice(p)}`} className={`${out ? 'is-out' : ''} ${compact ? 'is-compact' : ''}`}>
+          {compact && <span className="sd-mini" aria-hidden="true">{photo && <img src={photo} alt="" loading="lazy" decoding="async" />}</span>}
+          <span><b>{p.name}</b>{p.description && <small>{p.description}</small>}{compact && (out ? <span className="sd-out">Esgotado</span> : priceTag(p))}</span>
+          {!compact && (out ? <span className="sd-out">Esgotado</span> : priceTag(p))}
           {!out && <span className={`sd-plus ${count ? 'is-on' : ''}`} aria-hidden="true">{count || <Plus className="sd-ic" />}</span>}
         </button>
       </li>
     );
   };
-  const items = (list: Product[], pizza: boolean) => {
+  const items = (list: Product[], pizza: boolean, compact: boolean) => {
+    if (compact) return <ul className="sd-rows">{list.map((p) => row(p, true))}</ul>;
     const withPhoto = pizza ? list : list.filter((p) => goodPhoto(p));
     const plain = pizza ? [] : list.filter((p) => !goodPhoto(p));
     return (
       <>
         {withPhoto.length > 0 && <ul className="sd-tiles">{withPhoto.map((p) => tile(p, pizza))}</ul>}
-        {plain.length > 0 && <ul className="sd-rows">{plain.map(row)}</ul>}
+        {plain.length > 0 && <ul className="sd-rows">{plain.map((p) => row(p, false))}</ul>}
       </>
     );
   };
@@ -138,19 +144,25 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
       )}
       {children}
       {families.length === 0 && <p className="sd-empty">{query ? `Nada encontrado para “${query}”.` : 'Cardápio indisponível no momento.'}</p>}
+      {!searching && top.length > 0 && (
+        <section className="sd-family sd-most" aria-label="Mais pedidos">
+          <h2>Mais pedidos</h2>
+          <ul className="sd-tiles">{top.map(({ product, category }) => tile(product, isPizzaCategory(category)))}</ul>
+        </section>
+      )}
       {families.map((family) => {
         const all = family.groups.flatMap((g) => g.items);
         // Destaque da família: o item mais completo (mais caro) que tem foto boa. Na busca não há destaque
-        const featured = searching || isPizzaCategory(family.groups[0]!.name) ? null
+        const featured = searching || isPizzaCategory(family.groups[0]!.name) || isCompactCategory(family.name) ? null
           : all.filter((p) => goodPhoto(p) && !isSoldOut(p)).sort((a, b) => b.price - a.price)[0] ?? null;
         return (
           <section key={family.name} id={sectionId(family.name)} className="sd-family">
             <h2>{family.name}</h2>
-            {family.name === 'Pizzas' && !searching && <p>Escolha o sabor e monte do seu jeito.</p>}
+            {family.name === 'Pizzas' && !searching && <p>Massa semi-italiana. A maioria leva molho e mussarela, mais o recheio de cada sabor.</p>}
             {featured && (
               <button type="button" onClick={() => onPick(featured)} aria-label={`${featured.name}, ${spokenPrice(featured)}`} className="sd-big">
                 <img src={goodPhoto(featured)!} alt="" loading="lazy" decoding="async" />
-                <span><b>{featured.name}{featured.description && <small>{featured.description.split('\n')[0]}</small>}</b><i className="sd-price sd-pill not-italic">{formatBRL(priceOf(featured).price)}</i></span>
+                <span><b>{featured.name}{featured.description && <small>{featured.description.split('\n')[0]}</small>}</b><i className="sd-price sd-pill not-italic">{formatBRL(priceOf(featured).price)}<Plus className="sd-ic" aria-hidden="true" /></i></span>
               </button>
             )}
             {family.groups.map((g) => {
@@ -159,7 +171,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
               return (
                 <div key={g.name}>
                   {family.groups.length > 1 && g.name !== family.name && <h3 className="sd-sub">{g.name}</h3>}
-                  {items(list, isPizzaCategory(g.name))}
+                  {items(list, isPizzaCategory(g.name), isCompactCategory(g.name))}
                 </div>
               );
             })}
