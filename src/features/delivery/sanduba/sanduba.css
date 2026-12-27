@@ -338,6 +338,8 @@
   .sd-cats, .sd-tiles, .sd-rows { padding-inline: 32px; }
   .sdel .sd-family > h2, .sd-family > p, .sdel .sd-sub { padding-inline: 32px; }
   .sd-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 20px; }
+  .sd-most .sd-tiles { scroll-padding-left: 32px; padding-bottom: 14px; scrollbar-width: thin; scrollbar-color: var(--sd-line) transparent; }
+  .sd-most .sd-tiles::-webkit-scrollbar { display: block; height: 8px; }
   .sd-tiles > li:last-child:nth-child(odd):not(.is-pizza) { grid-column: auto; }
   .sd-tiles > li:last-child:nth-child(odd):not(.is-pizza) figure { aspect-ratio: 1; }
   .sd-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
