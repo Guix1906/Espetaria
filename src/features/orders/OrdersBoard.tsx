@@ -7,14 +7,15 @@ import { deliveryPaymentLabel, focusOrderKind, isDineInOrder, isPickupOrder, loc
 import { etaMaxMinutes } from '../../lib/eta';
 import { formatElapsedMinutes } from '../../lib/formatters';
 import { tabCustomerName, tableLabel } from '../../lib/localTables';
-import { isPendingProduction } from '../../lib/productionStatus';
+import { BRAND } from '../../lib/brand';
+import { isOnBoardProduction, SALON_PRODUCTION_MINUTES } from '../../lib/productionStatus';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
-import type { LiveBoardProps } from '../admin/LiveBoard';
 import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
-import { byReadyTime, deadline, isReadyColumn, orderStage, sendLabel, tabStage } from './orderBoard';
+import type { ActiveTab } from '../../components/layout/navigation';
+import { byReadyTime, deadline, isReadyColumn, orderStage, sendLabel } from './orderBoard';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700' },
@@ -90,8 +91,17 @@ function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, 
   );
 }
 
-/** Visão geral do Sanduba: produção, prontos para entrega e mesas. Sem valores em dinheiro (ficam na aba Delivery). */
-export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTable }: LiveBoardProps) {
+interface OrdersBoardProps {
+  now: number;
+  openTabs: Tab[];
+  tabInfo: (tab: Tab) => { ready: number };
+  activeDeliveries: DeliveryOrder[];
+  go?: (tab: ActiveTab) => void;
+  goTable?: (tableId: string, tab: ActiveTab) => void;
+}
+
+/** Visão geral das duas lojas: produção, prontos para entrega e mesas. Sem valores em dinheiro (ficam na aba Delivery). */
+export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTable }: OrdersBoardProps) {
   const { tables, orders, orderItems, updateOrderItemStatus } = useTableStore();
   const settings = useSettingsStore((s) => s.settings);
   const { notify } = useFeedback();
@@ -106,12 +116,13 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
     const tabOrders = orders.filter((o) => o.tab_id === tab.id);
     const ids = new Set(tabOrders.map((o) => o.id));
     const items = orderItems.filter((i) => ids.has(i.order_id) && i.status !== 'CANCELLED');
-    const pending = items.filter(isPendingProduction);
+    const table = tables.find((t) => t.id === tab.table_id);
+    const pending = items.filter((i) => isOnBoardProduction(i, table?.status === 'AGUARDANDO_CONTA', now));
     const waiting = new Set(pending.map((i) => i.order_id));
     // O prazo conta do pedido mais antigo que ainda falta, não da abertura da mesa
     const since = tabOrders.filter((o) => waiting.has(o.id)).map((o) => o.created_at).sort()[0] ?? tab.opened_at;
-    const table = tables.find((t) => t.id === tab.table_id);
-    return { tab, table, items, pending, since, stage: tabStage(items), name: tabCustomerName(table, tab.customer_name) };
+    // Mesa com algo ainda por fazer fica na produção; servida ou com a conta pedida fica em Mesas
+    return { tab, table, items, pending, since, stage: pending.length ? 'production' as const : 'tables' as const, name: tabCustomerName(table, tab.customer_name) };
   }).filter((r) => matches(tableLabel(r.table), r.name, ...r.items.map((i) => i.product_name)));
 
   const deliveries = activeDeliveries
@@ -177,7 +188,7 @@ export function SandubaBoard({ now, openTabs, tabInfo, activeDeliveries, go, goT
         since={r.since}
         items={cooking ? r.pending : r.items}
         onOpen={openTable(r.tab, bill)}
-        limit={cooking ? { minutes: etaMaxMinutes(settings, true), now } : undefined}
+        limit={cooking ? { minutes: BRAND.id === 'pontox' ? etaMaxMinutes(settings, true) : SALON_PRODUCTION_MINUTES, now } : undefined}
         footer={cooking ? undefined : <>
           <StatusTag kind={bill ? 'bill' : info.ready > 0 ? 'ready' : 'occupied'}>{bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : r.items.length ? 'Consumindo' : 'Sem pedido'}</StatusTag>
           <span>aberta há {formatElapsedMinutes(r.tab.opened_at, now)}</span>

@@ -324,11 +324,16 @@
   .app-fade-in, .pulse-attention, .skeleton-shimmer { animation: none !important; }
 }
 
-/* Sanduba do Del (pontox): paleta Grafite Carvão + Branco / Cinza Gelo minimalista (só quando VITE_BRAND=pontox) */
+/* Sanduba do Del (pontox): medidas e fonte da marca (só quando VITE_BRAND=pontox) */
 html[data-brand="pontox"] {
   --app-topbar-height: 68px;
   --font-app: 'Urbanist', 'Segoe UI', system-ui, sans-serif;
   --font-num: var(--font-app);
+}
+/* Paleta Grafite Carvão + Branco / Cinza Gelo: todo o Sanduba e, na Sabor da Carne, só Visão geral e Salão
+   (data-tela posto pelo AdminWorkspace; menu lateral, topo e marca continuam em terracota) */
+html[data-brand="pontox"],
+html[data-tela="grafite"] :is(.app-workspace, .dialog-root:not(.dialog-root--navigation)) {
   /* Grafite carvão principal com contraste alto */
   --color-brand-50: 250 250 250; --color-brand-100: 244 244 245; --color-brand-200: 228 228 231;
   --color-brand-300: 161 161 170; --color-brand-400: 113 113 122; --color-brand-500: 20 20 20;
@@ -342,6 +347,8 @@ html[data-brand="pontox"] {
   --tinta-400: 161 161 170; --tinta-500: 113 113 122; --tinta-600: 82 82 91; --tinta-700: 63 63 70;
   --tinta-800: 39 39 42; --tinta-900: 20 20 20; --tinta-950: 9 9 11;
 }
+html[data-tela="grafite"] .app-workspace { background: rgb(var(--color-canvas)); color: rgb(var(--color-ink)); }
+html[data-tela="grafite"], html[data-tela="grafite"] body { background: #FFFFFF; }
 /* Cardápio e acompanhamento: vinho, marfim e dourado da logo (ver delivery/sanduba/sanduba.css) */
 html[data-brand="pontox"] .menu-dark {
   --color-canvas: 43 7 13; --color-surface: 67 12 21; --color-surface-soft: 92 20 32; --color-surface-muted: 116 28 42;
@@ -390,49 +397,49 @@ html[data-brand="pontox"] .app-sidebar a[aria-current="page"] svg,
 html[data-brand="pontox"] .app-sidebar button[aria-current="page"] svg {
   color: #111111;
 }
-html[data-brand="pontox"] .surface-card {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .surface-card {
   border-radius: 14px;
   border-color: rgb(228 228 231);
   box-shadow: 0 1px 2px rgba(17, 17, 17, 0.04), 0 8px 24px -18px rgba(17, 17, 17, 0.12);
 }
-html[data-brand="pontox"] .btn-primary,
-html[data-brand="pontox"] .btn-secondary,
-html[data-brand="pontox"] .btn-success,
-html[data-brand="pontox"] .btn-danger,
-html[data-brand="pontox"] .btn-danger-soft {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-primary,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-secondary,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-success,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-danger,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-danger-soft {
   border-radius: 10px;
 }
-html[data-brand="pontox"] .filter-chip {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .filter-chip {
   border-radius: 9999px;
   border-color: rgb(228 228 231);
   background: #FFFFFF;
 }
-html[data-brand="pontox"] .filter-chip:hover {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .filter-chip:hover {
   background: rgb(244 244 245);
   border-color: rgb(212 212 216);
 }
-html[data-brand="pontox"] .filter-chip.is-active {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .filter-chip.is-active {
   background: #18181B;
   border-color: #18181B;
   color: #FFFFFF;
   box-shadow: 0 2px 8px -2px rgba(24, 24, 27, 0.28);
 }
-html[data-brand="pontox"] .filter-chip.is-active .filter-count {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .filter-chip.is-active .filter-count {
   background: rgba(255, 255, 255, 0.18);
   color: #FFFFFF;
 }
-html[data-brand="pontox"] .choice {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .choice {
   border-radius: 10px;
   border-color: rgb(228 228 231);
 }
-html[data-brand="pontox"] .choice.is-selected,
-html[data-brand="pontox"] .choice[aria-pressed="true"] {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .choice.is-selected,
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .choice[aria-pressed="true"] {
   border-color: #18181B;
   background: rgb(244 244 245);
   color: #18181B;
   box-shadow: none;
 }
-html[data-brand="pontox"] .status-badge {
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .status-badge {
   border-radius: 9999px;
   padding-left: 0.5rem;
   padding-right: 0.5rem;

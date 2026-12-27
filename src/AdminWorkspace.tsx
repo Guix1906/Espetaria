@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/layout/Header';
 import { isPendingProduction } from './lib/productionStatus';
 import { NavigationTabs } from './components/layout/NavigationTabs';
@@ -139,6 +139,15 @@ export function AdminWorkspace() {
     previousTab.current = activeTab;
   }, [activeTab]);
 
+  // Sabor da Carne: Visão geral e Salão com as cores do Sanduba (27/12); o resto do painel e a marca não mudam.
+  // Fica no <html> porque as janelas (Dialog) são desenhadas fora da área do painel.
+  const graphite = BRAND.id !== 'pontox' && ['master', 'waiter', 'tables'].includes(activeTab);
+  useLayoutEffect(() => {
+    if (!graphite) return;
+    document.documentElement.dataset.tela = 'grafite';
+    return () => { delete document.documentElement.dataset.tela; };
+  }, [graphite]);
+
   // Só os números do menu: a moldura (e a tela aberta) não redesenha a cada mudança do banco
   const openTablesCount = useTableStore((s) => s.tables.filter((table) => table.status === 'OCUPADA' || table.status === 'AGUARDANDO_CONTA').length);
   const waitingBillCount = useTableStore((s) => s.tables.filter((table) => table.status === 'AGUARDANDO_CONTA').length);
@@ -171,7 +180,7 @@ export function AdminWorkspace() {
             {activeTab === 'finance' && <FinanceView />}
             {activeTab === 'fiscal' && <FiscalNotesView onOpenSettings={openFiscalSettings} />}
             {activeTab === 'customers' && <CustomersView />}
-            {activeTab === 'reports' && <ReportsView />}
+            {activeTab === 'reports' && <ReportsView onNavigateTab={setActiveTab} />}
             {activeTab === 'master' && <MasterDashboardView onOpenShiftClick={() => setIsShiftModalOpen(true)} onNavigateTab={setActiveTab} />}
             {activeTab === 'stock' && <DailyStockView onOpenShiftClick={() => setIsShiftModalOpen(true)} />}
             {activeTab === 'audit' && <AuditLogView />}

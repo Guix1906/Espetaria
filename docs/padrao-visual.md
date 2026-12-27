@@ -25,6 +25,8 @@ para o estado normal (ex.: "Disponível"); só para o que pede atenção.
 Terracota = ação; verde = deu certo; amarelo = atenção; vermelho = erro ou perigo. Mesa livre é neutra,
 mesa ocupada é a que tem destaque.
 
+Sabor da Carne: Visão geral e Salão usam a paleta grafite do Sanduba (`html[data-tela="grafite"]`); as outras telas seguem em terracota.
+
 ## Texto
 Letra mínima 12 px (`text-xs`). Só a primeira palavra com maiúscula ("Encerrar turno", não "Encerrar Turno").
 

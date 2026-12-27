@@ -14,6 +14,8 @@ import { AuditLogView } from '../features/audit/AuditLogView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { ShiftOpenModal } from '../features/shifts/ShiftOpenModal';
 import { ShiftCloseModal } from '../features/admin/ShiftCloseModal';
+import { ShiftAlertsButton } from '../features/admin/ShiftAlerts';
+import { ShiftNowReport } from '../features/reports/ShiftNowReport';
 import { TableSettlementModal } from '../features/cashier/TableSettlementModal';
 import { WaiterViewTab } from '../features/waiter/WaiterViewTab';
 import { WaiterOrderPad } from '../features/waiter/WaiterOrderPad';
@@ -106,10 +108,10 @@ describe('Auditoria Completa de Todas as Telas e Módulos do Sistema', () => {
     it('1.1 MasterDashboardView (Visão Geral) deve abrir e renderizar sem erros', () => {
       const html = renderWithFeedback(<MasterDashboardView />);
       expect(html).toContain('Visão geral');
-      expect(html).toContain('Mesas em atendimento');
-      expect(html).toContain('Delivery e retirada agora');
+      // Só as 3 colunas (pedido do dono, 27/12)
+      expect([...html.matchAll(/<section aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(['Em produção', 'Prontos para entrega', 'Mesas']);
       expect(html).not.toContain('Faturamento do turno');
-      expect(html).toContain('Produção agora');
+      expect(html).not.toContain('Mise en place');
       expect(html).toContain('Abra o turno para lançar');
     });
 
@@ -225,9 +227,24 @@ describe('Auditoria Completa de Todas as Telas e Módulos do Sistema', () => {
       expect(html).toContain('Fechar turno');
       expect(html).toContain('Cliente Teste');
       expect(html).toContain('Mesa 01');
-      expect(html).toContain('2 na brasa');
+      expect(html).toContain('Pronto para servir');
+      expect(html).not.toContain('Precisa de você agora');
+      expect(html).not.toContain('Espetos do turno');
+      expect(html).not.toContain('Mais pedidos no turno');
       expect(html).not.toContain('Movimentações do turno');
       expect(html).not.toContain('R$');
+    });
+
+    it('2.1a O que saiu da Visão geral continua em Estoque, Relatórios e no botão Avisos', () => {
+      const stock = renderWithFeedback(<DailyStockView onOpenShiftClick={vi.fn()} />);
+      expect(stock).toContain('Espetos do turno');
+      expect(stock).toContain('Bloquear Espeto de Picanha Grill');
+      const report = renderWithFeedback(<ShiftNowReport onNavigateTab={vi.fn()} />);
+      for (const text of ['Mesas abertas', 'Produção agora', 'Prontos para servir', 'Delivery e retirada', 'Mais pedidos no turno', 'Financeiro']) expect(report).toContain(text);
+      expect(report).not.toContain('R$');
+      useTableStore.setState((s) => ({ tables: s.tables.map((t) => (t.number === 1 ? { ...t, status: 'AGUARDANDO_CONTA' as const } : t)) }));
+      syncStores();
+      expect(renderWithFeedback(<ShiftAlertsButton onNavigate={vi.fn()} />)).toContain('Avisos: 1 precisa de você');
     });
 
     it('2.1b Lançar pedido do garçom mostra a foto do produto', () => {

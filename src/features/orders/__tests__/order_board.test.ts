@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/brand', () => ({ BRAND: { id: 'pontox', name: 'Sanduba do Del' } }));
 
-const { createTapGuard, deadline, isReadyColumn, orderStage, sendLabel, tabStage } = await import('../orderBoard');
+const { createTapGuard, deadline, isReadyColumn, orderStage, sendLabel } = await import('../orderBoard');
+const { isOnBoardProduction } = await import('../../../lib/productionStatus');
 
 describe('quadro de pedidos do Sanduba', () => {
   it('o pedido sai da produção para os prontos e some quando termina', () => {
@@ -41,9 +42,12 @@ describe('quadro de pedidos do Sanduba', () => {
   });
 
   it('mesa fica na produção enquanto faltar algum item, da cozinha ou do bar', () => {
-    expect(tabStage([{ sector: 'KITCHEN', status: 'READY' }, { sector: 'BAR', status: 'RECEIVED' }])).toBe('production');
-    expect(tabStage([{ sector: 'KITCHEN', status: 'READY' }, { sector: 'BAR', status: 'DELIVERED' }])).toBe('tables');
-    expect(tabStage([])).toBe('tables');
+    const now = Date.parse('2026-12-21T23:00:00Z');
+    const old = '2026-12-21T21:00:00Z';
+    expect(isOnBoardProduction({ sector: 'BAR', status: 'RECEIVED', created_at: old }, false, now)).toBe(true);
+    // No Sanduba só sai quando a equipe marca, mesmo com a conta pedida
+    expect(isOnBoardProduction({ sector: 'KITCHEN', status: 'IN_PREPARATION', created_at: old }, true, now)).toBe(true);
+    expect(isOnBoardProduction({ sector: 'KITCHEN', status: 'READY', created_at: old }, false, now)).toBe(false);
   });
 
   it('prazo: em dia, perto de vencer e atrasado', () => {

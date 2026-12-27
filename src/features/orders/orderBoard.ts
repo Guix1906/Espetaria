@@ -1,9 +1,8 @@
 import { orderKind } from '../../lib/deliveryStatus';
-import { isPendingProduction } from '../../lib/productionStatus';
-import type { DeliveryOrder, OrderItem } from '../../types/domain';
+import type { DeliveryOrder } from '../../types/domain';
 
 /**
- * Quadro de pedidos do Sanduba do Del (21/12, pedido do dono): Em produção → Prontos para entrega.
+ * Quadro de pedidos das duas lojas (Sanduba 21/12, Sabor da Carne 27/12): Em produção → Prontos para entrega.
  * O pedido só muda de quadro quando a equipe toca no botão do cartão.
  */
 export type OrderStage = 'awaiting' | 'production' | 'ready' | 'out';
@@ -48,11 +47,6 @@ export function createTapGuard() {
 export function sendLabel(order: Pick<DeliveryOrder, 'order_type' | 'notes'>): string {
   const kind = orderKind(order);
   return kind === 'DELIVERY' ? 'Mandar para entrega' : kind === 'PICKUP' ? 'Mandar para retirada' : 'Pronto para servir';
-}
-
-/** Mesa com algo ainda por fazer fica na produção; o resto (servida, conta pedida) fica em Mesas. */
-export function tabStage(items: Pick<OrderItem, 'sector' | 'status'>[]): 'production' | 'tables' {
-  return items.some(isPendingProduction) ? 'production' : 'tables';
 }
 
 /** Quanto do prazo já passou, para a barra do cartão. */

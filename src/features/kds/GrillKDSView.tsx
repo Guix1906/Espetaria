@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { audioService } from '../../lib/audio';
 import { isDineInOrder } from '../../lib/deliveryStatus';
 import { formatDoneness } from '../../lib/formatters';
+import { SALON_PRODUCTION_MINUTES } from '../../lib/productionStatus';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useShiftStore } from '../../stores/useShiftStore';
@@ -111,13 +112,12 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
   );
 
   // Na espetaria expira em 30 min; no restaurante à la carte mantém até 120 min abertos na cozinha/bar
-  const MAX_GRILL_LOCAL_MINUTES = isPontoX ? 120 : 30;
   const localTickets: GrillTicket[] = orders
     .filter((order) => {
       if (!activeOrderIds.has(order.id)) return false;
       if (!onGrillItems.some((i) => i.order_id === order.id)) return false;
       const ageMinutes = (now - new Date(order.created_at).getTime()) / 60000;
-      return ageMinutes <= MAX_GRILL_LOCAL_MINUTES;
+      return ageMinutes <= SALON_PRODUCTION_MINUTES;
     })
     .map((order) => {
       const table = tables.find((t) => t.id === order.table_id);
