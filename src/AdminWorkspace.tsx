@@ -61,6 +61,22 @@ const HASH_TO_TAB: Record<string, ActiveTab> = Object.entries(TAB_HASH_MAP).redu
   return acc;
 }, {} as Record<string, ActiveTab>);
 
+/** Pedido aberto pela conversa do WhatsApp: se a tela recarregar no meio (versão nova), ele volta aberto. */
+interface WhatsAppOrder { key: number; name?: string; phone?: string }
+const OPEN_ORDER = 'ponto_pedido_whatsapp_aberto';
+function rememberOpenOrder(order: WhatsAppOrder | null) {
+  try {
+    if (order) sessionStorage.setItem(OPEN_ORDER, JSON.stringify(order));
+    else sessionStorage.removeItem(OPEN_ORDER);
+  } catch { /* sem espaço: só não volta sozinho */ }
+}
+function readOpenOrder(): WhatsAppOrder | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(OPEN_ORDER) ?? 'null') as WhatsAppOrder | null;
+    return saved && Date.now() - saved.key < 60 * 60000 ? saved : null;
+  } catch { return null; }
+}
+
 function getInitialAdminTab(allowedTabs: ActiveTab[]): ActiveTab {
   if (typeof window !== 'undefined') {
     const currentHash = window.location.hash.toLowerCase();
@@ -85,20 +101,24 @@ export function AdminWorkspace() {
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showingWhatsApp, setShowingWhatsApp] = useState(false);
-  const [whatsAppOrderDraft, setWhatsAppOrderDraft] = useState<{ key: number; name?: string; phone?: string } | null>(null);
+  const [whatsAppOrderDraft, setWhatsAppOrderDraft] = useState<WhatsAppOrder | null>(readOpenOrder);
+  // Mesmos papéis que o banco aceita em place_staff_order
+  const canTakeOrders = ['MASTER', 'GERENTE', 'CAIXA'].includes(currentProfile.role);
   const mainRef = useRef<HTMLElement>(null);
   const previousTab = useRef(activeTab);
 
-  // Garante que o programa do PC nunca abra o WhatsApp Web por cima do sistema ao iniciar
+  // Programa do PC antigo: garante que o WhatsApp Web não fique por cima do sistema ao iniciar. O novo avisa o que está na tela.
   useEffect(() => {
-    window.pontoDesktop?.showWhatsApp(false);
+    if (!window.pontoDesktop?.keepsWhatsApp) window.pontoDesktop?.showWhatsApp(false);
     setShowingWhatsApp(false);
     const offVisibility = window.pontoDesktop?.onWhatsAppVisibility?.((visible) => {
       setShowingWhatsApp(visible);
     });
     const offOrder = window.pontoDesktop?.onCreateOrder?.((customer) => {
       setShowingWhatsApp(false);
-      setWhatsAppOrderDraft({ key: Date.now(), name: customer.name, phone: customer.phone });
+      const order = { key: Date.now(), name: customer.name, phone: customer.phone };
+      rememberOpenOrder(order);
+      setWhatsAppOrderDraft(order);
     });
     return () => {
       offVisibility?.();
@@ -209,13 +229,14 @@ export function AdminWorkspace() {
         </main>
       </div>
       <ShiftOpenModal isOpen={isShiftModalOpen} onClose={() => setIsShiftModalOpen(false)} />
-      {whatsAppOrderDraft && (
+      {whatsAppOrderDraft && canTakeOrders && (
         <Suspense fallback={null}>
           <StaffOrderDialog
             key={whatsAppOrderDraft.key}
             initialType="DELIVERY"
             initialCustomer={{ name: whatsAppOrderDraft.name, phone: whatsAppOrderDraft.phone }}
-            onClose={() => setWhatsAppOrderDraft(null)}
+            onSent={() => rememberOpenOrder(null)}
+            onClose={() => { rememberOpenOrder(null); setWhatsAppOrderDraft(null); }}
           />
         </Suspense>
       )}

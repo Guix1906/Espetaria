@@ -22,7 +22,7 @@ const titleOf = (c: WhatsAppConversation) => c.customer_name?.trim() || c.phone;
 
 const DESKTOP_DOWNLOAD_URL = BRAND.id === 'pontox'
   ? 'https://github.com/Guix1906/Espetaria/releases/latest/download/SandubaDoDel.exe'
-  : 'https://github.com/Guix1906/Espetaria/releases/latest/download/Ponto.exe';
+  : 'https://github.com/Guix1906/Espetaria/releases/download/desktop-v1.0.2/Ponto.exe';
 
 /** No navegador o WhatsApp Web não abre dentro da aba; só no programa do PC. */
 function DesktopDownload() {

@@ -1,7 +1,7 @@
 {
   "name": "sanduba-do-del-desktop",
   "productName": "Sanduba do Del",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Sanduba do Del para o PC da loja: sistema e WhatsApp Web na mesma janela com botão de lançar pedido",
   "author": "Sanduba do Del",
   "main": "main.js",
@@ -17,7 +17,7 @@
     "electron": "^45.2.1",
     "electron-builder": "^25.1.8"
   },
-    "build": {
+  "build": {
     "appId": "tech.pontopdv.sanduba.desktop",
     "publish": [
       {
@@ -30,6 +30,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "customer.js",
       "whatsapp-preload.js",
       "icon.png"
     ],

@@ -1,7 +1,27 @@
 // Script injetado exclusivamente na área do WhatsApp Web do programa do PC do Sanduba do Del.
-// Adiciona uma aba fixa no lado direito com o botão "Lançar entrega ou retirada",
-// lendo nome e WhatsApp da conversa aberta e enviando para o painel abrir o pedido já preenchido.
-const { ipcRenderer } = require('electron');
+// Dentro da conversa de um cliente mostra o botão "Lançar pedido", que lê o número e o nome e manda
+// para o painel abrir o pedido já preenchido.
+const { ipcRenderer, webFrame } = require('electron');
+
+/**
+ * Quem é a conversa aberta, pela lista interna do WhatsApp Web (só leitura). É o caminho principal: desde 2026 quase
+ * toda conversa usa um código no lugar do telefone ("...@lid"), e o número não aparece na tela para ser lido.
+ * null = o WhatsApp mudou por dentro; aí vale a leitura da tela, mais abaixo.
+ */
+const READ_OPEN_CHAT = `(() => {
+  try {
+    const chat = window.require('WAWebCollections').Chat.getActive();
+    if (!chat) return { kind: 'none' };
+    const id = chat.id;
+    if (id.server !== 'lid' && id.server !== 'c.us') return { kind: 'group' };
+    const contact = chat.contact || {};
+    let phone = id.server === 'c.us' ? id : contact.phoneNumber;
+    if (!phone) { try { phone = window.require('WAWebApiContact').getPhoneNumber(id); } catch {} }
+    return { kind: 'customer', phone: phone && phone.user ? '+' + phone.user : '', name: String(contact.name || contact.verifiedName || contact.pushname || '') };
+  } catch { return null; }
+})()`;
+
+const readOpenChat = () => webFrame.executeJavaScript(READ_OPEN_CHAT).catch(() => null);
 
 const STATUS_WORDS = /^(online|digitando\.\.\.|gravando áudio\.\.\.|visto por último|clique para dados do contato|conta comercial|business account|dados do contato|pesquisar|mais opções)$/i;
 const BIDI_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g;
@@ -231,91 +251,57 @@ function collectPhonesOutsideChat() {
   return found;
 }
 
-function buildDebugInfo(source) {
-  const main = document.querySelector('#main');
-  const header = main?.querySelector('header');
-  const dataIds = [];
-  if (main) {
-    const nodes = main.querySelectorAll('[data-id]');
-    for (let i = Math.max(0, nodes.length - 5); i < nodes.length; i += 1) {
-      dataIds.push(nodes[i].getAttribute('data-id') || '');
-    }
-  }
-  return {
-    source,
-    hasMain: Boolean(main),
-    headerText: cleanStr(header?.innerText || '').slice(0, 120),
-    sampleDataIds: dataIds.slice(-3).map((s) => s.slice(0, 60)),
-    hasDrawerAfter: getRightDrawerElements().length,
-  };
-}
-
 /** Se o número não estava visível (contato salvo / @lid), abre rapidinho "Dados do contato" e lê o número. */
 async function readActiveChatCustomer() {
+  const open = await readOpenChat();
+  if (open?.phone) return { name: open.name, phone: open.phone };
+
   const result = readActiveChatCustomerSync();
-  if (result.phone) return { ...result, debug: buildDebugInfo('sync') };
+  if (open?.name) result.name = open.name;
+  if (result.phone) return result;
 
   const headerClickTarget = getHeaderInfoTarget();
-  let source = headerClickTarget ? 'drawer-miss' : 'no-header-target';
-
   if (headerClickTarget) {
     const alreadyHadClose = Boolean(findDrawerCloseButton());
     const beforePhones = collectPhonesOutsideChat();
     fireRealClick(headerClickTarget);
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    for (let attempt = 0; attempt < 20 && !result.phone; attempt += 1) {
       await new Promise((r) => setTimeout(r, 100));
-      const fromDrawer = readSideDrawerPhone();
-      if (fromDrawer) {
-        result.phone = fromDrawer;
-        source = 'drawer-selector';
-        break;
-      }
-      const afterPhones = collectPhonesOutsideChat();
-      for (const p of afterPhones) {
-        if (!beforePhones.has(p)) {
-          result.phone = p;
-          source = 'drawer-diff';
-          break;
-        }
-      }
-      if (result.phone) break;
+      result.phone = readSideDrawerPhone() || [...collectPhonesOutsideChat()].find((p) => !beforePhones.has(p)) || '';
     }
     if (!alreadyHadClose) {
       const closeBtn = findDrawerCloseButton();
       if (closeBtn) fireRealClick(closeBtn);
     }
   }
-
-  return { ...result, debug: buildDebugInfo(source) };
+  return result;
 }
 
-function updateRailVisibility() {
+/** Botão só com a conversa de um cliente aberta (grupo não faz pedido), logo acima da caixa de mensagem. */
+async function updateRail() {
   const rail = document.getElementById('sanduba-wa-order-rail');
   if (!rail) return;
   const main = document.querySelector('#main');
-  const box = main ? main.getBoundingClientRect() : null;
-  const hasOpenChat = Boolean(
-    main &&
-    box &&
-    box.width > 120 &&
-    box.height > 120 &&
-    main.querySelector('footer, [contenteditable="true"], [role="textbox"]'),
-  );
-  rail.style.display = hasOpenChat ? 'flex' : 'none';
+  const box = main?.getBoundingClientRect();
+  const footer = main?.querySelector('footer');
+  let show = Boolean(box && box.width > 120 && box.height > 120 && (footer || main.querySelector('[contenteditable="true"], [role="textbox"]')));
+  if (show) show = (await readOpenChat())?.kind !== 'group';
+  if (show) {
+    // Acompanha a conversa quando os dados do contato abrem ao lado e deixa livre a seta de descer do WhatsApp
+    const footerTop = footer?.getBoundingClientRect().top || window.innerHeight - 62;
+    rail.style.right = `${Math.max(0, window.innerWidth - box.right) + 74}px`;
+    rail.style.bottom = `${window.innerHeight - footerTop + 14}px`;
+  }
+  rail.style.display = show ? 'flex' : 'none';
 }
 
 function mountOrderButton() {
   if (!document.body) return;
-  if (document.getElementById('sanduba-wa-order-rail')) {
-    updateRailVisibility();
-    return;
-  }
+  if (document.getElementById('sanduba-wa-order-rail')) return;
 
   const rail = document.createElement('div');
   rail.id = 'sanduba-wa-order-rail';
   rail.style.position = 'fixed';
-  rail.style.right = '18px';
-  rail.style.bottom = '76px';
   rail.style.zIndex = '2147483647';
   rail.style.display = 'none';
   rail.style.flexDirection = 'column';
@@ -325,7 +311,7 @@ function mountOrderButton() {
   const btn = document.createElement('button');
   btn.id = 'sanduba-wa-order-btn';
   btn.type = 'button';
-  btn.title = 'Abrir Lançar entrega ou retirada com os dados desta conversa';
+  btn.title = 'Lançar um pedido com o número e o nome desta conversa';
   btn.style.appearance = 'none';
   btn.style.border = '1px solid rgba(255,255,255,0.22)';
   btn.style.borderRadius = '999px';
@@ -377,8 +363,8 @@ function mountOrderButton() {
   iconWrap.appendChild(svg);
 
   const label = document.createElement('span');
-  label.textContent = 'Lançar entrega ou retirada';
-  label.style.fontSize = '13px';
+  label.textContent = 'Lançar pedido';
+  label.style.fontSize = '14px';
   label.style.fontWeight = '700';
   label.style.lineHeight = '1';
   label.style.letterSpacing = '0.01em';
@@ -397,6 +383,7 @@ function mountOrderButton() {
 
   btn.addEventListener('click', () => {
     void (async () => {
+      if (btn.disabled) return;
       const prev = label.textContent;
       btn.disabled = true;
       label.textContent = 'Lendo contato...';
@@ -412,23 +399,10 @@ function mountOrderButton() {
 
   rail.appendChild(btn);
   document.body.appendChild(rail);
-  updateRailVisibility();
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', mountOrderButton, { once: true });
-} else {
+// Confere duas vezes por segundo, sem vigiar cada mudança da tela (o WhatsApp muda o tempo todo e ficava pesado)
+setInterval(() => {
   mountOrderButton();
-}
-
-// Mantém o botão visível só quando houver uma conversa aberta
-const observer = new MutationObserver(() => {
-  if (!document.body) return;
-  if (!document.getElementById('sanduba-wa-order-rail')) {
-    mountOrderButton();
-  } else {
-    updateRailVisibility();
-  }
-});
-observer.observe(document.documentElement, { childList: true, subtree: true });
-setInterval(updateRailVisibility, 300);
+  void updateRail();
+}, 500);

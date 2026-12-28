@@ -1,9 +1,10 @@
 // Programa do PC do Sanduba do Del: o sistema vem do site (atualiza sozinho) e o WhatsApp Web
-// fica em uma área separada, abaixo da barra do topo, com o botão lateral "Lançar entrega ou retirada".
-const { app, BaseWindow, WebContentsView, dialog, ipcMain, session, shell } = require('electron');
+// fica em uma área separada, abaixo da barra do topo, com o botão "Lançar pedido".
+const { app, BaseWindow, WebContentsView, ipcMain, powerMonitor, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { autoUpdater } = require('electron-updater');
+const { canInstallNow, cleanCustomer, whatsAppWebLink } = require('./customer');
 
 const APP_HOST = 'sandubadodel.pontopdv.tech';
 const APP_URL = `https://${APP_HOST}`;
@@ -14,6 +15,8 @@ const WHATSAPP_PERMISSIONS = new Set(['notifications', 'media', 'clipboard-read'
 let win;
 let systemView;
 let whatsappView;
+let whatsappVisible = false;
+let panelTimer;
 
 const isHost = (url, host) => {
   try {
@@ -29,9 +32,9 @@ const openExternal = (url) => {
 };
 
 /** Links para fora abrem no navegador; cada área fica presa ao próprio site. */
-function lockNavigation(contents, host) {
+function lockNavigation(contents, host, onLink = openExternal) {
   contents.setWindowOpenHandler(({ url }) => {
-    openExternal(url);
+    onLink(url);
     return { action: 'deny' };
   });
   contents.on('will-navigate', (event, url) => {
@@ -49,8 +52,9 @@ function layout() {
 
 function setWhatsAppVisible(visible) {
   const next = visible === true;
+  whatsappVisible = next;
   if (next && !whatsappView.webContents.getURL()) {
-    void whatsappView.webContents.loadURL(WHATSAPP_URL);
+    whatsappView.webContents.loadURL(WHATSAPP_URL).catch(() => undefined);
   }
   whatsappView.setVisible(next);
   systemView.webContents.send('ponto:whatsapp-visibility', next);
@@ -58,13 +62,21 @@ function setWhatsAppVisible(visible) {
   else systemView.webContents.focus();
 }
 
-function cleanText(value, maxLen = 80) {
-  return typeof value === 'string' ? value.trim().slice(0, maxLen) : '';
+/** "Avisar no WhatsApp" do pedido: abre a conversa aqui dentro, com o texto pronto, em vez do navegador. */
+function openFromSystem(url) {
+  const chat = whatsAppWebLink(url);
+  if (!chat) return openExternal(url);
+  // Mostrar primeiro: na primeira vez isso carrega a página inicial, e a conversa precisa vir por último
+  setWhatsAppVisible(true);
+  whatsappView.webContents.loadURL(chat).catch(() => undefined);
 }
 
-function cleanPhone(value) {
-  const digits = typeof value === 'string' ? value.replace(/\D/g, '') : '';
-  return digits.slice(0, 15);
+/** O painel saiu do ar (recarregou, pediu senha, deu erro): se não voltar logo, tira o WhatsApp da frente para dar para usar. */
+function waitForPanel(ms) {
+  clearTimeout(panelTimer);
+  panelTimer = setTimeout(() => {
+    if (whatsappVisible) setWhatsAppVisible(false);
+  }, ms);
 }
 
 function createWindow() {
@@ -87,11 +99,11 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  lockNavigation(systemView.webContents, APP_HOST);
-  // Recarregou (ou saiu do sistema): volta para a tela do sistema
+  lockNavigation(systemView.webContents, APP_HOST, openFromSystem);
+  // O sistema se atualiza sozinho recarregando a página: quem está no WhatsApp continua nele
   systemView.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) {
-      whatsappView.setVisible(false);
+      waitForPanel(20000);
     }
   });
 
@@ -128,67 +140,76 @@ function createWindow() {
     setWhatsAppVisible(visible === true);
   });
 
-  // Botão lateral dentro do WhatsApp Web → volta para o sistema e abre "Lançar entrega ou retirada" já preenchido
+  ipcMain.on('ponto:panel', (event, ready) => {
+    if (event.sender !== systemView.webContents || !isHost(event.senderFrame?.url ?? '', APP_HOST)) return;
+    if (ready !== true) {
+      waitForPanel(3000);
+      return;
+    }
+    clearTimeout(panelTimer);
+    systemView.webContents.send('ponto:whatsapp-visibility', whatsappVisible);
+  });
+
+  // Botão dentro da conversa → volta para o sistema e abre "Novo pedido" com o número e o nome do cliente
   ipcMain.on('ponto:create-order-from-whatsapp', (event, payload) => {
     if (event.sender !== whatsappView.webContents || !isHost(event.senderFrame?.url ?? '', 'whatsapp.com')) return;
-    const customer = {
-      name: cleanText(payload?.name, 80),
-      phone: cleanPhone(payload?.phone),
-    };
-    try {
-      const logPath = path.join(app.getPath('userData'), 'wa-debug.log');
-      const entry = JSON.stringify({
-        at: new Date().toISOString(),
-        customer,
-        debug: payload?.debug ?? null,
-      });
-      fs.appendFileSync(logPath, `${entry}\n`, 'utf8');
-    } catch {
-      // ignora erro de log
-    }
+    const customer = cleanCustomer(payload);
     setWhatsAppVisible(false);
-    systemView.webContents.send('ponto:open-order-dialog', customer);
+    const deliver = () => systemView.webContents.send('ponto:open-order-dialog', customer);
+    if (systemView.webContents.isLoadingMainFrame()) systemView.webContents.once('did-finish-load', deliver);
+    else deliver();
   });
+
+  // Versões até a 1.0.5 gravavam nome e telefone de clientes neste arquivo
+  fs.rm(path.join(app.getPath('userData'), 'wa-debug.log'), { force: true }, () => undefined);
 
   void systemView.webContents.loadURL(APP_URL);
 }
 
 const UPDATE_INTERVAL_MS = 15 * 60 * 1000;
+const INSTALL_CHECK_MS = 20 * 1000;
 
+/** Pedido ou mensagem pela metade: não é hora de reiniciar. */
+async function isBusy() {
+  const ask = (contents, code) =>
+    Promise.race([
+      contents.executeJavaScript(code).catch(() => false),
+      new Promise((done) => setTimeout(() => done(false), 2000)),
+    ]);
+  const [system, whatsapp] = await Promise.all([
+    ask(systemView.webContents, `Boolean(document.querySelector('dialog[open], [role="dialog"], .dialog-panel'))`),
+    ask(whatsappView.webContents, `Boolean(document.querySelector('#main footer [contenteditable="true"]')?.textContent?.trim())`),
+  ]);
+  return Boolean(system || whatsapp);
+}
+
+/** Atualização sem perguntar nada: baixa sozinha e troca quando o computador está parado, ou ao fechar o programa. */
 function setupAutoUpdater() {
   if (!app.isPackaged) return;
+  let ready = false;
+  let installing = false;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = null;
-
-  autoUpdater.on('error', () => {
-    // Sem internet ou sem release nova: ignora silenciosamente sem travar o programa
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    void dialog
-      .showMessageBox(win, {
-        type: 'info',
-        title: 'Atualização pronta',
-        message: `A versão ${info?.version || 'nova'} do Sanduba do Del foi baixada.`,
-        detail: 'Clique em "Atualizar agora" para reiniciar rapidamente ou em "Depois" para atualizar ao fechar o programa.',
-        buttons: ['Atualizar agora', 'Depois'],
-        defaultId: 0,
-        cancelId: 1,
-      })
-      .then(({ response }) => {
-        if (response === 0) {
-          autoUpdater.quitAndInstall(true, true);
-        }
-      })
-      .catch(() => undefined);
+  // Sem internet ou sem versão nova: tenta de novo na próxima conferida
+  autoUpdater.on('error', () => undefined);
+  autoUpdater.on('update-downloaded', () => {
+    ready = true;
   });
 
   const check = () => {
-    void autoUpdater.checkForUpdates().catch(() => undefined);
+    if (!ready) void autoUpdater.checkForUpdates().catch(() => undefined);
+  };
+  const install = async () => {
+    if (!ready || installing) return;
+    const idle = powerMonitor.getSystemIdleTime();
+    if (!canInstallNow(idle, false) || !canInstallNow(idle, await isBusy())) return;
+    installing = true;
+    autoUpdater.quitAndInstall(true, true);
   };
   setTimeout(check, 5000);
   setInterval(check, UPDATE_INTERVAL_MS);
+  setInterval(() => void install(), INSTALL_CHECK_MS);
 }
 
 if (!app.requestSingleInstanceLock()) {

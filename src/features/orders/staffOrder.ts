@@ -27,6 +27,18 @@ export const EMPTY_FORM: StaffOrderForm = {
 /** Só dígitos, sem o 55 do Brasil. */
 export const phoneDigits = (value: string) => value.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
 
+/** Número que veio do WhatsApp: celular antigo ainda chega sem o nono dígito, e o cadastro da loja tem sempre 11. */
+export const fullMobile = (value: string) => phoneDigits(value).replace(/^(\d{2})([6-9]\d{7})$/, '$19$2');
+
+/** Pedido começado pela conversa: endereço e pagamento já digitados voltam se a atendente fechar para conferir a mensagem. */
+export const DRAFT_HOURS = 12;
+export function readDraft(raw: string | null, now = Date.now()): StaffOrderForm | null {
+  try {
+    const saved = JSON.parse(raw ?? 'null') as { at?: number; form?: StaffOrderForm } | null;
+    return saved?.form && now - (saved.at ?? 0) < DRAFT_HOURS * 3600000 ? { ...EMPTY_FORM, ...saved.form } : null;
+  } catch { return null; }
+}
+
 /** "(99) 98409-9309" enquanto digita. */
 export function maskPhoneInput(value: string): string {
   const d = phoneDigits(value).slice(0, 11);

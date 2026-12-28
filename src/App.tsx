@@ -32,6 +32,8 @@ declare global {
   interface Window {
     pontoDesktop?: {
       showWhatsApp: (visible: boolean) => void;
+      /** Programa 1.0.6+: o WhatsApp continua na tela quando o sistema se atualiza sozinho. */
+      keepsWhatsApp?: boolean;
       onCreateOrder?: (callback: (payload: { name?: string; phone?: string }) => void) => () => void;
       onWhatsAppVisibility?: (callback: (visible: boolean) => void) => () => void;
     };

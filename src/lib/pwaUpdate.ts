@@ -1,3 +1,4 @@
+import { BRAND } from './brand';
 import { appStorage } from './storage';
 
 let isReloading = false;
@@ -16,10 +17,19 @@ export function isUserInteracting(): boolean {
   return Boolean(hasModal || isTyping);
 }
 
+const MAX_WAIT_MS = 3 * 60000;
+/** Pedido sendo anotado no computador (telefone, WhatsApp) demora mais que uma mesa: não perde a tela no meio. */
+const MAX_WAIT_ORDER_MS = 30 * 60000;
+export const maxWaitMs = () => (document.querySelector('[data-pedido-painel]') ? MAX_WAIT_ORDER_MS : MAX_WAIT_MS);
+
+/** No computador do Sanduba a troca de versão é silenciosa (28/12, pedido do dono); o garçom no celular continua vendo o aviso. */
+const isQuiet = () => BRAND.id === 'pontox' && !document.querySelector('.waiter-shell');
+
 /** Aviso no topo. Enquanto espera o garçom terminar, tocar nele atualiza na hora. */
 function showUpdateToast(onTap?: () => void) {
   if (typeof document === 'undefined') return;
   document.getElementById('ponto-update-toast')?.remove();
+  if (isQuiet()) return;
   const toast = document.createElement('button');
   toast.type = 'button';
   toast.id = 'ponto-update-toast';
@@ -95,7 +105,6 @@ export function initAutoUpdate() {
   /** 4G fraco: enquanto a versão nova ainda está baixando, espera mais antes do plano B. */
   const SLOW_DOWNLOAD_MS = 2 * 60000;
   const CHECK_MS = 20000;
-  const MAX_WAIT_MS = 3 * 60000;
   /** Versão nova já vista em /version.json (o service worker não diz qual é). */
   let target = '';
 
@@ -160,7 +169,7 @@ export function initAutoUpdate() {
       window.setTimeout(() => window.location.reload(), 300);
     };
     const since = Date.now();
-    const wait = window.setInterval(() => { if (!isUserInteracting() || Date.now() - since > MAX_WAIT_MS) go(); }, 1000);
+    const wait = window.setInterval(() => { if (!isUserInteracting() || Date.now() - since > maxWaitMs()) go(); }, 1000);
     if (isUserInteracting()) showUpdateToast(go);
     else go();
   };

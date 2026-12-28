@@ -20,11 +20,12 @@ import { useStockStore } from '../../stores/useStockStore';
 import type { Product } from '../../types/domain';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { WaiterDonenessModal } from '../waiter/WaiterDonenessModal';
-import { EMPTY_FORM, customerMessage, maskPhoneInput, missingField, orderTotals, phoneDigits, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType, type StaffPayment } from './staffOrder';
+import { EMPTY_FORM, customerMessage, fullMobile, maskPhoneInput, missingField, orderTotals, phoneDigits, readDraft, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType, type StaffPayment } from './staffOrder';
 
 /** Rascunho próprio no carrinho do sistema: fecha sem querer e os itens continuam lá. */
-const CART = 'pedido-pelo-painel';
+const PANEL_CART = 'pedido-pelo-painel';
 const KEY = 'ponto_pedido_painel_chave';
+const DRAFT = 'ponto_pedido_painel_rascunho';
 const EMPTY: CartItem[] = [];
 const FIELD = 'mt-1 h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base text-ink sm:text-sm';
 const TYPES: { id: StaffOrderType; label: string; icon: LucideIcon }[] = [
@@ -34,12 +35,12 @@ const TYPES: { id: StaffOrderType; label: string; icon: LucideIcon }[] = [
 ];
 
 /** Uma chave por pedido, guardada até ele ser confirmado: tocar de novo depois de a internet cair não duplica. */
-function orderKey(renew = false): string {
+function orderKey(scope: string, renew = false): string {
   try {
-    const saved = renew ? null : sessionStorage.getItem(KEY);
+    const saved = renew ? null : sessionStorage.getItem(KEY + scope);
     if (saved) return saved;
     const key = generateId();
-    sessionStorage.setItem(KEY, key);
+    sessionStorage.setItem(KEY + scope, key);
     return key;
   } catch { return generateId(); }
 }
@@ -62,25 +63,28 @@ async function findCustomer(phone: string): Promise<Partial<StaffOrderForm> | nu
 export function StaffOrderDialog({
   initialType = 'DELIVERY',
   initialCustomer,
+  onSent,
   onClose,
 }: {
   initialType?: StaffOrderType;
   initialCustomer?: { name?: string; phone?: string };
+  onSent?: () => void;
   onClose: () => void;
 }) {
   const { products, categories: allCategories } = useStockStore();
   const stock = useStockStore((s) => s.dailyPrepStock);
   const settings = useSettingsStore((s) => s.settings);
   const shiftOpen = useShiftStore((s) => s.currentShift?.status === 'ABERTO');
+  // Aberto por uma conversa: itens, dados e chave são só daquele cliente, para o pedido de um não ir no nome de outro
+  const [customerPhone] = useState(() => fullMobile(initialCustomer?.phone ?? ''));
+  const scope = customerPhone && `-${customerPhone}`;
+  const CART = PANEL_CART + scope;
   const cart = useCartStore((s) => s.tableCarts[CART]) ?? EMPTY;
   const { addItem, updateQuantity, updateItem, removeItem, clearCart, restoreItems } = useCartStore.getState();
 
-  const [form, setForm] = useState<StaffOrderForm>(() => ({
-    ...EMPTY_FORM,
-    type: initialType,
-    name: initialCustomer?.name?.trim() ?? '',
-    phone: initialCustomer?.phone ? maskPhoneInput(initialCustomer.phone) : '',
-  }));
+  const emptyForm = (type: StaffOrderType): StaffOrderForm => ({ ...EMPTY_FORM, type, name: initialCustomer?.name?.trim() ?? '', phone: maskPhoneInput(customerPhone) });
+  const [draft] = useState(() => { try { return scope ? readDraft(sessionStorage.getItem(DRAFT + scope)) : null; } catch { return null; } });
+  const [form, setForm] = useState<StaffOrderForm>(() => draft ?? emptyForm(initialType));
   const [zones, setZones] = useState<{ name: string; fee: number }[]>([]);
   const [category, setCategory] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -91,6 +95,12 @@ export function StaffOrderDialog({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<StaffOrderResult | null>(null);
   const [copied, setCopied] = useState(false);
+  // Sem rascunho guardado, os itens que sobraram deste cliente são de outro dia
+  useEffect(() => { if (scope && !draft) clearCart(CART); }, []);
+  useEffect(() => {
+    if (!scope || done || phoneDigits(form.phone) !== customerPhone) return;
+    try { sessionStorage.setItem(DRAFT + scope, JSON.stringify({ at: Date.now(), form })); } catch { /* sem espaço: só não guarda */ }
+  }, [form, done]);
   const set = (change: Partial<StaffOrderForm>) => { setForm((f) => ({ ...f, ...change })); setError(null); };
 
   useEffect(() => {
@@ -110,7 +120,9 @@ export function StaffOrderDialog({
         if (!alive || !found) return;
         setKnown(found.street ? 'Cliente conhecido: confira o endereço.' : 'Cliente conhecido.');
         setForm((f) => {
-          const next = { ...f, name: f.name || found.name || '' };
+          // O apelido do WhatsApp dá lugar ao nome do cadastro; o que a atendente digitou fica
+          const untouched = f.name.trim() === (initialCustomer?.name?.trim() ?? '');
+          const next = { ...f, name: (untouched ? found.name || f.name : f.name || found.name) || '' };
           return f.street || f.number || f.neighborhood ? next : { ...next, street: found.street ?? '', number: found.number ?? '', neighborhood: found.neighborhood ?? '', complement: f.complement || (found.complement ?? ''), reference: f.reference || (found.reference ?? '') };
         });
       }, () => undefined);
@@ -157,15 +169,17 @@ export function StaffOrderDialog({
     setSending(true);
     setError(null);
     try {
-      const { data, error: refused } = await supabase.rpc('place_staff_order', { p_order: staffOrderPayload(form, cart, orderKey(), totals.cashback) });
+      const { data, error: refused } = await supabase.rpc('place_staff_order', { p_order: staffOrderPayload(form, cart, orderKey(scope), totals.cashback) });
       if (refused) {
         const offline = /fetch|network|timeout|abort|load failed/i.test(refused.message);
         throw new Error(offline ? 'Sem resposta do servidor. Confira a internet e toque de novo: o pedido não sai repetido.' : refused.message);
       }
       const result = data as StaffOrderResult;
+      onSent?.();
       setDone({ ...result, total: Number(result.total) });
       clearCart(CART);
-      orderKey(true);
+      orderKey(scope, true);
+      try { sessionStorage.removeItem(DRAFT + scope); } catch { /* nada a apagar */ }
       if (form.type === 'LOCAL') void syncService.hydrateAll(); else void useDeliveryStore.getState().pollDeliveryOrders();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível lançar o pedido.');
@@ -174,7 +188,7 @@ export function StaffOrderDialog({
 
   // Consumo no local é comanda: não tem página de acompanhamento
   const link = done?.id && form.type !== 'LOCAL' ? `${publicAppUrl()}/#/pedido/${done.id}` : null;
-  const restart = () => { setDone(null); setForm({ ...EMPTY_FORM, type: form.type }); setUseCashback(false); setKnown(null); setCopied(false); setError(null); };
+  const restart = () => { setDone(null); setForm(emptyForm(form.type)); setUseCashback(false); setKnown(null); setCopied(false); setError(null); };
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
 
@@ -186,7 +200,7 @@ export function StaffOrderDialog({
 
   return (
     <Dialog label="Novo pedido" onClose={onClose}>
-      <div className="dialog-panel flex h-full w-full max-w-[1180px] flex-col !overflow-hidden">
+      <div data-pedido-painel={done ? undefined : ''} className="dialog-panel flex h-full w-full max-w-[1180px] flex-col !overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
           <div className="min-w-0"><h2 className="font-semibold text-ink">Novo pedido</h2><p className="truncate text-sm text-ink-muted">Para lançar o que o cliente pediu pelo WhatsApp ou telefone.</p></div>
           <button type="button" onClick={onClose} className="btn-ghost h-11 w-11 shrink-0 px-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
@@ -266,6 +280,7 @@ export function StaffOrderDialog({
                     </label>
                     {input('name', 'Nome')}
                   </div>
+                  {initialCustomer && !customerPhone && !phone && <p role="status" className="text-sm text-amber-900">O WhatsApp não mostrou o número deste contato. Digite aqui.</p>}
                   {known && <p role="status" className="text-sm font-semibold text-emerald-800">{known}</p>}
                   {form.type === 'DELIVERY' && (
                     <>
