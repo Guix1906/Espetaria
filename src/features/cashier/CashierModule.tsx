@@ -27,7 +27,9 @@ import { useTableStore } from '../../stores/useTableStore';
 import { useNavFocusStore } from '../../stores/useNavFocusStore';
 import { RestaurantTable, Tab } from '../../types/domain';
 import { ReceiptModal } from './ReceiptModal';
+import { BRAND } from '../../lib/brand';
 import { TableSettlementModal } from './TableSettlementModal';
+import { canConfirmReceived, useConfirmReceived } from './confirmReceived';
 import { closedTabHistory, isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 type CashierFilter = 'WAITING_BILL' | 'ALL_ACTIVE' | 'CLOSED_TODAY';
@@ -101,6 +103,7 @@ export const CashierModule: React.FC = () => {
   const openTabOf = (table: RestaurantTable) =>
     tabs.find((tab) => (tab.table_id === table.id || tab.table_id === `table-${table.number}`) && tab.status === 'OPEN');
 
+  const confirmReceived = useConfirmReceived();
   const { names: staffNames, me } = useStaffNameMap(
     tabs.filter((t) => t.status === 'OPEN' || t.shift_id === currentShift?.id)
       .flatMap((t) => [t.payment_received_by, t.bill_requested_by, t.status === 'CLOSED' ? t.closed_by : null]),
@@ -266,6 +269,8 @@ export const CashierModule: React.FC = () => {
               const currentTab = openTabOf(table);
               const { paid, due } = tabBalance(currentTab, payments);
               const isWaitingBill = table.status === 'AGUARDANDO_CONTA';
+              // Sanduba: o garçom já recebeu tudo; a operadora só confere e encerra
+              const oneTap = BRAND.id === 'pontox' && canConfirmReceived(currentTab, due);
               const items = currentTab ? getTabOrderItems(currentTab.id) : [];
               const itemCount = items.filter((i) => i.status !== 'CANCELLED').length;
               const customer = currentTab?.customer_name && !/^mesa\s*\d+$/i.test(currentTab.customer_name.trim()) ? currentTab.customer_name : null;
@@ -312,13 +317,19 @@ export const CashierModule: React.FC = () => {
                     </div>
 
                     {/* Toda cobrança passa pelo fechamento de conta */}
+                    {oneTap && currentTab && (
+                      <button type="button" onClick={() => void confirmReceived(table, currentTab, staffNames, () => setSelectedTableForCheckout(table))} className="btn-success mt-auto min-h-[48px] w-full">
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Conferir e encerrar</span>
+                      </button>
+                    )}
                     <button
                       onClick={() => setSelectedTableForCheckout(table)}
-                      className={`mt-auto min-h-[48px] w-full ${isWaitingBill ? 'btn-primary' : 'btn-secondary'}`}
+                      className={`${oneTap ? '' : 'mt-auto'} min-h-[48px] w-full ${isWaitingBill && !oneTap ? 'btn-primary' : 'btn-secondary'}`}
                       type="button"
                     >
                       <Receipt className="h-4 w-4" aria-hidden="true" />
-                      <span>{isLocalTable(table) ? 'Cobrar' : `Cobrar mesa ${String(table.number).padStart(2, '0')}`}</span>
+                      <span>{oneTap ? 'Ver a conta' : isLocalTable(table) ? 'Cobrar' : `Cobrar mesa ${String(table.number).padStart(2, '0')}`}</span>
                     </button>
                   </div>
                 </article>

@@ -8,10 +8,15 @@ import { etaMaxMinutes } from '../../lib/eta';
 import { formatElapsedMinutes } from '../../lib/formatters';
 import { tabCustomerName, tableLabel } from '../../lib/localTables';
 import { BRAND } from '../../lib/brand';
+import { METHOD_LABELS } from '../../lib/financeData';
+import { firstName, isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 import { isOnBoardProduction, SALON_PRODUCTION_MINUTES } from '../../lib/productionStatus';
+import { canCloseTabs } from '../../lib/tabPermissions';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
+import { useConfirmReceived } from '../cashier/confirmReceived';
 import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
@@ -107,6 +112,9 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const settings = useSettingsStore((s) => s.settings);
   const { notify } = useFeedback();
   const advance = useAdvanceDelivery();
+  const confirmReceived = useConfirmReceived();
+  const canClose = canCloseTabs(useAuthStore((s) => s.currentProfile.role));
+  const { names, me } = useStaffNameMap(openTabs.map((t) => t.payment_received_by));
   const [search, setSearch] = useState('');
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSearchSlot(document.getElementById('overview-header-search')); }, []);
@@ -180,6 +188,10 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const tabCard = (r: (typeof tabRows)[number], tone: BoardTone) => {
     const bill = r.table?.status === 'AGUARDANDO_CONTA';
     const info = tabInfo(r.tab);
+    // Garçom já recebeu do cliente (28/12: continuava "Conta pedida"): falta só o caixa encerrar
+    const received = BRAND.id === 'pontox' && isTabInClosing(r.tab)
+      ? [`${firstName(staffNameOf(r.tab.payment_received_by, names, me)) || 'Garçom'} recebeu`, r.tab.payment_received_method && (METHOD_LABELS[r.tab.payment_received_method] ?? r.tab.payment_received_method)].filter(Boolean).join(' · ')
+      : null;
     const cooking = tone === 'production';
     const preparing = !cooking && r.pending.length > 0;
     return (
@@ -194,13 +206,16 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
         onOpen={openTable(r.tab, bill)}
         limit={cooking ? { minutes: BRAND.id === 'pontox' ? etaMaxMinutes(settings, true) : SALON_PRODUCTION_MINUTES, now } : undefined}
         footer={cooking ? undefined : <>
-          <StatusTag kind={bill ? 'bill' : info.ready > 0 ? 'ready' : preparing ? 'preparing' : 'occupied'}>{bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : preparing ? 'Em preparo' : r.items.length ? 'Consumindo' : 'Sem pedido'}</StatusTag>
-          <span>aberta há {formatElapsedMinutes(r.tab.opened_at, now)}</span>
+          <StatusTag kind={received ? 'ready' : bill ? 'bill' : info.ready > 0 ? 'ready' : preparing ? 'preparing' : 'occupied'}>{received ?? (bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : preparing ? 'Em preparo' : r.items.length ? 'Consumindo' : 'Sem pedido')}</StatusTag>
+          <span>{received ? 'falta encerrar no caixa' : `aberta há ${formatElapsedMinutes(r.tab.opened_at, now)}`}</span>
         </>}
         action={cooking ? { label: 'Pronto para servir', run: () => {
           r.pending.forEach((i) => updateOrderItemStatus(i.id, 'READY'));
           notify(`${tableLabel(r.table)}: pedido pronto para levar.`, 'success');
-        } } : undefined}
+        } } : received && canClose && r.table ? {
+          // O garçom já recebeu: a operadora confere e encerra (conta que mudou abre o caixa)
+          label: 'Conferir e encerrar', done: true, run: () => void confirmReceived(r.table!, r.tab, names, openTable(r.tab, true)),
+        } : undefined}
       />
     );
   };

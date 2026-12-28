@@ -1,5 +1,7 @@
 import { isDineInOrder, localOrderLabel } from '../../lib/deliveryStatus';
+import { BRAND } from '../../lib/brand';
 import { isLocalTable, tableLabel } from '../../lib/localTables';
+import { isTabInClosing } from '../../lib/staffNames';
 import type { DeliveryOrder, Order, OrderItem, Payment, PrintJob, RestaurantTable, StockMovement, Tab } from '../../types/domain';
 import { isFreshReady, isPendingProduction } from '../../lib/productionStatus';
 
@@ -302,7 +304,12 @@ export function computeDashboard(input: DashboardInput) {
   }
   const linkAlert = botLinkAlert(input.botLink, now);
   if (linkAlert) alerts.push(linkAlert);
-  if (waitingBill.length) alerts.push({ id: 'bill', tone: 'warning', target: 'cashier', text: `${waitingBill.map((t) => tableLabel(t)).join(', ')} ${waitingBill.length === 1 ? 'pediu' : 'pediram'} a conta` });
+  // Sanduba (28/12): mesa que o garçom já recebeu sai de "pediu a conta" e pede só o encerramento
+  const receivedTabs = BRAND.id === 'pontox' ? openTabs.filter(isTabInClosing) : [];
+  const receivedTables = tables.filter((t) => receivedTabs.some((tab) => tab.table_id === t.id));
+  const askedTables = waitingBill.filter((t) => !receivedTables.includes(t));
+  if (receivedTables.length) alerts.push({ id: 'received', tone: 'warning', target: 'cashier', text: `${receivedTables.map((t) => tableLabel(t)).join(', ')}: garçom já recebeu, falta encerrar` });
+  if (askedTables.length) alerts.push({ id: 'bill', tone: 'warning', target: 'cashier', text: `${askedTables.map((t) => tableLabel(t)).join(', ')} ${askedTables.length === 1 ? 'pediu' : 'pediram'} a conta` });
 
   // ---------------- Movimentações do turno ----------------
   const feed: ActivityEvent[] = [];
