@@ -2,6 +2,7 @@ import { ArrowLeft, Download, Settings2, ShoppingBag } from 'lucide-react';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
+import { BRAND } from '../../lib/brand';
 import { lazyNamed } from '../../lib/lazyWithReload';
 import { publicAppUrl } from '../../lib/publicUrl';
 import { callRpc } from '../../lib/remote';
@@ -19,15 +20,18 @@ const CHAT_REFRESH_MS = 4000;
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const titleOf = (c: WhatsAppConversation) => c.customer_name?.trim() || c.phone;
 
-const DESKTOP_DOWNLOAD_URL = 'https://github.com/Guix1906/Espetaria/releases/latest/download/Ponto.exe';
+const DESKTOP_DOWNLOAD_URL = BRAND.id === 'pontox'
+  ? 'https://github.com/Guix1906/Espetaria/releases/latest/download/SandubaDoDel.exe'
+  : 'https://github.com/Guix1906/Espetaria/releases/latest/download/Ponto.exe';
 
 /** No navegador o WhatsApp Web não abre dentro da aba; só no programa do PC. */
 function DesktopDownload() {
   if (window.pontoDesktop) return null;
+  const appName = BRAND.id === 'pontox' ? BRAND.shortName : 'Ponto';
   return (
     <div className="space-y-2 border-b border-line bg-surface-soft p-4">
-      <p className="text-sm text-ink-secondary">Para usar o WhatsApp oficial dentro do Ponto, baixe o programa para o computador.</p>
-      <a href={DESKTOP_DOWNLOAD_URL} className="btn-primary min-h-[44px] w-full justify-center"><Download className="h-4 w-4" aria-hidden="true" />Baixar programa</a>
+      <p className="text-sm text-ink-secondary">Para usar o WhatsApp oficial dentro do {appName}, baixe o programa para o computador.</p>
+      <a href={DESKTOP_DOWNLOAD_URL} className="btn-primary min-h-[44px] w-full justify-center"><Download className="h-4 w-4" aria-hidden="true" />Baixar {appName}</a>
     </div>
   );
 }
