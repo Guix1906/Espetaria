@@ -20,7 +20,9 @@ import { canCloseTabs } from '../../lib/tabPermissions';
 import { paymentConfirmed, useTableStore } from '../../stores/useTableStore';
 import { METHOD_LABELS } from '../../lib/financeData';
 import { perPersonShare, useTabBalance } from '../../lib/tabBalance';
+import { usePendingOrders } from '../../lib/orderOutbox';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { useCartStore } from '../../stores/useCartStore';
 import { TabItemsPanel } from './TabItemsPanel';
 import { TableBill } from './TableBill';
 import { WaiterReceivePaymentSheet } from './WaiterReceivePaymentSheet';
@@ -39,6 +41,8 @@ interface WaiterViewTabProps {
   locked?: boolean;
   /** Sanduba: a conta abriu direto ao tocar na mesa; "Adicionar itens" vai para o cardápio e o X volta às mesas. */
   onAddItems?: () => void;
+  /** Sanduba: o garçom recebeu tudo e a mesa foi liberada: volta para a lista de mesas. */
+  onFinished?: () => void;
 }
 
 /** Onde sai a conta da mesa: o Sanduba só tem a impressora da cozinha. */
@@ -53,6 +57,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   onTransferTable,
   locked = false,
   onAddItems,
+  onFinished,
 }) => {
   const { tabs, getTabOrderItems } = useTableStore();
   const { notify } = useFeedback();
@@ -90,7 +95,32 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   };
 
   const confirmReceived = async (data: { method: PaymentMethod; amount: number; notes: string }) => {
-    if (!openTab) return;
+    if (!openTab || receiveBusy) return;
+    // Sanduba (28/12, pedido do dono): recebeu tudo, a conta encerra e a mesa fica livre sem o caixa
+    if (BRAND.id === 'pontox') {
+      if (useCartStore.getState().getCart(table.id).length || usePendingOrders.getState().pending.some((o) => o.tableId === table.id)) {
+        setReceiveError('Há itens desta mesa que ainda não foram enviados. Envie ou apague o pedido antes de receber.');
+        return;
+      }
+      setReceiveBusy(true);
+      setReceiveError(null);
+      try {
+        const result = await useTableStore.getState().receiveAndCloseTab(openTab.id, data.method, data.amount, currentProfile.id, data.notes);
+        if (!result) { setReceiveError('O pagamento NÃO foi gravado. Confira a internet e tente de novo.'); return; }
+        setReceiving(false);
+        if (result === 'closed') {
+          notify(`${tableLabel(table)} paga e liberada: ${formatBRL(data.amount)} em ${METHOD_LABELS[data.method] ?? data.method}.`, 'success');
+          (onFinished ?? onClose)();
+        } else {
+          notify('A conta mudou enquanto você recebia. A mesa continua aberta: confira com o caixa.', 'error');
+        }
+      } catch (err) {
+        setReceiveError(err instanceof Error ? err.message : 'Não foi possível gravar o pagamento.');
+      } finally {
+        setReceiveBusy(false);
+      }
+      return;
+    }
     setReceiveBusy(true);
     setReceiveError(null);
     try {
@@ -142,6 +172,8 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
 
   const readyToDeliverCount = items.filter((i) => isFreshReady(i)).length;
 
+  // A mesa acabou de ser liberada: não pisca a tela antiga antes de voltar para as mesas
+  if (BRAND.id === 'pontox' && !currentTab) return null;
   if (BRAND.id === 'pontox' && currentTab) {
     const closingNow = isTabInClosing(currentTab);
     const settle = canSettle && onSettleTab;

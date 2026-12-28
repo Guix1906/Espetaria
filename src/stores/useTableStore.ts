@@ -134,6 +134,8 @@ interface TableState {
   requestBill: (tableId: string, userId?: string) => void;
   /** Garçom recebeu do cliente: a mesa fica "Em fechamento" com o nome dele; só o caixa encerra. */
   markTabPaymentReceived: (tabId: string, method: PaymentMethod, amount: number | null, userId: string, notes?: string) => Promise<boolean>;
+  /** Sanduba (029): recebeu tudo o que falta = encerra e libera a mesa. 'waiting' = a conta mudou e o caixa confere; null = não gravou. */
+  receiveAndCloseTab: (tabId: string, method: PaymentMethod, amount: number, userId: string, notes?: string) => Promise<'closed' | 'waiting' | null>;
   undoTabPaymentReceived: (tabId: string, userId: string) => Promise<boolean>;
   updateTabBillAdjustments: (tabId: string, options: { includeServiceFee: boolean; discountAmount?: number }) => void;
   addPaymentAtomic: (shiftId: string, tabId: string, amount: number, method: PaymentMethod, receivedBy: string, notes?: string) => Payment;
@@ -968,6 +970,41 @@ export const useTableStore = create<TableState>((set, get) => ({
     logger.info({ context: 'TableStore', message: `Garçom marcou pagamento recebido na comanda ${tabId}: R$ ${value.toFixed(2)} (${method}).` });
     // Demonstração (sem banco) não tem resposta: vale o que ficou na tela
     return !isSupabaseConfigured || result !== null;
+  },
+
+  receiveAndCloseTab: async (tabId, method, amount, userId, notes) => {
+    const tab = get().tabs.find((t) => t.id === tabId);
+    if (!tab) throw new Error('Comanda não encontrada.');
+    if (tab.status !== 'OPEN') throw new Error('Esta comanda já foi encerrada.');
+    const value = fromCents(toCents(amount));
+    if (value <= 0) throw new Error('O valor recebido deve ser maior que zero.');
+    const cleanNotes = notes?.trim() || null;
+    if (!isSupabaseConfigured) {
+      const now = new Date().toISOString();
+      set({ tabs: get().tabs.map((t) => (t.id === tabId ? { ...t, payment_received_by: userId, payment_received_at: now, payment_received_method: method, payment_received_amount: value, payment_received_notes: cleanNotes } : t)) });
+      get().quickCloseTabAtomic(tab.shift_id, tabId, value, method, userId, cleanNotes ?? undefined);
+      return 'closed';
+    }
+
+    // Dinheiro: a mesa só sai da tela depois que o banco confirmou (sem atualização otimista)
+    const result = await callRpc<Partial<Tab> & { duplicate?: boolean }>('mark_tab_payment_received', {
+      p_tab_id: tabId, p_method: method, p_amount: value, p_notes: cleanNotes,
+    }, 'TableStore');
+    if (!result) return null;
+    const closed = result.duplicate === true || result.status === 'CLOSED';
+    const now = new Date().toISOString();
+    const { duplicate: _duplicate, ...row } = result;
+    const orderIds = new Set(get().orders.filter((o) => o.tab_id === tabId).map((o) => o.id));
+    // As versões certas chegam pelo canal; aqui só o que a tela precisa agora
+    set({
+      tabs: get().tabs.map((t) => (t.id === tabId ? { ...t, ...row, status: closed ? 'CLOSED' as const : t.status } : t)),
+      tables: get().tables.map((t) => (t.id === tab.table_id ? { ...t, status: closed ? 'LIVRE' as const : 'AGUARDANDO_CONTA' as const, current_tab: closed ? undefined : t.current_tab, updated_at: now } : t)),
+      ...(closed ? {
+        orders: get().orders.map((o) => (o.tab_id === tabId && o.status !== 'CANCELLED' ? { ...o, status: 'CLOSED' as const } : o)),
+        orderItems: get().orderItems.map((i) => (orderIds.has(i.order_id) && i.status !== 'CANCELLED' ? { ...i, status: 'DELIVERED' as const, delivered_at: i.delivered_at ?? now } : i)),
+      } : {}),
+    });
+    return closed ? 'closed' : 'waiting';
   },
 
   undoTabPaymentReceived: async (tabId, userId) => {

@@ -697,6 +697,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
         isOpen={isViewTabOpen}
         onClose={directBill ? onBackToTables : () => setIsViewTabOpen(false)}
         onAddItems={directBill ? showMenu : undefined}
+        onFinished={onBackToTables}
         onRequestBill={() => { useTableStore.getState().requestBill(table.id); setBillRequested(true); if (!directBill) setIsViewTabOpen(false); else notify('Conta enviada para a impressora da cozinha.', 'success'); }}
         // Mesa só fecha no caixa (pedido do dono, 11/12): no celular do garçom não há "Receber e encerrar"
         onSettleTab={dedicated || !canCloseTab ? undefined : () => setIsSettlementOpen(true)}

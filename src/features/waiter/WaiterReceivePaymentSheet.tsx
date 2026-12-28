@@ -1,5 +1,6 @@
 import { Banknote, CreditCard, QrCode } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { BRAND } from '../../lib/brand';
 import { Button } from '../../components/ui/Button';
 import { formatBRL } from '../../lib/formatters';
 import { perPersonShare } from '../../lib/tabBalance';
@@ -40,6 +41,7 @@ interface Props {
 /**
  * "Recebi o pagamento" (garçom no celular): forma de pagamento, valor e observação.
  * A mesa NÃO é encerrada; fica "Em fechamento" com o nome do garçom até o caixa encerrar.
+ * Sanduba (28/12, pedido do dono): recebeu tudo o que falta, a conta encerra e a mesa fica livre na hora.
  */
 export function WaiterReceivePaymentSheet({ table, tab, due = tab.total, busy = false, error, onClose, onSubmit, onSubmitPartial }: Props) {
   const paid = Math.round((tab.total - due) * 100) / 100;
@@ -51,6 +53,7 @@ export function WaiterReceivePaymentSheet({ table, tab, due = tab.total, busy = 
 
   const amount = whole ? due : parseMoneyInput(amountText);
   const partial = !whole && !!onSubmitPartial;
+  const closes = BRAND.id === 'pontox';
   const parts = [
     ...(tab.people_count > 1 ? [{ label: `Por pessoa (${tab.people_count})`, value: perPersonShare(tab.total, tab.people_count, due) }] : []),
     { label: 'Metade', value: Math.round(due * 50) / 100 },
@@ -124,16 +127,17 @@ export function WaiterReceivePaymentSheet({ table, tab, due = tab.total, busy = 
 
         <div>
           <label htmlFor="receive-notes" className="mb-1.5 block text-base font-semibold text-ink">Observação (opcional)</label>
-          <input id="receive-notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: metade no PIX, metade no cartão"
+          <input id="receive-notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={closes ? 'Ex.: levou troco para 100' : 'Ex.: metade no PIX, metade no cartão'}
             className="h-[50px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-base placeholder:text-ink-muted" />
         </div>
 
         <p className="text-base text-ink-secondary">{partial
           ? 'A parte entra na conta agora e a mesa continua aberta. Confira o valor: só o caixa pode tirar um pagamento.'
+          : closes ? 'Ao confirmar, a conta é encerrada e a mesa fica livre. Pagou de duas formas? Receba uma de cada vez em "Só uma parte".'
           : 'A mesa não é encerrada: ela fica "Em fechamento" com o seu nome e o caixa encerra.'}</p>
 
         <Button type="submit" size="lg" block className="font-semibold" disabled={busy}>
-          {busy ? 'Enviando...' : `${partial ? 'Receber parte' : 'Recebi'} ${amount ? (partial ? `de ${formatBRL(amount)}` : formatBRL(amount)) : ''}`.trim()}
+          {busy ? 'Enviando...' : `${partial ? 'Receber parte' : 'Recebi'} ${amount ? (partial ? `de ${formatBRL(amount)}` : formatBRL(amount)) : ''}${closes && !partial ? ' e liberar mesa' : ''}`.trim()}
         </Button>
         <button type="button" onClick={onClose} className="h-11 w-full text-base font-medium text-ink-secondary">Cancelar</button>
       </form>
