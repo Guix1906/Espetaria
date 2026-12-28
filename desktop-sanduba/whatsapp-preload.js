@@ -96,65 +96,83 @@ function readActiveChatCustomer() {
   return { name, phone };
 }
 
-function updateRailVisibility() {
-  const rail = document.getElementById('sanduba-wa-order-rail');
-  if (!rail) return;
-  const hasOpenChat = Boolean(document.querySelector('#main header'));
-  rail.style.display = hasOpenChat ? 'flex' : 'none';
-}
-
 function mountOrderButton() {
-  if (document.getElementById('sanduba-wa-order-rail')) {
-    updateRailVisibility();
-    return;
-  }
+  if (!document.body || document.getElementById('sanduba-wa-order-rail')) return;
 
   const rail = document.createElement('div');
   rail.id = 'sanduba-wa-order-rail';
-  rail.style.cssText = [
-    'position: fixed',
-    'right: 18px',
-    'bottom: 76px',
-    'z-index: 999999',
-    'display: none',
-    'flex-direction: column',
-    'align-items: flex-end',
-    'font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  ].join(';');
+  rail.style.position = 'fixed';
+  rail.style.right = '18px';
+  rail.style.bottom = '76px';
+  rail.style.zIndex = '2147483647';
+  rail.style.display = 'flex';
+  rail.style.flexDirection = 'column';
+  rail.style.alignItems = 'flex-end';
+  rail.style.fontFamily = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
   const btn = document.createElement('button');
   btn.id = 'sanduba-wa-order-btn';
   btn.type = 'button';
   btn.title = 'Abrir Lançar entrega ou retirada com os dados desta conversa';
-  btn.style.cssText = [
-    'appearance: none',
-    'border: 1px solid rgba(255,255,255,0.2)',
-    'border-radius: 999px',
-    'background: #111111',
-    'color: #ffffff',
-    'padding: 8px 14px 8px 10px',
-    'display: flex',
-    'flex-direction: row',
-    'align-items: center',
-    'gap: 8px',
-    'cursor: pointer',
-    'box-shadow: 0 6px 22px rgba(0,0,0,0.32)',
-    'transition: background 150ms ease, transform 150ms ease',
-    'white-space: nowrap',
-  ].join(';');
+  btn.style.appearance = 'none';
+  btn.style.border = '1px solid rgba(255,255,255,0.22)';
+  btn.style.borderRadius = '999px';
+  btn.style.background = '#111111';
+  btn.style.color = '#ffffff';
+  btn.style.padding = '9px 15px 9px 10px';
+  btn.style.display = 'flex';
+  btn.style.flexDirection = 'row';
+  btn.style.alignItems = 'center';
+  btn.style.gap = '8px';
+  btn.style.cursor = 'pointer';
+  btn.style.boxShadow = '0 6px 22px rgba(0,0,0,0.35)';
+  btn.style.transition = 'background 150ms ease, transform 150ms ease';
+  btn.style.whiteSpace = 'nowrap';
 
-  btn.innerHTML = `
-    <span style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:999px;background:#d92626;color:#fff;flex-shrink:0;">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
-        <path d="M3 6h18"></path>
-        <path d="M16 10a4 4 0 0 1-8 0"></path>
-      </svg>
-    </span>
-    <span style="font-size:13px;font-weight:700;line-height:1;letter-spacing:0.01em;">
-      Lançar entrega ou retirada
-    </span>
-  `;
+  // Sem innerHTML: o WhatsApp Web usa Trusted Types e bloqueia atribuição de HTML em string.
+  const iconWrap = document.createElement('span');
+  iconWrap.style.display = 'flex';
+  iconWrap.style.alignItems = 'center';
+  iconWrap.style.justifyContent = 'center';
+  iconWrap.style.width = '30px';
+  iconWrap.style.height = '30px';
+  iconWrap.style.borderRadius = '999px';
+  iconWrap.style.background = '#d92626';
+  iconWrap.style.color = '#ffffff';
+  iconWrap.style.flexShrink = '0';
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  for (const d of [
+    'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z',
+    'M3 6h18',
+    'M16 10a4 4 0 0 1-8 0',
+  ]) {
+    const pathEl = document.createElementNS(svgNS, 'path');
+    pathEl.setAttribute('d', d);
+    svg.appendChild(pathEl);
+  }
+  iconWrap.appendChild(svg);
+
+  const label = document.createElement('span');
+  label.textContent = 'Lançar entrega ou retirada';
+  label.style.fontSize = '13px';
+  label.style.fontWeight = '700';
+  label.style.lineHeight = '1';
+  label.style.letterSpacing = '0.01em';
+
+  btn.appendChild(iconWrap);
+  btn.appendChild(label);
 
   btn.addEventListener('mouseenter', () => {
     btn.style.background = '#1f1f1f';
@@ -172,7 +190,6 @@ function mountOrderButton() {
 
   rail.appendChild(btn);
   document.body.appendChild(rail);
-  updateRailVisibility();
 }
 
 if (document.readyState === 'loading') {
@@ -181,13 +198,10 @@ if (document.readyState === 'loading') {
   mountOrderButton();
 }
 
-// Mantém o botão sincronizado conforme a atendente abre ou fecha conversas
+// Garante que o botão continue visível se o WhatsApp Web recriar o body
 const observer = new MutationObserver(() => {
-  if (!document.body) return;
-  if (!document.getElementById('sanduba-wa-order-rail')) {
+  if (document.body && !document.getElementById('sanduba-wa-order-rail')) {
     mountOrderButton();
-  } else {
-    updateRailVisibility();
   }
 });
 observer.observe(document.documentElement, { childList: true, subtree: true });
