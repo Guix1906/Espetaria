@@ -72,6 +72,12 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
     return null;
   });
 
+  // Sanduba (28/12, pedido do dono): tocar numa mesa aberta já mostra a conta
+  const billFirst = BRAND.id === 'pontox';
+  const [startOnBill, setStartOnBill] = useState(() => billFirst && !!useNavFocusStore.getState().tableId);
+  const openTable = (id: string) => { setStartOnBill(billFirst); setSelectedTableId(id); };
+  const tapHint = (label: string) => (billFirst && label !== 'Sem pedido' ? 'Ver a conta' : 'Lançar itens');
+
   // Celular do garçom: a mesa abre do começo e, ao voltar, a lista fica onde estava
   const listScroll = useRef(0);
   useLayoutEffect(() => {
@@ -82,6 +88,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   const setSelectedTableId = (id: string | null) => {
     if (id && !selectedTableId) listScroll.current = document.getElementById('waiter-content')?.scrollTop ?? 0;
     setSelectedTableIdState(id);
+    if (!id) setStartOnBill(false);
     try {
       if (id) {
         sessionStorage.setItem('ponto_selected_table_id', id);
@@ -102,6 +109,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
     const onPop = (e: PopStateEvent) => {
       if (!e.state?.tableSelected && selectedTableId) {
         setSelectedTableIdState(null);
+        setStartOnBill(false);
         try { sessionStorage.removeItem('ponto_selected_table_id'); } catch {}
       }
     };
@@ -113,6 +121,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
   useEffect(() => {
     return useNavFocusStore.subscribe((state) => {
       if (state.tableId) {
+        setStartOnBill(BRAND.id === 'pontox');
         setSelectedTableIdState(state.tableId);
         try { sessionStorage.setItem('ponto_selected_table_id', state.tableId); } catch {}
         useNavFocusStore.getState().clear();
@@ -218,6 +227,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
       <WaiterOrderPad
         table={selectedTable}
         dedicated={dedicated}
+        startOnBill={startOnBill}
         onBackToTables={() => setSelectedTableId(null)}
         onTableTransferred={(newTable) => setSelectedTableId(newTable.id)}
       />
@@ -583,7 +593,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
     <div className="space-y-3.5">
       <div>
         <h1 className="text-xl font-semibold text-ink">Consumo local</h1>
-        <p className="mt-0.5 text-base text-ink-muted">Pedidos do cardápio digital para comer aqui. Toque para acrescentar itens.</p>
+        <p className="mt-0.5 text-base text-ink-muted">Pedidos do cardápio digital para comer aqui. {billFirst ? 'Toque para ver a conta ou acrescentar itens.' : 'Toque para acrescentar itens.'}</p>
       </div>
       <label className="relative block">
         <span className="sr-only">Buscar cliente</span>
@@ -599,8 +609,8 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
             const phone = localTabPhone(tab?.notes);
             return (
               <li key={table.id}>
-                <button type="button" onClick={() => setSelectedTableId(table.id)} className="flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-left active:bg-surface-muted"
-                  aria-label={`${tabName(table, tab)}, consumo local, ${chip.label}. Acrescentar itens`}>
+                <button type="button" onClick={() => openTable(table.id)} className="flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-left active:bg-surface-muted"
+                  aria-label={`${tabName(table, tab)}, consumo local, ${chip.label}. ${billFirst ? tapHint(chip.label) : 'Acrescentar itens'}`}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[17px] font-semibold text-ink">{tabName(table, tab)}</span>
                     <span className="block truncate text-base text-ink-muted">{[phone, tab ? `pediu há ${formatElapsedMinutes(tab.opened_at, now)}` : null].filter(Boolean).join(' · ')}</span>
@@ -692,9 +702,9 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
               // Ocupada = cheia escura (o garçom procura essas); "conta pedida" terracota e "pronto" verde chamam mais atenção
               const fill = 'short' in chip ? 'bg-emerald-600 text-white' : chip.kind === 'bill' ? 'bg-amber-500 text-white' : 'bg-ink text-white';
               return (
-                <button key={table.id} type="button" onClick={() => setSelectedTableId(table.id)}
+                <button key={table.id} type="button" onClick={() => openTable(table.id)}
                   className={`flex h-[64px] flex-col items-center justify-center rounded-md active:brightness-95 ${fill}`}
-                  aria-label={`Mesa ${pad2(table.number)} ocupada, ${chip.label}${'by' in chip ? `, ${chip.by}` : ''}. Lançar itens`}>
+                  aria-label={`Mesa ${pad2(table.number)} ocupada, ${chip.label}${'by' in chip ? `, ${chip.by}` : ''}. ${tapHint(chip.label)}`}>
                   <span className="font-mono text-2xl font-bold leading-none">{pad2(table.number)}</span>
                   <span className="mt-1 text-base font-semibold leading-none">{'short' in chip ? chip.short : 'grid' in chip ? chip.grid : chip.label}</span>
                 </button>
@@ -711,8 +721,8 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
             // A cor fica só na etiqueta de situação
             return (
               <li key={table.id}>
-                <button type="button" onClick={() => setSelectedTableId(table.id)} className="flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-left active:bg-surface-muted"
-                  aria-label={`Mesa ${pad2(table.number)}, ${tabName(table, tab)}, ${chip.label}${'by' in chip ? `, ${chip.by}` : ''}. Lançar itens`}>
+                <button type="button" onClick={() => openTable(table.id)} className="flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-left active:bg-surface-muted"
+                  aria-label={`Mesa ${pad2(table.number)}, ${tabName(table, tab)}, ${chip.label}${'by' in chip ? `, ${chip.by}` : ''}. ${tapHint(chip.label)}`}>
                   <span className="w-11 shrink-0 font-mono text-[24px] font-bold text-ink">{pad2(table.number)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-semibold text-ink">{tabName(table, tab)}</span>

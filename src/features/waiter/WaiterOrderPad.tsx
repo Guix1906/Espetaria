@@ -77,9 +77,11 @@ interface WaiterOrderPadProps {
   onBackToTables: () => void;
   dedicated?: boolean;
   onTableTransferred?: (newTable: RestaurantTable) => void;
+  /** Sanduba: tocou numa mesa aberta, a conta já aparece (sem pedido ou com rascunho, vai para o cardápio). */
+  startOnBill?: boolean;
 }
 
-export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTableTransferred }: WaiterOrderPadProps) {
+export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTableTransferred, startOnBill = false }: WaiterOrderPadProps) {
   const { currentProfile } = useAuthStore();
   const canManageProducts = !dedicated && ['MASTER', 'GERENTE'].includes(currentProfile.role);
   const canCloseTab = canCloseTabs(currentProfile.role);
@@ -100,7 +102,14 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   const sizesOf = (product: Product) => pizzaSizesFor(product, storeCategories, pizzaSizes);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
-  const [isViewTabOpen, setIsViewTabOpen] = useState(false);
+  // Conta aberta direto ao tocar na mesa: o X volta às mesas e "Adicionar itens" mostra o cardápio
+  const [directBill, setDirectBill] = useState(() => {
+    if (!startOnBill || getCart(table.id).length) return false;
+    const tab = tabs.find((t) => t.table_id === table.id && t.status === 'OPEN');
+    return !!tab && useTableStore.getState().getTabOrderItems(tab.id).some((item) => item.status !== 'CANCELLED');
+  });
+  const [isViewTabOpen, setIsViewTabOpen] = useState(directBill);
+  const showMenu = () => { setDirectBill(false); setIsViewTabOpen(false); };
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [isSettlementOpen, setIsSettlementOpen] = useState(false);
   const [orderSent, setOrderSent] = useState(false);
@@ -686,8 +695,9 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
       <WaiterViewTab
         table={table}
         isOpen={isViewTabOpen}
-        onClose={() => setIsViewTabOpen(false)}
-        onRequestBill={() => { useTableStore.getState().requestBill(table.id); setBillRequested(true); setIsViewTabOpen(false); }}
+        onClose={directBill ? onBackToTables : () => setIsViewTabOpen(false)}
+        onAddItems={directBill ? showMenu : undefined}
+        onRequestBill={() => { useTableStore.getState().requestBill(table.id); setBillRequested(true); if (!directBill) setIsViewTabOpen(false); else notify('Conta enviada para a impressora da cozinha.', 'success'); }}
         // Mesa só fecha no caixa (pedido do dono, 11/12): no celular do garçom não há "Receber e encerrar"
         onSettleTab={dedicated || !canCloseTab ? undefined : () => setIsSettlementOpen(true)}
         onTransferTable={locked ? undefined : () => { setIsViewTabOpen(false); setIsTransferModalOpen(true); }}

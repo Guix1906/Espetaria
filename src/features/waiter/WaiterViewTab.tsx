@@ -8,6 +8,7 @@ import {
   CreditCard,
   X,
   ArrowLeftRight,
+  Plus,
 } from 'lucide-react';
 import React from 'react';
 import { Dialog } from '../../components/ui/Dialog';
@@ -21,6 +22,7 @@ import { METHOD_LABELS } from '../../lib/financeData';
 import { perPersonShare, useTabBalance } from '../../lib/tabBalance';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { TabItemsPanel } from './TabItemsPanel';
+import { TableBill } from './TableBill';
 import { WaiterReceivePaymentSheet } from './WaiterReceivePaymentSheet';
 import { firstName, isTabInClosing, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 import { RestaurantTable, OrderItem } from '../../types/domain';
@@ -35,6 +37,8 @@ interface WaiterViewTabProps {
   onTransferTable?: () => void;
   /** Celular do garçom no Sanduba: sem alterar o que já foi lançado. */
   locked?: boolean;
+  /** Sanduba: a conta abriu direto ao tocar na mesa; "Adicionar itens" vai para o cardápio e o X volta às mesas. */
+  onAddItems?: () => void;
 }
 
 /** Onde sai a conta da mesa: o Sanduba só tem a impressora da cozinha. */
@@ -48,6 +52,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   onSettleTab,
   onTransferTable,
   locked = false,
+  onAddItems,
 }) => {
   const { tabs, getTabOrderItems } = useTableStore();
   const { notify } = useFeedback();
@@ -136,6 +141,72 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   const items = currentTab ? getTabOrderItems(currentTab.id) : [];
 
   const readyToDeliverCount = items.filter((i) => isFreshReady(i)).length;
+
+  if (BRAND.id === 'pontox' && currentTab) {
+    const closingNow = isTabInClosing(currentTab);
+    const settle = canSettle && onSettleTab;
+    const small = 'btn-secondary min-h-[48px] px-2 text-base';
+    return (
+      <TableBill
+        table={table}
+        tab={currentTab}
+        items={items}
+        paid={paid}
+        due={due}
+        payments={tabPayments.map((p) => ({ id: p.id, label: METHOD_LABELS[p.method] ?? p.method, amount: p.amount }))}
+        closeLabel={onAddItems ? 'Voltar às mesas' : 'Fechar a conta'}
+        onClose={onClose}
+        notice={closingNow && (
+          <div role="status" className="rounded-md bg-brand-50 px-3 py-2.5 text-brand-900">
+            <p className="text-base font-semibold">Em fechamento</p>
+            <p className="text-base">{receiptSummary(currentTab, names, me)}</p>
+            {currentTab.payment_received_notes && <p className="text-sm text-brand-800">Obs.: {currentTab.payment_received_notes}</p>}
+            {(currentTab.payment_received_by === currentProfile.id || canSettle) && (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => { setReceiveError(null); setReceiving(true); }} className="btn-secondary min-h-[44px] text-base">Corrigir</button>
+                <button type="button" onClick={() => void undoReceived()} className="btn-danger-soft min-h-[44px] text-base">Desfazer</button>
+              </div>
+            )}
+          </div>
+        )}
+        actions={<>
+          {settle ? (
+            <button type="button" onClick={() => { (onAddItems ?? onClose)(); onSettleTab(); }} className="btn-success min-h-[52px] w-full text-lg font-bold">
+              <CreditCard className="h-5 w-5" aria-hidden="true" />Receber e encerrar conta
+            </button>
+          ) : !closingNow && due > 0 && (
+            <button type="button" onClick={() => { setReceiveError(null); setReceiving(true); }} className="btn-success min-h-[52px] w-full text-lg font-bold">
+              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />Receber pagamento
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={onAddItems ?? onClose} className={small}><Plus className="h-5 w-5 shrink-0" aria-hidden="true" />Adicionar itens</button>
+            {table.status === 'AGUARDANDO_CONTA'
+              ? <button type="button" disabled={printing} onClick={() => void reprintBill()} className={small}><Printer className="h-5 w-5 shrink-0" aria-hidden="true" />{printing ? 'Enviando...' : 'Imprimir de novo'}</button>
+              : <button type="button" onClick={onRequestBill} title="A conta sai na impressora da cozinha" className={small}><Printer className="h-5 w-5 shrink-0" aria-hidden="true" />Pedir a conta</button>}
+          </div>
+          {onTransferTable && (
+            <button type="button" onClick={() => { (onAddItems ?? onClose)(); onTransferTable(); }} className="btn-ghost min-h-[44px] w-full text-base">
+              <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />Trocar de mesa
+            </button>
+          )}
+        </>}
+      >
+        {receiving && (
+          <WaiterReceivePaymentSheet
+            table={table}
+            tab={currentTab}
+            due={due}
+            onSubmitPartial={locked ? (data) => void confirmPartial(data) : undefined}
+            busy={receiveBusy}
+            error={receiveError}
+            onClose={() => setReceiving(false)}
+            onSubmit={(data) => void confirmReceived(data)}
+          />
+        )}
+      </TableBill>
+    );
+  }
 
   return (
     <Dialog label="Consumo da mesa" onClose={onClose} placement="sheet">

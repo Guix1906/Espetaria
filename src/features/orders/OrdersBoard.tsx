@@ -133,7 +133,9 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const awaiting = inStage('awaiting');
   // Quem saiu não muda de lugar: se mudasse, outro botão pararia embaixo do dedo
   const ready = deliveries.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
-  const tableRows = tabRows.filter((r) => r.stage === 'tables');
+  // Sanduba (28/12, pedido do dono): Mesas mostra toda mesa aberta; a que está em preparo aparece também na produção
+  const allTables = BRAND.id === 'pontox';
+  const tableRows = allTables ? [...tabRows].sort((a, b) => (a.table?.number ?? 0) - (b.table?.number ?? 0)) : tabRows.filter((r) => r.stage === 'tables');
   const production = [
     ...inStage('production').map((order) => ({ since: order.created_at, order, row: null })),
     ...tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, order: null, row })),
@@ -178,7 +180,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const tabCard = (r: (typeof tabRows)[number], tone: BoardTone) => {
     const bill = r.table?.status === 'AGUARDANDO_CONTA';
     const info = tabInfo(r.tab);
-    const cooking = r.stage === 'production';
+    const cooking = tone === 'production';
+    const preparing = !cooking && r.pending.length > 0;
     return (
       <OrderTicket
         key={r.tab.id}
@@ -186,12 +189,12 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
         icon={UtensilsCrossed}
         title={tableLabel(r.table)}
         subtitle={r.name ?? 'Salão'}
-        since={r.since}
+        since={preparing ? r.tab.opened_at : r.since}
         items={cooking ? r.pending : r.items}
         onOpen={openTable(r.tab, bill)}
         limit={cooking ? { minutes: BRAND.id === 'pontox' ? etaMaxMinutes(settings, true) : SALON_PRODUCTION_MINUTES, now } : undefined}
         footer={cooking ? undefined : <>
-          <StatusTag kind={bill ? 'bill' : info.ready > 0 ? 'ready' : 'occupied'}>{bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : r.items.length ? 'Consumindo' : 'Sem pedido'}</StatusTag>
+          <StatusTag kind={bill ? 'bill' : info.ready > 0 ? 'ready' : preparing ? 'preparing' : 'occupied'}>{bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : preparing ? 'Em preparo' : r.items.length ? 'Consumindo' : 'Sem pedido'}</StatusTag>
           <span>aberta há {formatElapsedMinutes(r.tab.opened_at, now)}</span>
         </>}
         action={cooking ? { label: 'Pronto para servir', run: () => {
@@ -229,7 +232,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
         <BoardColumn height={HEIGHT} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
           {ready.map((o) => orderCard(o, 'ready'))}
         </BoardColumn>
-        <BoardColumn height={HEIGHT} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={tableRows.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhuma mesa servida ou esperando a conta.'}>
+        <BoardColumn height={HEIGHT} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={tableRows.length} empty={term ? 'Nada encontrado aqui.' : allTables ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
           {tableRows.map((r) => tabCard(r, 'neutral'))}
         </BoardColumn>
       </div>
