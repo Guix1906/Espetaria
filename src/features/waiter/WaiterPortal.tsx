@@ -84,8 +84,8 @@ export function WaiterPortal() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const connection = useConnectionProblem().problem;
   const waitingOrders = usePendingOrders((s) => s.pending).filter((o) => o.waiting);
-  // Sabor da Carne (27/12): cupom que não saiu no papel vira aviso no celular
-  useLatePrintsWatch(identified && BRAND.id !== 'pontox');
+  // Cupom que não saiu no papel vira aviso no celular (Sabor da Carne 27/12, Sanduba 28/12)
+  useLatePrintsWatch(identified);
   const [audio, setAudio] = useState(() => audioService.getAudioEnabled());
   const [menuOpen, setMenuOpen] = useState(false);
   const profiles = availableProfiles.filter(isWaiterProfile);

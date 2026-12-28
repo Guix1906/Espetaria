@@ -1,3 +1,4 @@
+import { BRAND } from '../../lib/brand';
 import { useShallow } from 'zustand/react/shallow';
 import { tableShortLabel } from '../../lib/localTables';
 import { useLatePrints } from '../../lib/latePrints';
@@ -18,7 +19,7 @@ export function LatePrintNotice() {
   if (!labels.length) return null;
   return (
     <p role="alert" className="mx-3 mt-3 rounded-md bg-rose-50 px-3 py-2 text-base text-rose-800 sm:mx-4">
-      <strong className="font-semibold">Não saiu na impressora: {labels.join(', ')}.</strong> O pedido está no sistema. Avise a churrasqueira ou a cozinha e não lance de novo.
+      <strong className="font-semibold">Não saiu na impressora: {labels.join(', ')}.</strong> O pedido está no sistema. Avise {BRAND.id === 'pontox' ? 'a cozinha' : 'a churrasqueira ou a cozinha'} e não lance de novo.
     </p>
   );
 }
