@@ -165,12 +165,18 @@ export function AdminWorkspace() {
     <div className="app-shell">
       <a href="#main-content" className="skip-link">Pular para o conteúdo</a>
       <TopTabs
-        showingWhatsApp={showingWhatsApp}
+        showingWhatsApp={window.pontoDesktop ? showingWhatsApp : activeTab === 'whatsapp'}
         onSystem={() => {
           setShowingWhatsApp(false);
           setActiveTab(lastSystemTab.current);
         }}
-        onWhatsApp={() => setShowingWhatsApp(true)}
+        onWhatsApp={() => {
+          if (window.pontoDesktop) {
+            setShowingWhatsApp(true);
+          } else {
+            setActiveTab('whatsapp');
+          }
+        }}
       />
       <NavigationTabs allowed={allowedTabs} activeTab={activeTab} onChangeTab={setActiveTab} openTablesCount={openTablesCount} exhaustedCount={exhaustedCount} pendingProductionCount={pendingProductionCount} waitingBillCount={waitingBillCount} activeDeliveriesCount={activeDeliveriesCount} isMobileOpen={isMobileMenuOpen} onCloseMobile={() => setIsMobileMenuOpen(false)} />
       <div className="app-workspace flex flex-col">

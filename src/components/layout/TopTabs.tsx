@@ -57,14 +57,12 @@ export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTa
           <button
             type="button"
             aria-pressed={showingWhatsApp}
-            title={hasDesktop ? 'Abrir WhatsApp Web aqui dentro' : 'Abrir WhatsApp Web (embutido no programa do PC)'}
+            title={hasDesktop ? 'Abrir WhatsApp Web aqui dentro' : 'Abrir conversas do WhatsApp aqui dentro'}
             onClick={() => {
               if (window.pontoDesktop) {
                 window.pontoDesktop.showWhatsApp(true);
-                onWhatsApp?.();
-              } else {
-                window.open('https://web.whatsapp.com/', '_blank', 'noopener,noreferrer');
               }
+              onWhatsApp?.();
             }}
             className={`inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors ${
               showingWhatsApp
@@ -73,7 +71,7 @@ export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTa
             }`}
           >
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            WhatsApp Web
+            WhatsApp
           </button>
         </div>
       )}

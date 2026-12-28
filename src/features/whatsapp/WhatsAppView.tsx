@@ -1,7 +1,8 @@
-import { ArrowLeft, Download, Plus, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Download, Settings2, ShoppingBag } from 'lucide-react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
+import { lazyNamed } from '../../lib/lazyWithReload';
 import { publicAppUrl } from '../../lib/publicUrl';
 import { callRpc } from '../../lib/remote';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -9,6 +10,8 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isUnread, markConversationSeen, useWhatsAppConversations, type WhatsAppConversation } from './useWhatsAppConversations';
 import { useWhatsAppStatus, whatsAppAction } from './useWhatsAppStatus';
 import { WhatsAppConnectView } from './WhatsAppConnectView';
+
+const StaffOrderDialog = lazyNamed(() => import('../orders/StaffOrderDialog'), 'StaffOrderDialog');
 
 interface Message { id: string; direction: 'IN' | 'BOT' | 'HUMAN'; body: string; created_at: string }
 
@@ -30,12 +33,13 @@ function DesktopDownload() {
 }
 
 /** Conversas reais do WhatsApp da loja. Sem celular conectado, mostra o QR Code. */
-export function WhatsAppView({ onNavigateTab }: { onNavigateTab: (tab: ActiveTab) => void }) {
+export function WhatsAppView({ onNavigateTab: _onNavigateTab }: { onNavigateTab: (tab: ActiveTab) => void }) {
   const { status } = useWhatsAppStatus(true, 30000);
   const { conversations, seen, refresh } = useWhatsAppConversations(true);
   const [wantsConnection, setWantsConnection] = useState(false);
   const [phone, setPhone] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [orderCustomer, setOrderCustomer] = useState<{ key: number; name?: string; phone: string } | null>(null);
 
   if (wantsConnection || (status && !status.connected)) {
     return (
@@ -82,8 +86,28 @@ export function WhatsAppView({ onNavigateTab }: { onNavigateTab: (tab: ActiveTab
         </ul>
       </div>
       <div className={`min-w-0 flex-1 flex-col md:flex ${active ? 'flex' : 'hidden'}`}>
-        {active ? <Chat key={active.phone} conversation={active} onBack={() => setPhone(null)} onChanged={refresh} onCreateOrder={() => onNavigateTab('delivery')} /> : <p className="m-auto p-6 text-sm text-ink-muted">Escolha uma conversa.</p>}
+        {active ? (
+          <Chat
+            key={active.phone}
+            conversation={active}
+            onBack={() => setPhone(null)}
+            onChanged={refresh}
+            onCreateOrder={() => setOrderCustomer({ key: Date.now(), name: active.customer_name?.trim() || undefined, phone: active.phone })}
+          />
+        ) : (
+          <p className="m-auto p-6 text-sm text-ink-muted">Escolha uma conversa.</p>
+        )}
       </div>
+      {orderCustomer && (
+        <Suspense fallback={null}>
+          <StaffOrderDialog
+            key={orderCustomer.key}
+            initialType="DELIVERY"
+            initialCustomer={{ name: orderCustomer.name, phone: orderCustomer.phone }}
+            onClose={() => setOrderCustomer(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -152,7 +176,7 @@ function Chat({ conversation, onBack, onChanged, onCreateOrder }: { conversation
           <p className="truncate font-mono text-[13px] text-ink-muted">{conversation.phone}</p>
         </div>
         {botPaused && <button type="button" className="btn-secondary min-h-[44px]" onClick={resumeBot}>Devolver ao robô</button>}
-        <button type="button" className="btn-primary min-h-[44px]" onClick={onCreateOrder}><Plus className="h-4 w-4" aria-hidden="true" />Criar pedido</button>
+        <button type="button" className="btn-primary min-h-[44px]" onClick={onCreateOrder}><ShoppingBag className="h-4 w-4" aria-hidden="true" />Lançar entrega ou retirada</button>
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4 sm:p-6" aria-live="polite">
         {messages.map((m) => {
