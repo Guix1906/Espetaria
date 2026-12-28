@@ -8,15 +8,16 @@ interface TopTabsProps {
   onWhatsApp?: () => void;
 }
 
-/** Faixa do topo: exibe a marca e, no programa do PC, as abas Sistema / WhatsApp Web. */
+/** Faixa do topo: exibe a marca e as abas Sistema / WhatsApp Web no lado esquerdo. */
 export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTabsProps) {
   const isSanduba = BRAND.id === 'pontox';
   const hasDesktop = typeof window !== 'undefined' && Boolean(window.pontoDesktop);
+  const showTabs = hasDesktop || isSanduba;
 
   return (
-    <nav aria-label="Áreas do sistema" className="app-topbar justify-between">
+    <nav aria-label="Áreas do sistema" className="app-topbar gap-4">
       {isSanduba ? (
-        <div className="flex items-center gap-3 px-4">
+        <div className="flex shrink-0 items-center gap-3 px-4">
           <div className="shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.55)]">
             <PanelLogo size={38} />
           </div>
@@ -29,14 +30,14 @@ export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTa
           />
         </div>
       ) : (
-        <div className="flex items-center gap-3 px-4">
+        <div className="flex shrink-0 items-center gap-3 px-4">
           <img src={BRAND.logo} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-full object-cover" />
           <span className="truncate text-lg font-bold sm:text-xl tracking-tight text-white">{BRAND.name}</span>
         </div>
       )}
 
-      {hasDesktop && (
-        <div className="flex items-center gap-1.5 pr-3">
+      {showTabs && (
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             aria-pressed={!showingWhatsApp}
@@ -56,9 +57,14 @@ export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTa
           <button
             type="button"
             aria-pressed={showingWhatsApp}
+            title={hasDesktop ? 'Abrir WhatsApp Web aqui dentro' : 'Abrir WhatsApp Web (embutido no programa do PC)'}
             onClick={() => {
-              window.pontoDesktop?.showWhatsApp(true);
-              onWhatsApp?.();
+              if (window.pontoDesktop) {
+                window.pontoDesktop.showWhatsApp(true);
+                onWhatsApp?.();
+              } else {
+                window.open('https://web.whatsapp.com/', '_blank', 'noopener,noreferrer');
+              }
             }}
             className={`inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors ${
               showingWhatsApp
