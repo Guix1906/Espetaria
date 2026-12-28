@@ -107,7 +107,7 @@ async function loadContext(db: SupabaseClient, phone: string, settings: Record<s
   // O atendimento e pedidos pelo cardápio digital obedecem fielmente ao horário de funcionamento
   // (18h às 23h, fechado às quartas), mesmo se o turno estiver esquecido aberto de outro dia.
   const overrideDate = (settings?.delivery_open_override_date as string) || null;
-  const inHours = typeof hoursOpen === 'boolean' ? hoursOpen : isWithinStoreHours(now, overrideDate);
+  const inHours = isWithinStoreHours(now, overrideDate) && hoursOpen !== false;
   const isOpen = inHours && Boolean(shift);
 
   return buildContextBlock(
