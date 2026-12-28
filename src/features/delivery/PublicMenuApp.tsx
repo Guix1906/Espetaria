@@ -26,6 +26,7 @@ import { markClientIdle } from '../../lib/pwaUpdate';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { generateId } from '../../lib/utils';
 import { LoyaltyNotice, useLoyalty } from '../loyalty/LoyaltyNotice';
+import { mobileDigits, useSavedAddress } from './sanduba/useSavedAddress';
 import { cashbackForOrder } from '../loyalty/loyalty';
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { isPizzaCategory, minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
@@ -487,7 +488,11 @@ export function PublicMenuApp() {
   const dinePayText = payDinePix ? 'PIX agora, pelo cardápio (o QR Code aparece ao enviar)' : 'No caixa, ao final (o que pedir na loja entra na mesma conta)';
   const orderType: DeliveryOrderType = isPickup ? 'PICKUP' : 'DELIVERY';
   const localLabel = isDineIn ? 'Consumir no local' : 'Retirada no local';
-  const zone = zones.find((z) => z.name === customer.neighborhood);
+  // Sanduba (28/12): quem já pediu digita o WhatsApp e escolhe "Entregar neste endereço" (só o resumo chega aqui)
+  const savedAddress = useSavedAddress(SANDUBA && step === 'checkout' && !tableMode && !isPickup ? customer.phone : '');
+  const [savedFor, setSavedFor] = useState('');
+  const usingSaved = !!savedAddress && savedFor === mobileDigits(customer.phone);
+  const zone = zones.find((z) => z.name === (usingSaved ? savedAddress!.neighborhood : customer.neighborhood));
   const minFee = zones.length ? Math.min(...zones.map((z) => z.fee)) : 0;
   // Taxa igual em todos os bairros: já entra na conta antes de escolher o bairro (o banco confere ao enviar)
   const uniformFee = zones.length && zones.every((z) => z.fee === zones[0]!.fee) ? zones[0]!.fee : null;
@@ -578,7 +583,7 @@ export function PublicMenuApp() {
     if (isDineIn && dineInTables) return null;
     if (!isPickup) {
       if (!zone) return 'Escolha o bairro de entrega.';
-      if (!customer.street.trim() || !customer.number.trim()) return 'Preencha rua e número.';
+      if (!usingSaved && (!customer.street.trim() || !customer.number.trim())) return 'Preencha rua e número.';
     }
     return null;
   };
@@ -629,20 +634,23 @@ export function PublicMenuApp() {
       }
       const placed = await submitDeliveryOrder({
         shiftId: currentShift.id, orderType, notes: isDineIn ? DINE_IN_NOTE : (SANDUBA && !isPickup && customer.courierNote.trim()) || undefined, customerName: customer.name.trim(), phone: customer.phone.trim(),
-        addressStreet: isPickup ? '' : customer.street.trim(), addressNumber: isPickup ? '' : customer.number.trim(), addressNeighborhood: isPickup ? '' : customer.neighborhood,
-        addressComplement: isPickup ? undefined : customer.complement.trim() || undefined,
-        addressReference: (SANDUBA && !isPickup && customer.reference.trim()) || undefined,
+        ...(usingSaved && !isPickup ? { addressStreet: savedAddress!.street, addressNumber: '•••', addressNeighborhood: savedAddress!.neighborhood, savedAddress: true } : {
+          addressStreet: isPickup ? '' : customer.street.trim(), addressNumber: isPickup ? '' : customer.number.trim(), addressNeighborhood: isPickup ? '' : customer.neighborhood,
+          addressComplement: isPickup ? undefined : customer.complement.trim() || undefined,
+          addressReference: (SANDUBA && !isPickup && customer.reference.trim()) || undefined,
+        }),
         deliveryFee: fee, paymentMethod: payment,
         cashChangeFor: payment === 'DINHEIRO' && !noChange ? parseMoney(changeFor) : undefined,
         cashback: cashbackUsed || undefined,
       });
       // A casa marcada vai depois do pedido: se falhar, o pedido já está feito e dá para marcar no acompanhamento
-      if (SANDUBA && !isPickup && customer.pin) void saveDestination(placed.id, customer.pin);
+      if (SANDUBA && !isPickup && !usingSaved && customer.pin) void saveDestination(placed.id, customer.pin);
       setWantsCashback(false);
       go('sent', true);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Não foi possível enviar o pedido. Tente novamente.';
       if (/cashback/i.test(msg)) setWantsCashback(false);
+      if (/não achamos o seu endereço/i.test(msg)) setSavedFor('');
       if (/estoque|esgot|dispon/i.test(msg)) { setCartError(`Um item acabou enquanto você pedia: ${msg} Ajuste o pedido e envie de novo.`); go(isDesktop ? 'checkout' : 'cart'); }
       else setFormError(msg);
     } finally { setSending(false); }
@@ -914,6 +922,7 @@ export function PublicMenuApp() {
       address={settings.address?.trim()} eta={isPickup ? pickupEta : deliveryEta} tableMode={tableMode}
       dinePayment={canPayPix ? <OptionGroup title="Como prefere pagar?" options={['Pagar no caixa ao final', 'Pagar agora pelo PIX']} value={dinePay === 'PIX' ? 'Pagar agora pelo PIX' : 'Pagar no caixa ao final'} onChange={(v) => setDinePay(v === 'Pagar agora pelo PIX' ? 'PIX' : 'CAIXA')} /> : <p>{dinePayText}</p>}
       customer={customer} saveCustomer={saveCustomer} maskPhone={maskPhone} validPhone={isValidWhatsApp} zones={zones}
+      saved={savedAddress} usingSaved={usingSaved} onSaved={(use) => { setSavedFor(use ? mobileDigits(customer.phone) : ''); setFormError(null); }}
       payments={payments.map((p) => (isPickup ? { ...p, label: p.id === 'CARTAO_ENTREGA' ? 'Cartão no local' : p.label, hint: p.id === 'DINHEIRO' ? 'Pague no balcão' : p.hint } : p))} payment={payment} onPayment={(id) => { setPayment(id); setFormError(null); }} cashFields={cashFields}
       isOpen={isOpen} sending={sending} error={formError ?? cartError} onBack={back} onSend={() => void send()} />;
   } else if (SANDUBA && !dineInDone) {

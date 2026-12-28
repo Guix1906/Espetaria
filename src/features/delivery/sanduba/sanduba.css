@@ -217,6 +217,13 @@
 .sd-pin > span:first-child { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--sd-gold); color: var(--sd-ink); }
 .sd-pin small { display: block; margin-top: 2px; font-size: 16px; font-weight: 500; color: var(--sd-soft); }
 .sdel .sd-pin.is-on { box-shadow: inset 0 0 0 2px var(--sd-line); }
+/* Endereço de quem já pediu (28/12) */
+.sd-saved { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin-top: 18px; padding: 16px; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--sd-gold); color: var(--sd-ivory); font-size: 17px; line-height: 1.3; }
+.sd-saved.is-on { box-shadow: inset 0 0 0 2px var(--sd-line); }
+.sd-saved > svg { margin-top: 2px; color: var(--sd-gold); }
+.sd-saved b { display: block; margin-top: 4px; font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.sd-saved span, .sd-saved small { display: block; font-size: 16px; color: var(--sd-soft); }
+.sd-saved button { grid-column: 1 / -1; margin-top: 10px; }
 .sd-hint { margin-top: 7px; font-size: 16px; color: var(--sd-soft); }
 .sd-pays { display: grid; gap: 10px; margin-top: 14px; }
 .sdel .sd-pays .sd-opt { display: flex; align-items: center; gap: 14px; width: 100%; padding: 15px 16px; font-size: 18px; font-weight: 700; line-height: 1.25; text-align: left; }

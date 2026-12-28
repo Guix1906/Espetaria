@@ -9,6 +9,7 @@ import type { MeatDoneness } from '../../../types/enums';
 import { LoyaltyNotice, type CashbackView } from '../../loyalty/LoyaltyNotice';
 import { goodPhoto, itemParts, pizzaBackground } from './art';
 import { Quantity } from './SandubaSheets';
+import type { SavedAddress } from './useSavedAddress';
 
 const HousePicker = lazyNamed(() => import('../../courier/HousePicker'), 'HousePicker');
 
@@ -95,6 +96,8 @@ interface CheckoutProps {
   tableMode: boolean; dinePayment: ReactNode;
   customer: Customer; saveCustomer: (patch: Partial<Customer>) => void; maskPhone: (raw: string) => string; validPhone: (phone: string) => boolean;
   zones: { name: string; fee: number }[];
+  /** Endereço de quem já pediu com este WhatsApp, resumido (o completo só a loja vê). */
+  saved?: SavedAddress | null; usingSaved?: boolean; onSaved?: (use: boolean) => void;
   payments: { id: DeliveryPaymentMethod; label: string; hint: string }[]; payment: DeliveryPaymentMethod; onPayment: (id: DeliveryPaymentMethod) => void; cashFields: ReactNode;
   /** Saldo de cashback do WhatsApp digitado (null = sem programa ou número incompleto). */
   cashback?: (CashbackView & { available: number; used: number; onToggle: () => void }) | null;
@@ -105,7 +108,7 @@ const MODE_ICON = { DELIVERY: Bike, PICKUP: ShoppingBag, DINE_IN: UtensilsCrosse
 const PAY_ICON: Record<string, typeof Bike> = { PIX: QrCode, DINHEIRO: Banknote };
 
 /** Finalização em uma tela só: como receber, dados, pagamento e resumo. */
-export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, modes, onMode, address, eta, tableMode, dinePayment, customer, saveCustomer, maskPhone, validPhone, zones, payments, payment, onPayment, cashFields, cashback, isOpen, sending, error, onBack, onSend }: CheckoutProps) {
+export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, modes, onMode, address, eta, tableMode, dinePayment, customer, saveCustomer, maskPhone, validPhone, zones, saved, usingSaved = false, onSaved, payments, payment, onPayment, cashFields, cashback, isOpen, sending, error, onBack, onSend }: CheckoutProps) {
   const [tried, setTried] = useState(false);
   const [picking, setPicking] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
@@ -113,7 +116,7 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
   const problems: Partial<Record<FieldKey, string>> = {};
   if (customer.name.trim().length < 2) problems.name = 'Escreva o seu nome.';
   if (!validPhone(customer.phone)) problems.phone = 'Confira o número com DDD.';
-  if (delivery) {
+  if (delivery && !usingSaved) {
     if (!zones.some((z) => z.name === customer.neighborhood)) problems.neighborhood = 'Escolha o bairro.';
     if (!customer.street.trim()) problems.street = 'Escreva a rua.';
     if (!customer.number.trim()) problems.number = 'Falta o número.';
@@ -159,7 +162,17 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
             {field('name', 'Seu nome', text('name', { autoComplete: 'name' }))}
             {field('phone', 'WhatsApp', <input id="pm-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(99) 99999-9999" maxLength={15} value={maskPhone(customer.phone)} onChange={(e) => saveCustomer({ phone: maskPhone(e.target.value) })} />,
               <><p className="sd-hint">{tableMode ? 'A equipe usa o nome e o WhatsApp para achar o seu pedido.' : 'A confirmação e o link para acompanhar chegam neste número.'}</p>{!tableMode && <LoyaltyNotice phone={customer.phone} />}</>)}
-            {delivery && (
+            {/* Quem já tem o endereço preenchido neste aparelho não precisa do resumido */}
+            {delivery && saved && (usingSaved || !customer.street.trim() || !customer.number.trim()) && (
+              <div role="status" className={`sd-saved ${usingSaved ? 'is-on' : ''}`}>
+                <MapPin className="sd-ic" aria-hidden="true" />
+                <p>{usingSaved ? 'Vamos entregar em' : 'Entregar no mesmo endereço?'}<b>{saved.street}</b><span>{saved.neighborhood}</span>
+                  <small>{usingSaved ? 'O endereço completo já está com a loja.' : 'Aparece resumido para proteger você.'}</small></p>
+                <button type="button" onClick={() => onSaved?.(!usingSaved)} className={usingSaved ? 'sd-ghost' : 'sd-gold'}>{usingSaved ? 'Usar outro endereço' : 'Entregar neste endereço'}</button>
+              </div>
+            )}
+            {delivery && usingSaved && field('courierNote', <>Recado para o entregador <i>(opcional)</i></>, text('courierNote', { autoComplete: 'off', maxLength: 140, placeholder: 'Ex.: campainha quebrada, ligar' }))}
+            {delivery && !usingSaved && (
               <>
                 {field('neighborhood', 'Bairro', <select id="pm-neighborhood" autoComplete="address-level3" value={customer.neighborhood} onChange={(e) => saveCustomer({ neighborhood: e.target.value })}>
                   <option value="">Escolha o bairro</option>

@@ -60,6 +60,8 @@ interface PlaceDeliveryOrderInput {
   notes?: string;
   /** "Quero usar meu cashback": valor mostrado ao cliente; o banco confere. */
   cashback?: number;
+  /** Sanduba: "Entregar neste endereço". O cardápio só tem o resumido; o banco preenche o completo pelo WhatsApp. */
+  savedAddress?: boolean;
 }
 
 interface PublicMenuProduct extends Product {
@@ -318,6 +320,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
         cash_change_for: input.cashChangeFor ?? null,
         notes: input.notes ?? null,
         ...(input.cashback ? { cashback: input.cashback } : {}),
+        ...(input.savedAddress ? { saved_address: true } : {}),
         idempotency_key: get().checkoutKey,
         items: cart.map((c) => ({ product_id: c.productId, quantity: c.quantity, doneness: c.doneness ?? null, notes: c.notes ?? null, pizza: c.product.pizza, extras: c.product.extras })),
       },

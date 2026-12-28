@@ -50,13 +50,18 @@ async function findCustomer(phone: string): Promise<Partial<StaffOrderForm> | nu
   const { data } = await supabase.from('delivery_orders')
     .select('customer_name, order_type, address_street, address_number, address_neighborhood, address_complement, address_reference')
     .in('phone', [phone, `55${phone}`]).order('created_at', { ascending: false }).limit(5);
-  const last = data?.find((o) => o.order_type === 'DELIVERY') ?? data?.[0];
+  const last = data?.find((o) => o.order_type === 'DELIVERY');
   if (last) {
     return { name: last.customer_name ?? '', street: last.address_street ?? '', number: last.address_number ?? '', neighborhood: last.address_neighborhood ?? '',
       complement: last.address_complement ?? '', reference: last.address_reference ?? '' };
   }
-  const { data: known } = await supabase.from('customers').select('name').eq('phone', phone).limit(1).maybeSingle();
-  return known?.name ? { name: known.name } : null;
+  // Quem pedia no sistema antigo (032): o último endereço de lá, até o primeiro pedido aqui
+  const mobile = fullMobile(phone);
+  const { data: old } = await supabase.from('customer_addresses').select('name, street, number, neighborhood, complement, reference').eq('phone', mobile).maybeSingle();
+  if (old) return { name: old.name ?? '', street: old.street, number: old.number, neighborhood: old.neighborhood ?? '', complement: old.complement ?? '', reference: old.reference ?? '' };
+  const { data: known } = await supabase.from('customers').select('name').eq('phone', mobile).limit(1).maybeSingle();
+  const name = data?.[0]?.customer_name || known?.name;
+  return name ? { name } : null;
 }
 
 /** Lançar no painel o pedido que chegou pelo WhatsApp: entrega, retirada ou consumo no local. */
@@ -118,7 +123,7 @@ export function StaffOrderDialog({
     const timer = window.setTimeout(() => {
       void findCustomer(phone).then((found) => {
         if (!alive || !found) return;
-        setKnown(found.street ? 'Cliente conhecido: confira o endereço.' : 'Cliente conhecido.');
+        setKnown(!found.street ? 'Cliente conhecido.' : found.neighborhood ? 'Cliente conhecido: confira o endereço.' : 'Cliente conhecido: confira o endereço e escolha o bairro.');
         setForm((f) => {
           // O apelido do WhatsApp dá lugar ao nome do cadastro; o que a atendente digitou fica
           const untouched = f.name.trim() === (initialCustomer?.name?.trim() ?? '');
