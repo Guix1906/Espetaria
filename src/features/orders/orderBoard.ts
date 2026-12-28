@@ -1,5 +1,5 @@
 import { orderKind } from '../../lib/deliveryStatus';
-import type { DeliveryOrder } from '../../types/domain';
+import type { DeliveryOrder, OrderItem, Tab } from '../../types/domain';
 
 /**
  * Quadro de pedidos das duas lojas (Sanduba 21/12, Sabor da Carne 27/12): Em produção → Prontos para entrega.
@@ -24,6 +24,21 @@ export const isReadyColumn = (status: DeliveryOrder['status']) => ['ready', 'out
 
 /** Ordem de chegada no quadro roxo: os novos entram embaixo e ninguém muda de lugar. */
 export const byReadyTime = (a: Pick<DeliveryOrder, 'ready_at' | 'created_at'>, b: Pick<DeliveryOrder, 'ready_at' | 'created_at'>) => (a.ready_at ?? a.created_at).localeCompare(b.ready_at ?? b.created_at);
+
+/**
+ * Sanduba (28/12, pedido do dono): pediu a conta (ou já pagou), o que foi pedido antes disso já foi servido e sai de
+ * "Em produção" sozinho. O que a mesa pedir depois da conta entra de novo na produção.
+ */
+export function servedByBill(item: Pick<OrderItem, 'created_at'>, tab: Pick<Tab, 'bill_requested_at' | 'payment_received_at'>, waitingBill: boolean): boolean {
+  const asked = [tab.bill_requested_at, tab.payment_received_at].filter((at): at is string => !!at).map((at) => Date.parse(at));
+  if (!asked.length) return waitingBill;
+  return Date.parse(item.created_at) <= Math.max(...asked);
+}
+
+export type TableNeed = 'received' | 'bill' | 'ready' | 'preparing' | 'none';
+const NEED_ORDER: Record<TableNeed, number> = { received: 0, bill: 1, ready: 2, preparing: 3, none: 3 };
+/** Coluna Mesas do Sanduba: quem precisa de alguém agora fica em cima (pagou, pediu a conta, item pronto); o resto por número. */
+export const byTableNeed = (a: { need: TableNeed; number: number }, b: { need: TableNeed; number: number }) => NEED_ORDER[a.need] - NEED_ORDER[b.need] || a.number - b.number;
 
 const REPEAT_MS = 700;
 const CONFIRM_AFTER_MS = 3000;

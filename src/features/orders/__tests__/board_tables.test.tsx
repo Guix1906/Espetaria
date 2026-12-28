@@ -12,24 +12,27 @@ const { useTableStore } = await import('../../../stores/useTableStore');
 const { useStaffNames } = await import('../../../lib/staffNames');
 const { computeDashboard } = await import('../../admin/dashboardMetrics');
 const { OrdersBoard } = await import('../OrdersBoard');
+const { byTableNeed, servedByBill } = await import('../orderBoard');
 
 const now = Date.now();
 const at = new Date(now - 5 * 60000).toISOString();
+const now2 = new Date(now - 60000).toISOString();
 const tab = (n: number, extra = {}) => ({ id: `tab-${n}`, table_id: `t-${n}`, status: 'OPEN', opened_at: at, customer_name: `Mesa ${n}`, ...extra }) as never;
 
 /** Mesa 1 com pedido na cozinha, mesa 2 já servida, mesa 3 aberta sem pedido. */
-function board(second = {}) {
+function board(second = {}, more: { orders?: object[]; items?: object[]; first?: object } = {}) {
   useTableStore.setState({
     tables: [1, 2, 3].map((number) => ({ id: `t-${number}`, number, status: 'OCUPADA' })) as never,
-    orders: [1, 2].map((n) => ({ id: `o-${n}`, tab_id: `tab-${n}`, created_at: at })) as never,
+    orders: [...[1, 2].map((n) => ({ id: `o-${n}`, order_number: n, tab_id: `tab-${n}`, created_at: at })), ...(more.orders ?? [])] as never,
     orderItems: [
       { id: 'i-1', order_id: 'o-1', product_name: 'Esfirra', quantity: 1, sector: brand.id === 'pontox' ? 'KITCHEN' : 'GRILL', status: 'RECEIVED', created_at: at },
       { id: 'i-2', order_id: 'o-2', product_name: 'Suco', quantity: 1, sector: 'KITCHEN', status: 'DELIVERED', created_at: at },
+      ...(more.items ?? []),
     ] as never,
   });
   // No servidor o zustand entrega o estado inicial: aponta para o atual
   Object.assign(useTableStore.getInitialState(), useTableStore.getState());
-  const html = renderToStaticMarkup(<FeedbackProvider><OrdersBoard now={now} openTabs={[tab(1), tab(2, second), tab(3)]} tabInfo={() => ({ ready: 0 })} activeDeliveries={[]} /></FeedbackProvider>);
+  const html = renderToStaticMarkup(<FeedbackProvider><OrdersBoard now={now} openTabs={[tab(1, more.first), tab(2, second), tab(3)]} tabInfo={() => ({ ready: 0 })} activeDeliveries={[]} /></FeedbackProvider>);
   const column = (name: string) => html.split('<section ').find((part) => part.startsWith(`aria-label="${name}"`)) ?? '';
   const mesas = (part: string) => [...part.matchAll(/Mesa 0?(\d)</g)].map((m) => Number(m[1]));
   return { production: column('Em produção'), tables: column('Mesas'), mesas: (part: string) => [...new Set(mesas(part))] };
@@ -47,13 +50,47 @@ describe('coluna Mesas do quadro', () => {
     expect(b.tables).not.toContain('Pronto para servir');
   });
 
+  it('Sanduba: um cartão por pedido, com o número do papel; Mesas não repete os itens', () => {
+    brand.id = 'pontox';
+    const b = board({}, {
+      orders: [{ id: 'o-9', order_number: 9, tab_id: 'tab-1', created_at: now2 }],
+      items: [{ id: 'i-9', order_id: 'o-9', product_name: 'Batata', quantity: 1, sector: 'KITCHEN', status: 'RECEIVED', created_at: now2 }],
+    });
+    expect(b.production.split('<li ').length - 1).toBe(2);
+    expect(b.production).toMatch(/Pedido 1[\s\S]*Esfirra[\s\S]*Pedido 9[\s\S]*Batata/);
+    expect(b.tables.split('<li ').length - 1).toBe(3);
+    expect(b.tables).not.toMatch(/Esfirra|Batata|Suco/);
+  });
+
+  it('Sanduba: pediu a conta, o que já foi servido sai da produção; o que pedir depois entra', () => {
+    brand.id = 'pontox';
+    const asked = new Date(now - 2 * 60000).toISOString();
+    expect(board({}, { first: { bill_requested_at: asked } }).production).not.toContain('Esfirra');
+    const b = board({}, {
+      first: { bill_requested_at: asked },
+      orders: [{ id: 'o-9', order_number: 9, tab_id: 'tab-1', created_at: now2 }],
+      items: [{ id: 'i-9', order_id: 'o-9', product_name: 'Batata', quantity: 1, sector: 'KITCHEN', status: 'RECEIVED', created_at: now2 }],
+    });
+    expect(b.production).toContain('Batata');
+    expect(b.production).not.toContain('Esfirra');
+    // Horário do banco (+00:00) e do aparelho (Z) valem igual; sem horário, vale a situação da mesa
+    expect(servedByBill({ created_at: '2026-12-28T22:00:00+00:00' }, { bill_requested_at: '2026-12-28T22:00:01.000Z' }, false)).toBe(true);
+    expect(servedByBill({ created_at: '2026-12-28T22:00:05+00:00' }, { bill_requested_at: '2026-12-28T22:00:01.000Z' }, true)).toBe(false);
+    expect(servedByBill({ created_at: at }, {}, true)).toBe(true);
+    expect(servedByBill({ created_at: at }, {}, false)).toBe(false);
+  });
+
+  it('Sanduba: em Mesas, quem precisa de alguém fica em cima; o resto por número', () => {
+    const rows = [{ need: 'preparing', number: 3 }, { need: 'none', number: 1 }, { need: 'ready', number: 9 }, { need: 'bill', number: 7 }, { need: 'received', number: 8 }] as const;
+    expect([...rows].sort(byTableNeed).map((r) => r.number)).toEqual([8, 7, 9, 1, 3]);
+  });
+
   it('garçom marcou que recebeu: não continua "Conta pedida"', () => {
     brand.id = 'pontox';
     useStaffNames.setState({ names: { 'g-1': 'Laice Souza' }, loadedAt: now });
     Object.assign(useStaffNames.getInitialState(), useStaffNames.getState());
     const b = board({ payment_received_by: 'g-1', payment_received_method: 'PIX' });
     expect(b.tables).toContain('Laice recebeu · PIX');
-    expect(b.tables).toContain('falta encerrar no caixa');
     expect(b.tables).toContain('Conferir e encerrar');
   });
 

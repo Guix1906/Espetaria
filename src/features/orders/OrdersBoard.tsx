@@ -1,4 +1,4 @@
-import { ArrowRight, Bike, ChefHat, Clock3, MapPin, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Bike, ChefHat, ChevronRight, Clock3, MapPin, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
@@ -6,22 +6,22 @@ import { StatusTag } from '../../components/ui/StatusTag';
 import { deliveryPaymentLabel, focusOrderKind, isDineInOrder, isPickupOrder, localOrderLabel } from '../../lib/deliveryStatus';
 import { etaMaxMinutes } from '../../lib/eta';
 import { formatElapsedMinutes } from '../../lib/formatters';
-import { tabCustomerName, tableLabel } from '../../lib/localTables';
+import { isLocalTable, tabCustomerName, tableLabel } from '../../lib/localTables';
 import { BRAND } from '../../lib/brand';
 import { METHOD_LABELS } from '../../lib/financeData';
-import { firstName, isTabInClosing, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
+import { firstName, isTabInClosing, orderAuthorLabel, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 import { isOnBoardProduction, SALON_PRODUCTION_MINUTES } from '../../lib/productionStatus';
 import { canCloseTabs } from '../../lib/tabPermissions';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useTableStore } from '../../stores/useTableStore';
-import type { DeliveryOrder, Tab } from '../../types/domain';
+import type { DeliveryOrder, Order, OrderItem, Tab } from '../../types/domain';
 import { useConfirmReceived } from '../cashier/confirmReceived';
 import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
-import { byReadyTime, deadline, isReadyColumn, orderStage, sendLabel } from './orderBoard';
+import { byReadyTime, byTableNeed, deadline, isReadyColumn, orderStage, sendLabel, servedByBill, type TableNeed } from './orderBoard';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700' },
@@ -114,7 +114,10 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const advance = useAdvanceDelivery();
   const confirmReceived = useConfirmReceived();
   const canClose = canCloseTabs(useAuthStore((s) => s.currentProfile.role));
-  const { names, me } = useStaffNameMap(openTabs.map((t) => t.payment_received_by));
+  // Sanduba (28/12, pedidos do dono): um cartão por pedido na produção e a coluna Mesas resumida, com toda mesa aberta
+  const sanduba = BRAND.id === 'pontox';
+  const openTabIds = new Set(openTabs.map((t) => t.id));
+  const { names, me } = useStaffNameMap(sanduba ? [...openTabs.map((t) => t.payment_received_by), ...orders.filter((o) => openTabIds.has(o.tab_id)).map((o) => o.created_by)] : []);
   const [search, setSearch] = useState('');
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSearchSlot(document.getElementById('overview-header-search')); }, []);
@@ -126,12 +129,15 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     const ids = new Set(tabOrders.map((o) => o.id));
     const items = orderItems.filter((i) => ids.has(i.order_id) && i.status !== 'CANCELLED');
     const table = tables.find((t) => t.id === tab.table_id);
-    const pending = items.filter((i) => isOnBoardProduction(i, table?.status === 'AGUARDANDO_CONTA', now));
+    const bill = table?.status === 'AGUARDANDO_CONTA';
+    const pending = items.filter((i) => isOnBoardProduction(i, bill, now) && !(sanduba && servedByBill(i, tab, bill)));
     const waiting = new Set(pending.map((i) => i.order_id));
     // O prazo conta do pedido mais antigo que ainda falta, não da abertura da mesa
     const since = tabOrders.filter((o) => waiting.has(o.id)).map((o) => o.created_at).sort()[0] ?? tab.opened_at;
     // Mesa com algo ainda por fazer fica na produção; servida ou com a conta pedida fica em Mesas
-    return { tab, table, items, pending, since, stage: pending.length ? 'production' as const : 'tables' as const, name: tabCustomerName(table, tab.customer_name) };
+    // Sanduba: cada pedido enviado é um cartão, igual ao papel da cozinha (o "pronto" de um não marca o outro)
+    const waitingOrders = tabOrders.filter((o) => waiting.has(o.id)).map((order) => ({ order, items: pending.filter((i) => i.order_id === order.id) }));
+    return { tab, table, items, pending, waitingOrders, since, stage: pending.length ? 'production' as const : 'tables' as const, name: tabCustomerName(table, tab.customer_name) };
   }).filter((r) => matches(tableLabel(r.table), r.name, ...r.items.map((i) => i.product_name)));
 
   const deliveries = activeDeliveries
@@ -141,12 +147,14 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const awaiting = inStage('awaiting');
   // Quem saiu não muda de lugar: se mudasse, outro botão pararia embaixo do dedo
   const ready = deliveries.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
-  // Sanduba (28/12, pedido do dono): Mesas mostra toda mesa aberta; a que está em preparo aparece também na produção
-  const allTables = BRAND.id === 'pontox';
-  const tableRows = allTables ? [...tabRows].sort((a, b) => (a.table?.number ?? 0) - (b.table?.number ?? 0)) : tabRows.filter((r) => r.stage === 'tables');
+  const tableRows = tabRows.filter((r) => r.stage === 'tables');
+  const needOf = (r: (typeof tabRows)[number]): TableNeed => (isTabInClosing(r.tab) ? 'received' : r.table?.status === 'AGUARDANDO_CONTA' ? 'bill' : tabInfo(r.tab).ready > 0 ? 'ready' : r.pending.length ? 'preparing' : 'none');
+  const summaryRows = sanduba ? tabRows.map((row) => ({ row, need: needOf(row), number: row.table?.number ?? 0 })).sort(byTableNeed) : [];
   const production = [
-    ...inStage('production').map((order) => ({ since: order.created_at, order, row: null })),
-    ...tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, order: null, row })),
+    ...inStage('production').map((order) => ({ since: order.created_at, card: () => orderCard(order, 'production') })),
+    ...(sanduba
+      ? tabRows.flatMap((row) => row.waitingOrders.map((w) => ({ since: w.order.created_at, card: () => tabOrderCard(row, w.order, w.items) })))
+      : tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, card: () => tabCard(row, 'production') }))),
   ].sort((a, b) => a.since.localeCompare(b.since));
 
   const openOrder = (o: DeliveryOrder) => (go ? () => { if (isDineInOrder(o)) focusOrderKind('DINE_IN'); go('delivery'); } : undefined);
@@ -188,12 +196,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const tabCard = (r: (typeof tabRows)[number], tone: BoardTone) => {
     const bill = r.table?.status === 'AGUARDANDO_CONTA';
     const info = tabInfo(r.tab);
-    // Garçom já recebeu do cliente (28/12: continuava "Conta pedida"): falta só o caixa encerrar
-    const received = BRAND.id === 'pontox' && isTabInClosing(r.tab)
-      ? [`${firstName(staffNameOf(r.tab.payment_received_by, names, me)) || 'Garçom'} recebeu`, r.tab.payment_received_method && (METHOD_LABELS[r.tab.payment_received_method] ?? r.tab.payment_received_method)].filter(Boolean).join(' · ')
-      : null;
-    const cooking = tone === 'production';
-    const preparing = !cooking && r.pending.length > 0;
+    const cooking = r.stage === 'production';
     return (
       <OrderTicket
         key={r.tab.id}
@@ -201,22 +204,67 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
         icon={UtensilsCrossed}
         title={tableLabel(r.table)}
         subtitle={r.name ?? 'Salão'}
-        since={preparing ? r.tab.opened_at : r.since}
+        since={r.since}
         items={cooking ? r.pending : r.items}
         onOpen={openTable(r.tab, bill)}
-        limit={cooking ? { minutes: BRAND.id === 'pontox' ? etaMaxMinutes(settings, true) : SALON_PRODUCTION_MINUTES, now } : undefined}
+        limit={cooking ? { minutes: SALON_PRODUCTION_MINUTES, now } : undefined}
         footer={cooking ? undefined : <>
-          <StatusTag kind={received ? 'ready' : bill ? 'bill' : info.ready > 0 ? 'ready' : preparing ? 'preparing' : 'occupied'}>{received ?? (bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : preparing ? 'Em preparo' : r.items.length ? 'Consumindo' : 'Sem pedido')}</StatusTag>
-          <span>{received ? 'falta encerrar no caixa' : `aberta há ${formatElapsedMinutes(r.tab.opened_at, now)}`}</span>
+          <StatusTag kind={bill ? 'bill' : info.ready > 0 ? 'ready' : 'occupied'}>{bill ? 'Conta pedida' : info.ready > 0 ? `${info.ready} para levar à mesa` : r.items.length ? 'Consumindo' : 'Sem pedido'}</StatusTag>
+          <span>aberta há {formatElapsedMinutes(r.tab.opened_at, now)}</span>
         </>}
         action={cooking ? { label: 'Pronto para servir', run: () => {
           r.pending.forEach((i) => updateOrderItemStatus(i.id, 'READY'));
           notify(`${tableLabel(r.table)}: pedido pronto para levar.`, 'success');
-        } } : received && canClose && r.table ? {
-          // O garçom já recebeu: a operadora confere e encerra (conta que mudou abre o caixa)
-          label: 'Conferir e encerrar', done: true, run: () => void confirmReceived(r.table!, r.tab, names, openTable(r.tab, true)),
-        } : undefined}
+        } } : undefined}
       />
+    );
+  };
+
+  /** Sanduba: um pedido da mesa na produção, com o número que está no papel da cozinha. */
+  const tabOrderCard = (r: (typeof tabRows)[number], order: Order, items: OrderItem[]) => (
+    <OrderTicket
+      key={order.id}
+      tone="production"
+      icon={UtensilsCrossed}
+      title={tableLabel(r.table)}
+      subtitle={[`Pedido ${order.order_number}`, r.name, firstName(orderAuthorLabel(order, names, me))].filter(Boolean).join(' · ')}
+      since={order.created_at}
+      items={items}
+      onOpen={openTable(r.tab, false)}
+      limit={{ minutes: etaMaxMinutes(settings, true), now }}
+      action={{ label: 'Pronto para servir', run: () => {
+        items.forEach((i) => updateOrderItemStatus(i.id, 'READY'));
+        notify(`${tableLabel(r.table)}: pedido ${order.order_number} pronto para levar.`, 'success');
+      } }}
+    />
+  );
+
+  /** Sanduba: mesa em uma linha (número, situação e tempo). Tocar abre a conta. */
+  const tableSummary = ({ row: r, need }: (typeof summaryRows)[number]) => {
+    const local = isLocalTable(r.table);
+    // O garçom recebeu e a conta mudou depois (senão a mesa já teria fechado sozinha): a operadora confere
+    const received = need === 'received'
+      ? [`${firstName(staffNameOf(r.tab.payment_received_by, names, me)) || 'Garçom'} recebeu`, r.tab.payment_received_method && (METHOD_LABELS[r.tab.payment_received_method] ?? r.tab.payment_received_method)].filter(Boolean).join(' · ')
+      : null;
+    const label = received ?? (need === 'bill' ? 'Conta pedida' : need === 'ready' ? `${tabInfo(r.tab).ready} para levar` : need === 'preparing' ? 'Em preparo' : r.items.length ? 'Consumindo' : 'Sem pedido');
+    const open = openTable(r.tab, need === 'received' || need === 'bill');
+    return (
+      <li key={r.tab.id} className={`overflow-hidden rounded-lg border-l-[6px] bg-surface shadow-card ${BOARD_TONES.neutral.accent}`}>
+        <button type="button" onClick={open} disabled={!open} className="flex min-h-[52px] w-full items-center gap-2 px-3 py-2 text-left enabled:hover:bg-surface-soft">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-lg font-bold leading-tight text-ink">{local ? r.name ?? 'Consumo local' : tableLabel(r.table)}</span>
+            {(local || r.name) && <span className="block truncate text-sm text-ink-secondary">{local ? 'Consumo local' : r.name}</span>}
+          </span>
+          <StatusTag kind={need === 'received' || need === 'ready' ? 'ready' : need === 'bill' ? 'bill' : need === 'preparing' ? 'preparing' : 'occupied'}>{label}</StatusTag>
+          <span className="w-[4.25rem] shrink-0 text-right font-mono text-sm font-semibold text-ink-secondary">{formatElapsedMinutes(r.tab.opened_at, now)}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+        </button>
+        {received && canClose && r.table && (
+          <div className="px-3 pb-3">
+            <button type="button" onClick={() => void confirmReceived(r.table!, r.tab, names, open)} className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-3 text-base font-bold text-white transition-colors hover:bg-emerald-800">Conferir e encerrar</button>
+          </div>
+        )}
+      </li>
     );
   };
 
@@ -242,13 +290,13 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <BoardColumn height={HEIGHT} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.'}>
-          {production.map((p) => (p.order ? orderCard(p.order, 'production') : p.row && tabCard(p.row, 'production')))}
+          {production.map((p) => p.card())}
         </BoardColumn>
         <BoardColumn height={HEIGHT} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
           {ready.map((o) => orderCard(o, 'ready'))}
         </BoardColumn>
-        <BoardColumn height={HEIGHT} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={tableRows.length} empty={term ? 'Nada encontrado aqui.' : allTables ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
-          {tableRows.map((r) => tabCard(r, 'neutral'))}
+        <BoardColumn height={HEIGHT} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={sanduba ? summaryRows.length : tableRows.length} empty={term ? 'Nada encontrado aqui.' : sanduba ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
+          {sanduba ? summaryRows.map(tableSummary) : tableRows.map((r) => tabCard(r, 'neutral'))}
         </BoardColumn>
       </div>
     </div>
