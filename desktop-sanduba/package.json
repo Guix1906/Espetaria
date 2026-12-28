@@ -1,7 +1,7 @@
 {
   "name": "sanduba-do-del-desktop",
   "productName": "Sanduba do Del",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Sanduba do Del para o PC da loja: sistema e WhatsApp Web na mesma janela com botão de lançar pedido",
   "author": "Sanduba do Del",
   "main": "main.js",

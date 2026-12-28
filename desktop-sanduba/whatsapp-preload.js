@@ -24,6 +24,23 @@ function normalizeBrPhone(raw) {
   return digits.slice(0, 11);
 }
 
+// Extrai telefone brasileiro mesmo dentro de texto maior (com ou sem +55, DDD e hífen)
+const BR_PHONE_REGEX = /(?:\+?55[\s.\-()]*)?(?:\(?\d{2}\)?[\s.\-]*)?(?:9[\s.\-]?)?\d{4}[\s.\-]+\d{4}\b/;
+const BR_PHONE_COMPACT_REGEX = /\b55(\d{10,11})\b/;
+
+function extractPhoneFromText(raw) {
+  const cleaned = cleanStr(raw);
+  if (!cleaned) return '';
+  const m = cleaned.match(BR_PHONE_REGEX);
+  if (m) {
+    const digits = m[0].replace(/\D/g, '');
+    if (digits.length >= 10) return normalizeBrPhone(digits);
+  }
+  const c = cleaned.match(BR_PHONE_COMPACT_REGEX);
+  if (c) return normalizeBrPhone(c[1]);
+  return '';
+}
+
 function findPhoneInElements(root) {
   if (!root) return '';
   // Links tel:
@@ -32,31 +49,52 @@ function findPhoneInElements(root) {
     const href = (telLink.getAttribute('href') || '').replace(/^tel:/i, '');
     if (isPhoneLike(href)) return normalizeBrPhone(href);
   }
-  // Qualquer span/div/button/h2 com texto no formato de telefone (+55 99 98409-9309 etc.)
-  const nodes = root.querySelectorAll('span[dir="auto"], span[title], button, h2, div[role="button"] span');
+  // Primeiro tenta elementos curtos (evita confundir com texto de mensagens)
+  const nodes = root.querySelectorAll('span[dir="auto"], span[title], button, h2, h1, div[role="button"] span, span.selectable-text');
   for (const el of nodes) {
-    // Ignora elementos grandes com muito texto misturado
     const text = cleanStr(el.getAttribute('title') || el.textContent || '');
-    if (!text || text.length > 32) continue;
+    if (!text || text.length > 36) continue;
     if (isPhoneLike(text)) return normalizeBrPhone(text);
+    const extracted = extractPhoneFromText(text);
+    if (extracted) return extracted;
   }
-  return '';
+  // Fallback: texto completo do elemento (útil para header ou drawer)
+  return extractPhoneFromText(root.innerText || root.textContent || '');
 }
 
-function readSideDrawerPhone() {
+function getRightDrawerElements() {
+  const results = [];
   const selectors = [
     '[data-testid="contact-info-drawer"]',
     'div[data-animate-modal-popup="true"]',
+    'span[data-testid="drawer-right"]',
     'section',
     'aside',
+    '[role="region"]',
   ];
   for (const sel of selectors) {
-    const panels = document.querySelectorAll(sel);
-    for (const panel of panels) {
-      // Não confunde com a lista de conversas da esquerda (#pane-side)
-      if (panel.id === 'pane-side' || panel.closest('#pane-side')) continue;
-      if (panel.closest('#main')) continue;
-      const found = findPhoneInElements(panel);
+    const els = document.querySelectorAll(sel);
+    for (const el of els) {
+      if (el.id === 'pane-side' || el.closest('#pane-side')) continue;
+      if (el.id === 'main' || el.closest('#main')) continue;
+      if (el.id === 'sanduba-wa-order-rail') continue;
+      results.push(el);
+    }
+  }
+  return results;
+}
+
+function readSideDrawerPhone() {
+  for (const panel of getRightDrawerElements()) {
+    const found = findPhoneInElements(panel);
+    if (found) return found;
+  }
+  // Último fallback: varre o texto de qualquer painel visível à direita do #main
+  const main = document.querySelector('#main');
+  if (main && main.parentElement) {
+    for (const sibling of main.parentElement.children) {
+      if (sibling === main || sibling.id === 'pane-side' || sibling.contains(main)) continue;
+      const found = findPhoneInElements(sibling);
       if (found) return found;
     }
   }
@@ -65,10 +103,12 @@ function readSideDrawerPhone() {
 
 function findDrawerCloseButton() {
   const candidates = document.querySelectorAll(
-    '[data-testid="btn-closer-drawer"], button[aria-label="Fechar"], div[role="button"][aria-label="Fechar"], button[aria-label="Close"]',
+    '[data-testid="btn-closer-drawer"], button[aria-label="Fechar"], div[role="button"][aria-label="Fechar"], button[aria-label="Close"], span[data-icon="x"]',
   );
   for (const el of candidates) {
-    if (!el.closest('#main') && !el.closest('#pane-side')) return el;
+    if (!el.closest('#main') && !el.closest('#pane-side')) {
+      return el.closest('button, div[role="button"]') || el;
+    }
   }
   return null;
 }
@@ -120,8 +160,9 @@ function readActiveChatCustomerSync() {
         if (!m) continue;
         const sender = cleanStr(m[1]);
         if (!sender || STATUS_WORDS.test(sender)) continue;
-        if (isPhoneLike(sender)) {
-          if (!phone) phone = normalizeBrPhone(sender);
+        const extracted = extractPhoneFromText(sender);
+        if (isPhoneLike(sender) || extracted) {
+          if (!phone) phone = extracted || normalizeBrPhone(sender);
         } else if (!name) {
           name = sender;
         }
@@ -144,7 +185,7 @@ function readActiveChatCustomerSync() {
   return { name, phone };
 }
 
-/** Se o número não estava visível (ex.: contato salvo / @lid), abre rapidinho "Dados do contato" e lê o número. */
+/** Se o número não estava visível (contato salvo / @lid), abre rapidinho "Dados do contato" e lê o número. */
 async function readActiveChatCustomer() {
   const result = readActiveChatCustomerSync();
   if (result.phone) return result;
@@ -152,12 +193,13 @@ async function readActiveChatCustomer() {
   const headerClickTarget =
     document.querySelector('#main header [data-testid="conversation-info-header"]') ||
     document.querySelector('#main header [data-testid="conversation-info-header-chat-title"]') ||
+    document.querySelector('#main header span[dir="auto"]') ||
     document.querySelector('#main header div[role="button"]');
 
   if (headerClickTarget) {
     const alreadyHadClose = Boolean(findDrawerCloseButton());
     headerClickTarget.click();
-    for (let attempt = 0; attempt < 12; attempt += 1) {
+    for (let attempt = 0; attempt < 15; attempt += 1) {
       await new Promise((r) => setTimeout(r, 80));
       const found = readSideDrawerPhone();
       if (found) {
@@ -174,8 +216,19 @@ async function readActiveChatCustomer() {
   return result;
 }
 
+function updateRailVisibility() {
+  const rail = document.getElementById('sanduba-wa-order-rail');
+  if (!rail) return;
+  const hasOpenChat = Boolean(document.querySelector('#main footer, #main [contenteditable="true"], #main header'));
+  rail.style.display = hasOpenChat ? 'flex' : 'none';
+}
+
 function mountOrderButton() {
-  if (!document.body || document.getElementById('sanduba-wa-order-rail')) return;
+  if (!document.body) return;
+  if (document.getElementById('sanduba-wa-order-rail')) {
+    updateRailVisibility();
+    return;
+  }
 
   const rail = document.createElement('div');
   rail.id = 'sanduba-wa-order-rail';
@@ -183,7 +236,7 @@ function mountOrderButton() {
   rail.style.right = '18px';
   rail.style.bottom = '76px';
   rail.style.zIndex = '2147483647';
-  rail.style.display = 'flex';
+  rail.style.display = 'none';
   rail.style.flexDirection = 'column';
   rail.style.alignItems = 'flex-end';
   rail.style.fontFamily = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -278,6 +331,7 @@ function mountOrderButton() {
 
   rail.appendChild(btn);
   document.body.appendChild(rail);
+  updateRailVisibility();
 }
 
 if (document.readyState === 'loading') {
@@ -286,10 +340,13 @@ if (document.readyState === 'loading') {
   mountOrderButton();
 }
 
-// Garante que o botão continue visível se o WhatsApp Web recriar o body
+// Mantém o botão visível só quando houver uma conversa aberta
 const observer = new MutationObserver(() => {
-  if (document.body && !document.getElementById('sanduba-wa-order-rail')) {
+  if (!document.body) return;
+  if (!document.getElementById('sanduba-wa-order-rail')) {
     mountOrderButton();
+  } else {
+    updateRailVisibility();
   }
 });
 observer.observe(document.documentElement, { childList: true, subtree: true });
