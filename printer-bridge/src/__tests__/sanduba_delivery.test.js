@@ -86,7 +86,7 @@ describe('cupom da cozinha no Sanduba', () => {
   it('mesa: itens, ponto da carne e observação; sem preço', () => {
     const t = text(table());
     for (const part of ['MESA 7', 'PEDIDO 12', 'Garçom: Lucas', '1x Texas', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x Pizza Grande', '1/2 Lampião', '1/2 Churrasco', '3 itens']) expect(t).toContain(part);
-    expect(t).not.toMatch(/R\$|LOGO/);
+    expect(t).not.toMatch(/R\$/);
   });
 
   it('consumo local: nome do cliente, sem "Administrador" nem "QR da mesa"', () => {
@@ -97,7 +97,7 @@ describe('cupom da cozinha no Sanduba', () => {
     expect(t).toMatch(/LOGO/);
     expect(t).toMatch(/CLIENTE\s+Maria/);
     expect(t).toContain('ITENS DO PEDIDO');
-    expect(text(table({ table_number: 7 }))).not.toMatch(/LOGO/);
+    expect(text(table({ table_number: 7 }))).toMatch(/LOGO/);
     expect(t).not.toMatch(/Administrador|QR DA MESA|MESA 901/);
   });
 

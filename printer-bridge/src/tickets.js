@@ -123,6 +123,11 @@ export function buildTicket(job, config) {
     return r;
   }
 
+  if (config.logo && job.kind === 'CANCEL') {
+    brandedCancelTicket(r, job, config);
+    return r;
+  }
+
   if (config.logo && job.kind === 'BILL') {
     brandedBillTicket(r, job, config);
     return r;
@@ -266,35 +271,16 @@ function reprintMark(r, job) {
   if (job.reprint_reason) r.line(job.reprint_reason);
 }
 
-/** Cozinha do Sanduba: de onde é o pedido, o número e os itens com ponto e observação em destaque. Sem preço nem endereço. */
-export function brandedKitchenTicket(r, job, config, tpl = {}) {
-  const payload = job.payload || {};
-  const local = isLocalTableJob(job) || (job.origin === 'DELIVERY' && isDineIn(job));
-  const where = local ? 'CONSUMO LOCAL' : job.origin !== 'DELIVERY' ? `MESA ${job.table_number ?? '-'}` : isPickup(job) ? 'RETIRADA' : 'ENTREGA';
-  const note = String(payload.order_notes || '').trim();
-  const byCustomer = /^(PEDIDO DO CLIENTE|CARDÁPIO ·)/i.test(note);
-
+/** Topo de todo cupom do Sanduba: a logo (pedido do dono, 28/12) e, se for o caso, o aviso de 2ª via. */
+function brandTop(r, job, config) {
+  r.align('center');
+  if (config.logo) r.image(config.logo);
   reprintMark(r, job);
-  const name = job.delivery?.customer_name || job.customer_name;
-  // Consumo no local só tem este papel (não sai a via do cliente): vai com a logo e o mesmo topo do cupom de entrega (26/12)
-  if (isLocalTableJob(job)) {
-    r.align('center');
-    if (config.logo) r.image(config.logo);
-    strip(r, where);
-    r.align('center').size(4).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(5).line(formatDateFull(job.created_at));
-    r.size(1).align('left').divider('=');
-    r.line('CLIENTE').size(4).bold().line(name || 'Cliente').bold(false).size(1).feed(1);
-    r.pair('ITENS DO PEDIDO', SECTOR_TITLES[job.sector] || 'COZINHA').divider();
-  } else {
-    r.align('left').size(1).pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.delivery?.created_at || job.created_at).replace(',', ''));
-    strip(r, where);
-    r.align('center').size(4).bold().line(`PEDIDO ${job.order_number}`);
-    if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
-    else r.bold(false).size(5).line(byCustomer ? 'Pedido pelo celular do cliente' : payload.waiter ? `Garçom: ${payload.waiter}` : '');
-    r.size(1).align('left').divider('=');
-  }
+  return r.align('center');
+}
 
-  const items = job.items || [];
+/** Itens para a cozinha, com sabores, adicionais, ponto e observação em destaque. */
+function kitchenItems(r, items) {
   items.forEach((item, index) => {
     r.size(4).bold().line(`${item.quantity}x ${itemTitle(item.name)}`).size(5);
     for (const flavor of pizzaParts(item.name).flavors) r.line(`     ${flavor}`);
@@ -305,9 +291,58 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
     r.bold(false).size(1);
     if (index < items.length - 1) r.divider();
   });
+}
+
+/** Cancelamento no Sanduba (28/12): mesmo visual dos outros cupons, com CANCELADO bem grande. */
+export function brandedCancelTicket(r, job, config) {
+  const local = isLocalTableJob(job) || (job.origin === 'DELIVERY' && isDineIn(job));
+  const where = local ? 'CONSUMO LOCAL' : job.origin !== 'DELIVERY' ? `MESA ${job.table_number ?? '-'}` : isPickup(job) ? 'RETIRADA' : 'ENTREGA';
+  brandTop(r, job, config);
+  r.banner('CANCELADO', { size: 2 });
+  r.align('center').size(2).bold().line(where).size(4).line(`PEDIDO ${job.order_number}`).bold(false);
+  const name = job.delivery?.customer_name || job.customer_name;
+  if (name && (local || job.origin === 'DELIVERY')) r.size(5).line(name);
+  r.size(1).align('left').pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.created_at).replace(',', '')).divider('=');
+  r.size(5).bold().line('NÃO PREPARAR / RETIRAR:').bold(false).size(1).feed(1);
+  kitchenItems(r, job.items || []);
+  r.divider('=');
+  if (job.payload?.reason) r.size(5).bold().line(`Motivo: ${job.payload.reason}`).bold(false).size(1);
+  r.feed(2).cut();
+}
+
+/** Cozinha do Sanduba: de onde é o pedido, o número e os itens com ponto e observação em destaque. Sem preço nem endereço. */
+export function brandedKitchenTicket(r, job, config, tpl = {}) {
+  const payload = job.payload || {};
+  const local = isLocalTableJob(job) || (job.origin === 'DELIVERY' && isDineIn(job));
+  const where = local ? 'CONSUMO LOCAL' : job.origin !== 'DELIVERY' ? `MESA ${job.table_number ?? '-'}` : isPickup(job) ? 'RETIRADA' : 'ENTREGA';
+  const note = String(payload.order_notes || '').trim();
+  const byCustomer = /^(PEDIDO DO CLIENTE|CARDÁPIO ·)/i.test(note);
+  // A 2ª via da mesa junta todos os pedidos dela: não tem um número só (o banco manda o da mesa)
+  const wholeTable = !!job.is_reprint && /^2ª VIA DE PRODUÇÃO/i.test(note);
+
+  brandTop(r, job, config);
+  const name = job.delivery?.customer_name || job.customer_name;
+  // Consumo no local só tem este papel (não sai a via do cliente): vai com o mesmo topo do cupom de entrega (26/12)
+  if (isLocalTableJob(job)) {
+    strip(r, where);
+    r.align('center').size(4).bold().line(wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`).bold(false).size(5).line(formatDateFull(job.created_at));
+    r.size(1).align('left').divider('=');
+    r.line('CLIENTE').size(4).bold().line(name || 'Cliente').bold(false).size(1).feed(1);
+    r.pair('ITENS DO PEDIDO', SECTOR_TITLES[job.sector] || 'COZINHA').divider();
+  } else {
+    r.align('left').size(1).pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.delivery?.created_at || job.created_at).replace(',', ''));
+    strip(r, where);
+    r.align('center').size(4).bold().line(wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`);
+    if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
+    else r.bold(false).size(5).line(byCustomer ? 'Pedido pelo celular do cliente' : payload.waiter ? `Garçom: ${payload.waiter}` : '');
+    r.size(1).align('left').divider('=');
+  }
+
+  const items = job.items || [];
+  kitchenItems(r, items);
   r.divider('=');
   // Em entrega/retirada a observação do pedido é recado para o motoboy (sai no cupom do cliente)
-  if (note && job.origin !== 'DELIVERY' && !SYSTEM_NOTE.test(note)) r.size(5).bold().line(`OBS DO PEDIDO: ${note.toUpperCase()}`).bold(false).size(1).divider('=');
+  if (note && !wholeTable && job.origin !== 'DELIVERY' && !SYSTEM_NOTE.test(note)) r.size(5).bold().line(`OBS DO PEDIDO: ${note.toUpperCase()}`).bold(false).size(1).divider('=');
   const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   r.align('center').line(`${total} ${total === 1 ? 'item' : 'itens'}`).align('left');
   if (tpl.beep || config.beepOnOrder) r.beep();
@@ -331,9 +366,7 @@ export function brandedCustomerTicket(r, job, config) {
   const dineIn = isDineIn({ ...job, delivery: d });
   const small = (title) => r.align('left').size(1).line(title);
 
-  reprintMark(r, job);
-  r.align('center');
-  if (config.logo) r.image(config.logo);
+  brandTop(r, job, config);
   strip(r, dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA NA LOJA' : 'PARA ENTREGA');
   r.align('center').size(4).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(5);
   const createdAt = d.created_at || job.created_at;
@@ -405,9 +438,7 @@ export function brandedBillTicket(r, job, config) {
   const num = (v) => Number(v || 0);
   const money = (v) => num(v).toFixed(2).replace('.', ',');
 
-  reprintMark(r, job);
-  r.align('center');
-  if (config.logo) r.image(config.logo);
+  brandTop(r, job, config);
   strip(r, isLocalTableJob(job) ? 'CONSUMO LOCAL' : `CONTA DA MESA ${job.table_number ?? '-'}`);
   r.align('center').size(1).line('Confira os itens antes de pagar').line(formatDateFull(job.created_at));
   r.align('left').divider('=');
