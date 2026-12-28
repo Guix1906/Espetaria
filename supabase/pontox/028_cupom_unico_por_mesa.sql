@@ -1,4 +1,7 @@
 -- 028 (28/12, pedido do dono, SÓ no Sanduba): o mesmo pedido da mesa sai em UM papel.
+-- ATUALIZAÇÃO (28/12, mesma noite): o dono preferiu o cupom NA HORA para não atrasar a produção; c_wait = 0.
+-- Dois envios = dois papéis; só se juntam quando a impressora ainda não pegou o primeiro (parada ou sem internet).
+-- Como era com a espera de 40 s:
 -- Caso real: Mesa 1 mandou a esfirra às 18:52:06 e o suco às 18:52:29 e saíram dois cupons.
 -- O cupom da mesa espera 40 s depois do último envio (no máximo 50 s desde o primeiro); o que a mesma
 -- mesa mandar nesse tempo entra no mesmo papel. O máximo fica abaixo de 1 min para não acender
@@ -14,7 +17,7 @@ CREATE OR REPLACE FUNCTION pontox.trg_enqueue_order_prints()
  SET search_path TO 'pontox', 'extensions'
 AS $function$
 DECLARE
-    c_wait CONSTANT INTERVAL := INTERVAL '40 seconds';
+    c_wait CONSTANT INTERVAL := INTERVAL '0 seconds'; -- sai na hora (pedido do dono, 28/12 à noite; era 40 s)
     c_max  CONSTANT INTERVAL := INTERVAL '50 seconds';
     v_table_number INT;
     v_customer TEXT;
