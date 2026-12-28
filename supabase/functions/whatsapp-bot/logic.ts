@@ -42,6 +42,8 @@ export function resolveBotSettings(saved: Partial<BotSettings> | null | undefine
 export const OPENS_AT = 18;
 export const CLOSES_AT = 23;
 export const CLOSED_WEEKDAY = 3;
+/** Dias avulsos sem atendimento, só da Sabor da Carne (AAAA-MM-DD). Manter igual no site, no robô (whatsapp-bot/logic.ts) e no banco (delivery_hours_open). */
+export const CLOSED_DATES: string[] = ['2026-12-31', '2027-01-01'];
 export const WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 /**
@@ -82,6 +84,12 @@ export function getBrasiliaDateParts(date: Date = new Date()): {
   return { year, month, day, dayOfWeek, hour, minute, dateKey };
 }
 
+/** Dia sem atendimento: folga da semana ou data avulsa de CLOSED_DATES. */
+export function isClosedDay(date: Date): boolean {
+  const parts = getBrasiliaDateParts(date);
+  return parts.dayOfWeek === CLOSED_WEEKDAY || CLOSED_DATES.includes(parts.dateKey);
+}
+
 /** Data no formato do banco (AAAA-MM-DD), em horário oficial de Brasília. */
 export function localDateKey(now: Date): string {
   return getBrasiliaDateParts(now).dateKey;
@@ -99,7 +107,7 @@ export function isOverrideActive(now: Date, overrideDate?: string | null): boole
 export function isWithinStoreHours(now: Date, overrideDate?: string | null): boolean {
   const parts = getBrasiliaDateParts(now);
   if (overrideDate && overrideDate === parts.dateKey) return true;
-  return parts.dayOfWeek !== CLOSED_WEEKDAY && parts.hour >= OPENS_AT && parts.hour < CLOSES_AT;
+  return !isClosedDay(now) && parts.hour >= OPENS_AT && parts.hour < CLOSES_AT;
 }
 
 /**
@@ -116,13 +124,15 @@ export function storeClosedText(now: Date): string {
   const parts = getBrasiliaDateParts(now);
   const day = parts.dayOfWeek;
   const hour = parts.hour;
-  if (day !== CLOSED_WEEKDAY) {
+  if (!isClosedDay(now)) {
     if (hour < OPENS_AT) return `abre hoje às ${OPENS_AT}h`;
     if (hour < CLOSES_AT) return `atendimento hoje até ${CLOSES_AT}h`;
   }
-  const tomorrow = (day + 1) % 7;
-  if (tomorrow === CLOSED_WEEKDAY) return `abre ${WEEKDAY_NAMES[(tomorrow + 1) % 7]} às ${OPENS_AT}h`;
-  return `abre amanhã às ${OPENS_AT}h`;
+  // Próximo dia que abre, pulando a folga da semana e os dias fechados avulsos
+  let ahead = 1;
+  while (ahead < 14 && isClosedDay(new Date(now.getTime() + ahead * 86_400_000))) ahead += 1;
+  if (ahead === 1) return `abre amanhã às ${OPENS_AT}h`;
+  return `abre ${WEEKDAY_NAMES[(day + ahead) % 7]} às ${OPENS_AT}h`;
 }
 
 // ---------------------------------------------------------------------------
@@ -433,6 +443,11 @@ export function buildContextBlock(store: StoreData, orders: CustomerOrder[], app
   if (store.phone) lines.push(`Telefone: ${store.phone}`);
   lines.push(`Agora: ${now} (horário de Brasília)`);
   lines.push('Horário oficial de atendimento: das 18h às 23h (horário de Brasília), fechado às quartas.');
+  const today = localDateKey(store.now);
+  const closedDates = CLOSED_DATES.filter((d) => d >= today);
+  if (closedDates.length) {
+    lines.push(`ATENÇÃO, dias sem atendimento (loja toda fechada, vale mais que o horário normal): ${closedDates.map((d) => d.split('-').reverse().join('/')).join(' e ')}.`);
+  }
   lines.push(`Pedidos pelo cardápio digital: ${store.isOpen ? 'ABERTO agora' : `FECHADO no momento (${storeClosedText(store.now)})`}`);
   if (store.menuUrl) lines.push(`Link do cardápio digital: ${store.menuUrl}`);
   if (store.pixKey) lines.push(`Chave PIX: ${store.pixKey}`);

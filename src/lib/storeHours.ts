@@ -6,6 +6,8 @@ export const CLOSES_AT = BRAND.id === 'pontox' ? 23.5 : 23;
 /** 23.5 → "23h30". */
 export const hourLabel = (hour: number) => `${Math.floor(hour)}h${hour % 1 ? String(Math.round((hour % 1) * 60)).padStart(2, '0') : ''}`;
 export const CLOSED_WEEKDAY = BRAND.id === 'pontox' ? 4 : 3;
+/** Dias avulsos sem atendimento, só da Sabor da Carne (AAAA-MM-DD). Manter igual no site, no robô (whatsapp-bot/logic.ts) e no banco (delivery_hours_open). */
+export const CLOSED_DATES: string[] = BRAND.id === 'pontox' ? [] : ['2026-12-31', '2027-01-01'];
 export const WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 /**
@@ -44,6 +46,12 @@ export function getBrasiliaDateParts(date: Date = new Date()): {
   const p = (n: number) => String(n).padStart(2, '0');
   const dateKey = `${year}-${p(month)}-${p(day)}`;
   return { year, month, day, dayOfWeek, hour, minute, dateKey };
+}
+
+/** Dia sem atendimento: folga da semana ou data avulsa de CLOSED_DATES. */
+export function isClosedDay(date: Date): boolean {
+  const parts = getBrasiliaDateParts(date);
+  return parts.dayOfWeek === CLOSED_WEEKDAY || CLOSED_DATES.includes(parts.dateKey);
 }
 
 /** Data no formato do banco (AAAA-MM-DD), em horário oficial de Brasília. */
@@ -88,7 +96,7 @@ export function isWithinStoreHours(
   if (isDeliveryManuallyClosed(now, cutoffTime, settingsUpdatedAt)) return false;
   const parts = getBrasiliaDateParts(now);
   if (overrideDate && overrideDate === parts.dateKey) return true;
-  return parts.dayOfWeek !== CLOSED_WEEKDAY && parts.hour >= OPENS_AT && parts.hour + parts.minute / 60 < CLOSES_AT;
+  return !isClosedDay(now) && parts.hour >= OPENS_AT && parts.hour + parts.minute / 60 < CLOSES_AT;
 }
 
 /**
@@ -118,11 +126,13 @@ export function storeClosedText(
   const parts = getBrasiliaDateParts(now);
   const day = parts.dayOfWeek;
   const hour = parts.hour + parts.minute / 60;
-  if (day !== CLOSED_WEEKDAY) {
+  if (!isClosedDay(now)) {
     if (hour < OPENS_AT) return `abre hoje às ${OPENS_AT}h`;
     if (hour < CLOSES_AT) return `atendimento hoje até ${hourLabel(CLOSES_AT)}`;
   }
-  const tomorrow = (day + 1) % 7;
-  if (tomorrow === CLOSED_WEEKDAY) return `abre ${WEEKDAY_NAMES[(tomorrow + 1) % 7]} às ${OPENS_AT}h`;
-  return `abre amanhã às ${OPENS_AT}h`;
+  // Próximo dia que abre, pulando a folga da semana e os dias fechados avulsos
+  let ahead = 1;
+  while (ahead < 14 && isClosedDay(new Date(now.getTime() + ahead * 86_400_000))) ahead += 1;
+  if (ahead === 1) return `abre amanhã às ${OPENS_AT}h`;
+  return `abre ${WEEKDAY_NAMES[(day + ahead) % 7]} às ${OPENS_AT}h`;
 }
