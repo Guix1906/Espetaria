@@ -1,7 +1,8 @@
 // Programa do PC do Sanduba do Del: o sistema vem do site (atualiza sozinho) e o WhatsApp Web
 // fica em uma área separada, abaixo da barra do topo, com o botão lateral "Lançar entrega ou retirada".
-const { app, BaseWindow, WebContentsView, ipcMain, session, shell } = require('electron');
+const { app, BaseWindow, WebContentsView, dialog, ipcMain, session, shell } = require('electron');
 const path = require('path');
+const { autoUpdater } = require('electron-updater');
 
 const APP_HOST = 'sandubadodel.pontopdv.tech';
 const APP_URL = `https://${APP_HOST}`;
@@ -140,6 +141,44 @@ function createWindow() {
   void systemView.webContents.loadURL(APP_URL);
 }
 
+const UPDATE_INTERVAL_MS = 15 * 60 * 1000;
+
+function setupAutoUpdater() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = null;
+
+  autoUpdater.on('error', () => {
+    // Sem internet ou sem release nova: ignora silenciosamente sem travar o programa
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    void dialog
+      .showMessageBox(win, {
+        type: 'info',
+        title: 'Atualização pronta',
+        message: `A versão ${info?.version || 'nova'} do Sanduba do Del foi baixada.`,
+        detail: 'Clique em "Atualizar agora" para reiniciar rapidamente ou em "Depois" para atualizar ao fechar o programa.',
+        buttons: ['Atualizar agora', 'Depois'],
+        defaultId: 0,
+        cancelId: 1,
+      })
+      .then(({ response }) => {
+        if (response === 0) {
+          autoUpdater.quitAndInstall(true, true);
+        }
+      })
+      .catch(() => undefined);
+  });
+
+  const check = () => {
+    void autoUpdater.checkForUpdates().catch(() => undefined);
+  };
+  setTimeout(check, 5000);
+  setInterval(check, UPDATE_INTERVAL_MS);
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -148,5 +187,8 @@ if (!app.requestSingleInstanceLock()) {
     if (win.isMinimized()) win.restore();
     win.focus();
   });
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    createWindow();
+    setupAutoUpdater();
+  });
 }
