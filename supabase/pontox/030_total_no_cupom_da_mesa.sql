@@ -1,30 +1,25 @@
--- 030 (28/12, pedido do dono, SÓ no Sanduba): o cupom do pedido da mesa sai com o valor total daquele pedido.
+-- 030 (28/12, pedido do dono, SÓ no Sanduba): o cupom do pedido da mesa sai com o valor total daquele pedido,
+-- só "VALOR TOTAL R$ 38,50", sem "OBS DO PEDIDO" (a primeira versão, da mesma noite, ia na observação).
 -- Feito só no banco do Sanduba: o programa da impressora é o mesmo da Sabor da Carne e mudar ele atualizaria os
--- PCs das duas lojas (o dono mandou não mexer nela). O valor vai na observação do pedido, que já sai no fim do papel.
--- O total é o do pedido inteiro. Refrigerante e água do garçom não saem na lista da cozinha, mas entram no valor:
--- o papel diz "COM 2x Coca-Cola", senão a soma pareceria errada. O resto das duas funções é igual à 028.
+-- PCs das duas lojas (o dono mandou não mexer nela). O valor vai numa segunda linha do campo do garçom (mesa) ou
+-- do nome do cliente (consumo local); a impressora respeita a quebra de linha. O garçom puro fica em base_waiter.
+-- O total é o do pedido inteiro, com refrigerante e água. O resto das duas funções é igual à 028.
 
-CREATE OR REPLACE FUNCTION pontox.order_ticket_note(p_base text, p_orders jsonb, p_items jsonb)
+CREATE OR REPLACE FUNCTION pontox.with_order_total(p_text text, p_orders jsonb)
  RETURNS text
  LANGUAGE sql
  STABLE
  SECURITY DEFINER
  SET search_path TO 'pontox', 'extensions'
 AS $function$
-    SELECT NULLIF(CONCAT_WS(' / ',
-        -- Texto do próprio sistema não é recado para a cozinha (e o papel esconderia a linha inteira)
-        CASE WHEN p_base ~* '^(PEDIDO DO CLIENTE|CARDÁPIO ·|CONSUMO LOCAL ·|CONSUMIR NO LOCAL)' THEN NULL ELSE NULLIF(TRIM(p_base), '') END,
-        CASE WHEN t.total > 0 THEN 'VALOR TOTAL R$ ' || REPLACE(ROUND(t.total, 2)::TEXT, '.', ',') || COALESCE(' (COM ' || t.fora || ')', '') END), '')
-      FROM (
-        SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0) AS total,
-               STRING_AGG(oi.quantity || 'x ' || oi.product_name, ', ' ORDER BY oi.created_at, oi.product_name)
-                   FILTER (WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_items) i WHERE i->>'item_id' = oi.id::TEXT)) AS fora
-          FROM order_items oi
-         WHERE oi.order_id IN (SELECT o::UUID FROM jsonb_array_elements_text(p_orders) o)
-           AND oi.status <> 'CANCELLED') t;
+    SELECT CASE WHEN t.total > 0 THEN COALESCE(p_text, '') || E'\nVALOR TOTAL R$ ' || REPLACE(ROUND(t.total, 2)::TEXT, '.', ',') ELSE p_text END
+      FROM (SELECT COALESCE(SUM(oi.unit_price * oi.quantity), 0) AS total
+              FROM order_items oi
+             WHERE oi.order_id IN (SELECT o::UUID FROM jsonb_array_elements_text(p_orders) o)
+               AND oi.status <> 'CANCELLED') t;
 $function$;
 -- Só as funções do sistema usam: ninguém consulta valor de pedido por aqui
-REVOKE ALL ON FUNCTION pontox.order_ticket_note(text, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION pontox.with_order_total(text, jsonb) FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION pontox.trg_enqueue_order_prints()
  RETURNS trigger
@@ -47,7 +42,6 @@ DECLARE
     v_job_id UUID;
     v_job_waiter TEXT;
     v_job_notes TEXT;
-    v_note TEXT;
 BEGIN
     IF NOT auto_print_enabled() THEN
         RETURN NULL;
@@ -108,14 +102,17 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    v_note := order_ticket_note(v_combined_notes, jsonb_build_array(NEW.id), v_kitchen_items);
-    -- Pedido pelo QR da mesa: o papel reconhecia pela observação, que agora leva o valor
-    IF v_via = 'cliente' AND COALESCE(v_table_number, 900) < 900 THEN v_waiter := 'pedido pelo celular do cliente'; END IF;
+    -- Pedido pelo QR da mesa: o papel mostraria outra frase no lugar do garçom e o valor não sairia
+    IF v_via = 'cliente' AND COALESCE(v_table_number, 900) < 900 THEN
+        v_waiter := 'pedido pelo celular do cliente';
+        IF v_combined_notes ~* '^(PEDIDO DO CLIENTE|CARDÁPIO ·)' THEN v_combined_notes := NULL; END IF;
+    END IF;
 
-    -- Consumo local: um pedido só, sai na hora
+    -- Consumo local: um pedido só, sai na hora. Esse papel não mostra garçom: o valor vai embaixo do nome
     IF COALESCE(v_table_number, 900) >= 900 THEN
-        PERFORM enqueue_print('ORDER', NEW.id, NEW.order_number, 'KITCHEN', 'SALAO', v_table_number, v_customer,
-                              v_kitchen_items, jsonb_build_object('waiter', v_waiter, 'order_notes', v_note),
+        PERFORM enqueue_print('ORDER', NEW.id, NEW.order_number, 'KITCHEN', 'SALAO', v_table_number,
+                              with_order_total(COALESCE(v_customer, 'Cliente'), jsonb_build_array(NEW.id)),
+                              v_kitchen_items, jsonb_build_object('waiter', v_waiter, 'order_notes', v_combined_notes),
                               'ORD-' || NEW.id || '-KITCHEN');
         RETURN NULL;
     END IF;
@@ -133,18 +130,18 @@ BEGIN
 
     IF FOUND THEN
         IF COALESCE(v_job.payload->'order_ids', '[]'::jsonb) ? NEW.id::TEXT THEN RETURN NULL; END IF;
-        v_job_waiter := v_job.payload->>'waiter';
-        v_job_notes := v_job.payload->>'base_note';
-        v_job_notes := CASE WHEN v_combined_notes IS NULL OR v_combined_notes = ANY(string_to_array(v_job_notes, ' / ')) THEN v_job_notes
-                            ELSE CONCAT_WS(' / ', v_job_notes, v_combined_notes) END;
+        v_job_waiter := v_job.payload->>'base_waiter';
+        v_job_waiter := CASE WHEN v_waiter IS NULL OR v_waiter = ANY(string_to_array(v_job_waiter, ' e ')) THEN v_job_waiter
+                             ELSE CONCAT_WS(' e ', v_job_waiter, v_waiter) END;
+        v_job_notes := v_job.payload->>'order_notes';
         UPDATE print_queue
            SET items = v_job.items || v_kitchen_items,
                payload = v_job.payload || jsonb_build_object(
                    'order_ids', (v_job.payload->'order_ids') || to_jsonb(NEW.id::TEXT),
-                   'waiter', CASE WHEN v_waiter IS NULL OR v_waiter = ANY(string_to_array(v_job_waiter, ' e ')) THEN v_job_waiter
-                                  ELSE CONCAT_WS(' e ', v_job_waiter, v_waiter) END,
-                   'base_note', v_job_notes,
-                   'order_notes', order_ticket_note(v_job_notes, (v_job.payload->'order_ids') || to_jsonb(NEW.id::TEXT), v_job.items || v_kitchen_items)),
+                   'base_waiter', v_job_waiter,
+                   'waiter', with_order_total(v_job_waiter, (v_job.payload->'order_ids') || to_jsonb(NEW.id::TEXT)),
+                   'order_notes', CASE WHEN v_combined_notes IS NULL OR v_combined_notes = ANY(string_to_array(v_job_notes, ' / ')) THEN v_job_notes
+                                       ELSE CONCAT_WS(' / ', v_job_notes, v_combined_notes) END),
                next_attempt_at = LEAST(v_job.created_at + c_max, NOW() + c_wait)
          WHERE id = v_job.id;
         RETURN NULL;
@@ -152,7 +149,8 @@ BEGIN
 
     v_job_id := enqueue_print('ORDER', NEW.id, NEW.order_number, 'KITCHEN', 'SALAO', v_table_number, v_customer,
                               v_kitchen_items,
-                              jsonb_build_object('waiter', v_waiter, 'order_notes', v_note, 'base_note', v_combined_notes, 'tab_id', NEW.tab_id,
+                              jsonb_build_object('waiter', with_order_total(v_waiter, jsonb_build_array(NEW.id)), 'base_waiter', v_waiter,
+                                                 'order_notes', v_combined_notes, 'tab_id', NEW.tab_id,
                                                  'via', v_via, 'order_ids', jsonb_build_array(NEW.id)),
                               'ORD-' || NEW.id || '-KITCHEN');
     UPDATE print_queue SET next_attempt_at = NOW() + c_wait WHERE id = v_job_id;
@@ -199,7 +197,7 @@ BEGIN
         ELSE
             UPDATE print_queue
                SET items = v_items,
-                   payload = v_job.payload || jsonb_build_object('order_notes', order_ticket_note(v_job.payload->>'base_note', v_job.payload->'order_ids', v_items))
+                   payload = v_job.payload || jsonb_build_object('waiter', with_order_total(v_job.payload->>'base_waiter', v_job.payload->'order_ids'))
              WHERE id = v_job.id;
         END IF;
         RETURN NULL;
@@ -207,7 +205,7 @@ BEGIN
 
     -- Refrigerante cancelado antes de o papel sair: não está na lista, mas estava no valor
     UPDATE print_queue
-       SET payload = payload || jsonb_build_object('order_notes', order_ticket_note(payload->>'base_note', payload->'order_ids', items))
+       SET payload = payload || jsonb_build_object('waiter', with_order_total(payload->>'base_waiter', payload->'order_ids'))
      WHERE status = 'PENDING' AND attempts = 0 AND kind = 'ORDER' AND NOT is_reprint
        AND payload->'order_ids' ? NEW.order_id::TEXT;
 
@@ -235,3 +233,5 @@ BEGIN
     RETURN NULL;
 END;
 $function$;
+
+DROP FUNCTION IF EXISTS pontox.order_ticket_note(text, jsonb, jsonb);
