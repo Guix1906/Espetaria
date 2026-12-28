@@ -3,23 +3,78 @@
 // lendo nome e WhatsApp da conversa aberta e enviando para o painel abrir o pedido já preenchido.
 const { ipcRenderer } = require('electron');
 
-const STATUS_WORDS = /^(online|digitando\.\.\.|gravando áudio\.\.\.|visto por último|clique para dados do contato|conta comercial|business account)$/i;
+const STATUS_WORDS = /^(online|digitando\.\.\.|gravando áudio\.\.\.|visto por último|clique para dados do contato|conta comercial|business account|dados do contato|pesquisar|mais opções)$/i;
+const BIDI_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g;
+
+function cleanStr(text) {
+  return String(text || '').replace(BIDI_MARKS, ' ').replace(/\s+/g, ' ').trim();
+}
 
 function isPhoneLike(text) {
-  const digits = text.replace(/\D/g, '');
+  const cleaned = cleanStr(text);
+  const digits = cleaned.replace(/\D/g, '');
   if (digits.length < 10 || digits.length > 14) return false;
-  return /^[\d+\s().-]+$/.test(text.trim());
+  return /^\+?[\d\s().-]+$/.test(cleaned);
 }
 
 function normalizeBrPhone(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
+  const digits = cleanStr(raw).replace(/\D/g, '');
   if (digits.length >= 12 && digits.startsWith('55')) return digits.slice(2, 13);
   if (digits.length >= 10 && digits.length <= 11) return digits;
-  return digits;
+  return digits.slice(0, 11);
+}
+
+function findPhoneInElements(root) {
+  if (!root) return '';
+  // Links tel:
+  const telLink = root.querySelector('a[href^="tel:"]');
+  if (telLink) {
+    const href = (telLink.getAttribute('href') || '').replace(/^tel:/i, '');
+    if (isPhoneLike(href)) return normalizeBrPhone(href);
+  }
+  // Qualquer span/div/button/h2 com texto no formato de telefone (+55 99 98409-9309 etc.)
+  const nodes = root.querySelectorAll('span[dir="auto"], span[title], button, h2, div[role="button"] span');
+  for (const el of nodes) {
+    // Ignora elementos grandes com muito texto misturado
+    const text = cleanStr(el.getAttribute('title') || el.textContent || '');
+    if (!text || text.length > 32) continue;
+    if (isPhoneLike(text)) return normalizeBrPhone(text);
+  }
+  return '';
+}
+
+function readSideDrawerPhone() {
+  const selectors = [
+    '[data-testid="contact-info-drawer"]',
+    'div[data-animate-modal-popup="true"]',
+    'section',
+    'aside',
+  ];
+  for (const sel of selectors) {
+    const panels = document.querySelectorAll(sel);
+    for (const panel of panels) {
+      // Não confunde com a lista de conversas da esquerda (#pane-side)
+      if (panel.id === 'pane-side' || panel.closest('#pane-side')) continue;
+      if (panel.closest('#main')) continue;
+      const found = findPhoneInElements(panel);
+      if (found) return found;
+    }
+  }
+  return '';
+}
+
+function findDrawerCloseButton() {
+  const candidates = document.querySelectorAll(
+    '[data-testid="btn-closer-drawer"], button[aria-label="Fechar"], div[role="button"][aria-label="Fechar"], button[aria-label="Close"]',
+  );
+  for (const el of candidates) {
+    if (!el.closest('#main') && !el.closest('#pane-side')) return el;
+  }
+  return null;
 }
 
 /** Tenta obter nome e telefone da conversa aberta no WhatsApp Web. */
-function readActiveChatCustomer() {
+function readActiveChatCustomerSync() {
   const main = document.querySelector('#main');
   let name = '';
   let phone = '';
@@ -27,23 +82,23 @@ function readActiveChatCustomer() {
   if (main) {
     const header = main.querySelector('header');
     if (header) {
-      // Nome no cabeçalho da conversa
       const titleCandidates = header.querySelectorAll(
-        '[data-testid="conversation-info-header-chat-title"], span[dir="auto"][title], span[dir="auto"]',
+        '[data-testid="conversation-info-header-chat-title"], span[dir="auto"][title], span[title], h2, span[dir="auto"]',
       );
       for (const el of titleCandidates) {
-        const text = (el.getAttribute('title') || el.textContent || '').trim();
+        const text = cleanStr(el.getAttribute('title') || el.textContent || '');
         if (!text || STATUS_WORDS.test(text)) continue;
         if (isPhoneLike(text)) {
           if (!phone) phone = normalizeBrPhone(text);
-        } else if (!name) {
+        } else if (!name && text.length <= 80) {
           name = text;
         }
         if (name && phone) break;
       }
+      if (!phone) phone = findPhoneInElements(header);
     }
 
-    // Se o cabeçalho não mostrou o número (contato salvo), procura o JID nas mensagens (1:1: *@c.us ou *@s.whatsapp.net)
+    // JID nas mensagens (1:1: *@c.us ou *@s.whatsapp.net)
     if (!phone) {
       const msgNodes = main.querySelectorAll('[data-id]');
       for (let i = msgNodes.length - 1; i >= 0; i -= 1) {
@@ -56,14 +111,14 @@ function readActiveChatCustomer() {
       }
     }
 
-    // Fallback: atributo data-pre-plain-text nas mensagens recebidas ("[14:22, 28/12/2026] Nome ou +55 ...:")
+    // Fallback: data-pre-plain-text nas mensagens recebidas ("[14:22, 28/12/2026] Nome ou +55 ...:")
     if (!phone || !name) {
       const preNodes = main.querySelectorAll('.message-in [data-pre-plain-text], [data-pre-plain-text]');
       for (let i = preNodes.length - 1; i >= 0; i -= 1) {
-        const pre = preNodes[i].getAttribute('data-pre-plain-text') || '';
+        const pre = cleanStr(preNodes[i].getAttribute('data-pre-plain-text') || '');
         const m = pre.match(/\]\s*([^:]{2,60}):\s*$/);
         if (!m) continue;
-        const sender = m[1].trim();
+        const sender = cleanStr(m[1]);
         if (!sender || STATUS_WORDS.test(sender)) continue;
         if (isPhoneLike(sender)) {
           if (!phone) phone = normalizeBrPhone(sender);
@@ -75,16 +130,9 @@ function readActiveChatCustomer() {
     }
   }
 
-  // Fallback: painel lateral de dados do contato aberto, caso a atendente tenha aberto
+  // Fallback: painel lateral de dados do contato já aberto
   if (!phone) {
-    const spans = document.querySelectorAll('section span[dir="auto"], aside span[dir="auto"]');
-    for (const el of spans) {
-      const text = (el.textContent || '').trim();
-      if (isPhoneLike(text)) {
-        phone = normalizeBrPhone(text);
-        break;
-      }
-    }
+    phone = readSideDrawerPhone();
   }
 
   // Se só veio número no título, não joga número como nome
@@ -94,6 +142,36 @@ function readActiveChatCustomer() {
   }
 
   return { name, phone };
+}
+
+/** Se o número não estava visível (ex.: contato salvo / @lid), abre rapidinho "Dados do contato" e lê o número. */
+async function readActiveChatCustomer() {
+  const result = readActiveChatCustomerSync();
+  if (result.phone) return result;
+
+  const headerClickTarget =
+    document.querySelector('#main header [data-testid="conversation-info-header"]') ||
+    document.querySelector('#main header [data-testid="conversation-info-header-chat-title"]') ||
+    document.querySelector('#main header div[role="button"]');
+
+  if (headerClickTarget) {
+    const alreadyHadClose = Boolean(findDrawerCloseButton());
+    headerClickTarget.click();
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await new Promise((r) => setTimeout(r, 80));
+      const found = readSideDrawerPhone();
+      if (found) {
+        result.phone = found;
+        break;
+      }
+    }
+    if (!alreadyHadClose) {
+      const closeBtn = findDrawerCloseButton();
+      if (closeBtn) closeBtn.click();
+    }
+  }
+
+  return result;
 }
 
 function mountOrderButton() {
@@ -184,8 +262,18 @@ function mountOrderButton() {
   });
 
   btn.addEventListener('click', () => {
-    const customer = readActiveChatCustomer();
-    ipcRenderer.send('ponto:create-order-from-whatsapp', customer);
+    void (async () => {
+      const prev = label.textContent;
+      btn.disabled = true;
+      label.textContent = 'Lendo contato...';
+      try {
+        const customer = await readActiveChatCustomer();
+        ipcRenderer.send('ponto:create-order-from-whatsapp', customer);
+      } finally {
+        label.textContent = prev;
+        btn.disabled = false;
+      }
+    })();
   });
 
   rail.appendChild(btn);
