@@ -206,7 +206,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     <label className="relative block min-w-0">
       <span className="sr-only">Buscar mesa, cliente ou pedido</span>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pedido, cliente ou mesa" className="min-h-[40px] w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none" />
+      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pedido, cliente ou mesa" className="min-h-[36px] w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none" />
     </label>
   );
 

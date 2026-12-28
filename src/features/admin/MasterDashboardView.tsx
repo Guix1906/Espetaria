@@ -82,7 +82,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
   ) : null;
 
   return (
-    <div className="page-layout !max-w-none !space-y-3 !p-3 !pt-0">
+    <div className="page-layout !max-w-none !space-y-2 !p-2.5 !pt-2">
       {/* Cabeçalho (layout "Visão Geral Header v3"): no computador as ações sobem para a barra do topo;
           em tela menor ficam aqui, quebrando linha quando faltar espaço */}
       <h1 className="sr-only">Visão geral</h1>
@@ -93,14 +93,14 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
 
       {/* CARD DE RECEPÇÃO / INÍCIO DE TURNO */}
       {!currentShift && (
-        <div className="rounded-md border border-line bg-surface p-4" role="status">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="!mt-0 rounded-md border border-line bg-surface px-3 py-2" role="status">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-semibold text-ink">Turno fechado{BRAND.id === 'pontox' && <span className="rounded bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">fechado</span>}</h2>
-              <p className="text-sm text-ink-secondary">Abra o turno para lançar pedidos no salão e no delivery.</p>
+              <h2 className="flex items-center gap-2 text-sm font-semibold leading-tight text-ink">Turno fechado{BRAND.id === 'pontox' && <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700">fechado</span>}</h2>
+              <p className="text-xs leading-snug text-ink-secondary">Abra o turno para lançar pedidos no salão e no delivery.</p>
             </div>
             {onOpenShiftClick && (
-              <button type="button" onClick={onOpenShiftClick} className="btn-primary min-h-[44px] px-5 shrink-0 self-start sm:self-auto">
+              <button type="button" onClick={onOpenShiftClick} className="btn-primary min-h-[34px] px-4 py-1 text-sm shrink-0 self-start sm:self-auto">
                 Abrir turno
               </button>
             )}

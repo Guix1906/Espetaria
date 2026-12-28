@@ -66,16 +66,16 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
 
   return (
     <header ref={headerRef} className="app-header">
-      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:flex-nowrap lg:gap-3 lg:py-3.5 xl:px-8' : ''} ${overview ? 'lg:!max-w-none lg:!px-3 lg:!py-2' : ''}`}>
+      <div className={`mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:h-auto sm:flex-wrap sm:py-3 sm:px-6 xl:px-8 ${overview ? 'lg:flex-nowrap lg:gap-2.5 lg:py-1.5 xl:px-6' : ''} ${overview ? 'lg:!max-w-none lg:!px-3 lg:!py-1.5' : ''}`}>
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" aria-label="Abrir menu de navegação" aria-expanded={isMenuOpen} onClick={onMenuClick} className="icon-button lg:hidden"><Menu className="h-5 w-5" /></button>
           <p className="truncate text-sm font-semibold text-ink lg:hidden">{PAGE_TITLES[activeTab]}</p>
           {overview && (
-            <div className="hidden min-w-[175px] shrink-0 flex-col gap-0.5 lg:flex">
-              <p className={`whitespace-nowrap font-semibold leading-tight tracking-[-0.3px] text-ink ${BRAND.id === 'pontox' ? 'text-[19px]' : 'text-base xl:text-[19px]'}`}>{todayLabel}</p>
+            <div className="hidden min-w-[165px] shrink-0 flex-col lg:flex">
+              <p className={`whitespace-nowrap font-semibold leading-tight tracking-[-0.3px] text-ink ${BRAND.id === 'pontox' ? 'text-[17px]' : 'text-base xl:text-[17px]'}`}>{todayLabel}</p>
               {openedAt
-                ? <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-800"><span className="h-[7px] w-[7px] rounded-full bg-emerald-600" aria-hidden="true" />Aberto desde {openedAt}</p>
-                : <p className="flex items-center gap-1.5 text-sm font-medium text-ink-muted"><span className="h-[7px] w-[7px] rounded-full bg-line-strong" aria-hidden="true" />Turno fechado</p>}
+                ? <p className="flex items-center gap-1.5 text-xs font-medium leading-tight text-emerald-800"><span className="h-[6px] w-[6px] rounded-full bg-emerald-600" aria-hidden="true" />Aberto desde {openedAt}</p>
+                : <p className="flex items-center gap-1.5 text-xs font-medium leading-tight text-ink-muted"><span className="h-[6px] w-[6px] rounded-full bg-line-strong" aria-hidden="true" />Turno fechado</p>}
             </div>
           )}
           <div className={overview ? 'hidden' : 'hidden lg:block'}>
@@ -117,24 +117,24 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
         </div>
         {/* Sabor da Carne: os avisos saíram da Visão geral e ficam aqui, em todas as telas (27/12) */}
         {BRAND.id !== 'pontox' && allowedTabs.includes('master') && onNavigate && <ShiftAlertsButton onNavigate={onNavigate} />}
-        <div ref={profileRef} className={`relative shrink-0 ${overview ? 'lg:flex lg:items-center lg:gap-3.5' : ''}`}>
+        <div ref={profileRef} className={`relative shrink-0 ${overview ? 'lg:flex lg:items-center lg:gap-2.5' : ''}`}>
           {/* Atalhos no topo da Visão geral (Sanduba, 13/12; Sabor da Carne, 27/12, só em tela larga por causa dos Avisos) */}
           {overview && (
             <div className={`hidden items-center gap-1 ${BRAND.id === 'pontox' ? 'lg:flex' : 'xl:flex'}`}>
               {allowedTabs.includes('settings') && onNavigate && (
-                <button type="button" onClick={() => onNavigate('settings')} aria-label="Configurações" title="Configurações" className="icon-button h-10 w-10"><Settings className="h-[18px] w-[18px]" /></button>
+                <button type="button" onClick={() => onNavigate('settings')} aria-label="Configurações" title="Configurações" className="icon-button h-9 w-9"><Settings className="h-[17px] w-[17px]" /></button>
               )}
-              <button type="button" onClick={toggleAudio} aria-pressed={isAudioEnabled} aria-label={isAudioEnabled ? 'Desligar som dos alertas' : 'Ligar som dos alertas'} title={isAudioEnabled ? 'Som dos alertas ligado' : 'Som dos alertas desligado'} className="icon-button h-10 w-10">
-                {isAudioEnabled ? <Bell className="h-[18px] w-[18px]" /> : <BellOff className="h-[18px] w-[18px]" />}
+              <button type="button" onClick={toggleAudio} aria-pressed={isAudioEnabled} aria-label={isAudioEnabled ? 'Desligar som dos alertas' : 'Ligar som dos alertas'} title={isAudioEnabled ? 'Som dos alertas ligado' : 'Som dos alertas desligado'} className="icon-button h-9 w-9">
+                {isAudioEnabled ? <Bell className="h-[17px] w-[17px]" /> : <BellOff className="h-[17px] w-[17px]" />}
               </button>
               {allowedTabs.includes('whatsapp') && onNavigate && (
-                <button type="button" onClick={() => onNavigate('whatsapp')} aria-label="Atendimento (WhatsApp)" title="Atendimento (WhatsApp)" className="icon-button h-10 w-10"><Headphones className="h-[18px] w-[18px]" /></button>
+                <button type="button" onClick={() => onNavigate('whatsapp')} aria-label="Atendimento (WhatsApp)" title="Atendimento (WhatsApp)" className="icon-button h-9 w-9"><Headphones className="h-[17px] w-[17px]" /></button>
               )}
             </div>
-          )}          {overview && <span className="hidden h-[30px] w-px bg-line lg:block" aria-hidden="true" />}
+          )}          {overview && <span className="hidden h-6 w-px bg-line lg:block" aria-hidden="true" />}
           {overview ? (
             <button ref={profileButtonRef} type="button" aria-label={`Perfil: ${currentProfile.name}. Abrir menu da conta`} aria-expanded={roleDropdownOpen} aria-controls={profileId} onClick={() => setRoleDropdownOpen(!roleDropdownOpen)} title={`${currentProfile.name} · ${formatRole(currentProfile.role)}`}
-              className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-brand-50 font-semibold text-ink hover:bg-brand-100">
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-ink hover:bg-brand-100">
               {currentProfile.name.trim().charAt(0).toUpperCase() || <UserRound className="h-4 w-4" aria-hidden="true" />}
             </button>
           ) : (
