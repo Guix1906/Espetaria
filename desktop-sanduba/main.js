@@ -1,6 +1,7 @@
 // Programa do PC do Sanduba do Del: o sistema vem do site (atualiza sozinho) e o WhatsApp Web
 // fica em uma área separada, abaixo da barra do topo, com o botão lateral "Lançar entrega ou retirada".
 const { app, BaseWindow, WebContentsView, dialog, ipcMain, session, shell } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { autoUpdater } = require('electron-updater');
 
@@ -134,6 +135,17 @@ function createWindow() {
       name: cleanText(payload?.name, 80),
       phone: cleanPhone(payload?.phone),
     };
+    try {
+      const logPath = path.join(app.getPath('userData'), 'wa-debug.log');
+      const entry = JSON.stringify({
+        at: new Date().toISOString(),
+        customer,
+        debug: payload?.debug ?? null,
+      });
+      fs.appendFileSync(logPath, `${entry}\n`, 'utf8');
+    } catch {
+      // ignora erro de log
+    }
     setWhatsAppVisible(false);
     systemView.webContents.send('ponto:open-order-dialog', customer);
   });

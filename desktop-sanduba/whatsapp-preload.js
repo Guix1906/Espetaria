@@ -185,41 +185,122 @@ function readActiveChatCustomerSync() {
   return { name, phone };
 }
 
+function fireRealClick(el) {
+  if (!el) return;
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+    const Evt = type.startsWith('pointer') && typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
+    el.dispatchEvent(new Evt(type, { bubbles: true, cancelable: true, view: window }));
+  }
+}
+
+function getHeaderInfoTarget() {
+  const header = document.querySelector('#main header');
+  if (!header) return null;
+  const direct =
+    header.querySelector('[data-testid="conversation-info-header"]') ||
+    header.querySelector('[data-testid="conversation-info-header-chat-title"]');
+  if (direct) return direct;
+  // Evita botões de ação (pesquisar, vídeo, ligação, menu, voltar)
+  const avoid = /pesquis|search|ligar|call|vídeo|video|menu|mais opções|more|voltar|back|fechar|close/i;
+  const buttons = header.querySelectorAll('div[role="button"], button');
+  for (const btn of buttons) {
+    const aria = cleanStr(btn.getAttribute('aria-label') || '');
+    if (aria && avoid.test(aria)) continue;
+    const text = cleanStr(btn.innerText || btn.textContent || '');
+    if (text && !STATUS_WORDS.test(text)) return btn;
+  }
+  return header.querySelector('h2, span[dir="auto"][title], span[dir="auto"]');
+}
+
+function collectPhonesOutsideChat() {
+  const found = new Set();
+  const main = document.querySelector('#main');
+  const pane = document.querySelector('#pane-side');
+  const rail = document.getElementById('sanduba-wa-order-rail');
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walk.nextNode())) {
+    const parent = node.parentElement;
+    if (!parent) continue;
+    if ((main && main.contains(parent)) || (pane && pane.contains(parent)) || (rail && rail.contains(parent))) continue;
+    const raw = cleanStr(node.nodeValue || '');
+    if (!raw || raw.length > 60) continue;
+    const phone = extractPhoneFromText(raw) || (isPhoneLike(raw) ? normalizeBrPhone(raw) : '');
+    if (phone && phone.length >= 10) found.add(phone);
+  }
+  return found;
+}
+
+function buildDebugInfo(source) {
+  const main = document.querySelector('#main');
+  const header = main?.querySelector('header');
+  const dataIds = [];
+  if (main) {
+    const nodes = main.querySelectorAll('[data-id]');
+    for (let i = Math.max(0, nodes.length - 5); i < nodes.length; i += 1) {
+      dataIds.push(nodes[i].getAttribute('data-id') || '');
+    }
+  }
+  return {
+    source,
+    hasMain: Boolean(main),
+    headerText: cleanStr(header?.innerText || '').slice(0, 120),
+    sampleDataIds: dataIds.slice(-3).map((s) => s.slice(0, 60)),
+    hasDrawerAfter: getRightDrawerElements().length,
+  };
+}
+
 /** Se o número não estava visível (contato salvo / @lid), abre rapidinho "Dados do contato" e lê o número. */
 async function readActiveChatCustomer() {
   const result = readActiveChatCustomerSync();
-  if (result.phone) return result;
+  if (result.phone) return { ...result, debug: buildDebugInfo('sync') };
 
-  const headerClickTarget =
-    document.querySelector('#main header [data-testid="conversation-info-header"]') ||
-    document.querySelector('#main header [data-testid="conversation-info-header-chat-title"]') ||
-    document.querySelector('#main header span[dir="auto"]') ||
-    document.querySelector('#main header div[role="button"]');
+  const headerClickTarget = getHeaderInfoTarget();
+  let source = headerClickTarget ? 'drawer-miss' : 'no-header-target';
 
   if (headerClickTarget) {
     const alreadyHadClose = Boolean(findDrawerCloseButton());
-    headerClickTarget.click();
-    for (let attempt = 0; attempt < 15; attempt += 1) {
-      await new Promise((r) => setTimeout(r, 80));
-      const found = readSideDrawerPhone();
-      if (found) {
-        result.phone = found;
+    const beforePhones = collectPhonesOutsideChat();
+    fireRealClick(headerClickTarget);
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await new Promise((r) => setTimeout(r, 100));
+      const fromDrawer = readSideDrawerPhone();
+      if (fromDrawer) {
+        result.phone = fromDrawer;
+        source = 'drawer-selector';
         break;
       }
+      const afterPhones = collectPhonesOutsideChat();
+      for (const p of afterPhones) {
+        if (!beforePhones.has(p)) {
+          result.phone = p;
+          source = 'drawer-diff';
+          break;
+        }
+      }
+      if (result.phone) break;
     }
     if (!alreadyHadClose) {
       const closeBtn = findDrawerCloseButton();
-      if (closeBtn) closeBtn.click();
+      if (closeBtn) fireRealClick(closeBtn);
     }
   }
 
-  return result;
+  return { ...result, debug: buildDebugInfo(source) };
 }
 
 function updateRailVisibility() {
   const rail = document.getElementById('sanduba-wa-order-rail');
   if (!rail) return;
-  const hasOpenChat = Boolean(document.querySelector('#main footer, #main [contenteditable="true"], #main header'));
+  const main = document.querySelector('#main');
+  const box = main ? main.getBoundingClientRect() : null;
+  const hasOpenChat = Boolean(
+    main &&
+    box &&
+    box.width > 120 &&
+    box.height > 120 &&
+    main.querySelector('footer, [contenteditable="true"], [role="textbox"]'),
+  );
   rail.style.display = hasOpenChat ? 'flex' : 'none';
 }
 
@@ -350,3 +431,4 @@ const observer = new MutationObserver(() => {
   }
 });
 observer.observe(document.documentElement, { childList: true, subtree: true });
+setInterval(updateRailVisibility, 300);
