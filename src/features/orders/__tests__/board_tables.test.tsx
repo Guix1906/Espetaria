@@ -105,6 +105,16 @@ describe('coluna Mesas do quadro', () => {
     expect(alerts('sabor')).toEqual(['Mesa 01, Mesa 02 pediram a conta']);
   });
 
+  it('Sanduba não avisa "itens prontos esperando o garçom" (pedido do dono); a Sabor da Carne segue avisando', () => {
+    const ids = (id: string) => {
+      brand.id = id;
+      const old = new Date(now - 9 * 60000).toISOString();
+      return computeDashboard({ shiftId: 's1', tables: [], tabs: [], orders: [], orderItems: [{ id: 'i', order_id: 'o', shift_id: 's1', product_id: 'p', product_name: 'Texas', unit_price: 10, quantity: 4, status: 'READY', sector: 'GRILL', created_at: old, prepared_at: old, updated_at: old }], payments: [], deliveryOrders: [], stockMovements: [], jobs: [], printerMonitored: false, now } as never).alerts.map((a) => a.id);
+    };
+    expect(ids('pontox')).not.toContain('ready');
+    expect(ids('sabor')).toContain('ready');
+  });
+
   it('Sabor da Carne não muda: cada mesa em uma coluna só', () => {
     brand.id = 'sabor';
     const b = board();

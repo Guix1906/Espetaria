@@ -290,7 +290,8 @@ export function computeDashboard(input: DashboardInput) {
   const alerts: DashboardAlert[] = [];
   const oldReady = readyItems.filter((i) => minutesSince(i.prepared_at ?? i.updated_at, now) >= ALERT_LIMITS.readyNotServed);
   const oldReadyUnits = oldReady.reduce((s, i) => s + i.quantity, 0);
-  if (oldReadyUnits) alerts.push({ id: 'ready', tone: 'warning', target: 'ready', text: `${oldReadyUnits} ${oldReadyUnits === 1 ? 'item pronto esperando' : 'itens prontos esperando'} o garçom há ${readyOldest} min` });
+  // Sanduba (28/12, pedido do dono): sem este aviso; a coluna Mesas já mostra "para levar"
+  if (oldReadyUnits && BRAND.id !== 'pontox') alerts.push({ id: 'ready', tone: 'warning', target: 'ready', text: `${oldReadyUnits} ${oldReadyUnits === 1 ? 'item pronto esperando' : 'itens prontos esperando'} o garçom há ${readyOldest} min` });
   // "Espetos na brasa há mais de 20 min" saiu a pedido do dono (20/11): a churrasqueira já mostra o tempo em cada pedido.
   if (lateDeliveries.length) alerts.push({ id: 'late', tone: 'danger', target: 'delivery', text: `${lateDeliveries.length} ${lateDeliveries.length === 1 ? 'delivery atrasado' : 'deliveries atrasados'} (mais de ${ALERT_LIMITS.deliveryLate} min): ${lateDeliveries.map((d) => `#${d.order_number}`).join(', ')}` });
   const oldPickups = pickupsWaiting.filter((d) => minutesSince(d.ready_at ?? d.created_at, now) >= ALERT_LIMITS.pickupWaiting);
