@@ -55,6 +55,24 @@ function readActiveChatCustomer() {
         }
       }
     }
+
+    // Fallback: atributo data-pre-plain-text nas mensagens recebidas ("[14:22, 28/12/2026] Nome ou +55 ...:")
+    if (!phone || !name) {
+      const preNodes = main.querySelectorAll('.message-in [data-pre-plain-text], [data-pre-plain-text]');
+      for (let i = preNodes.length - 1; i >= 0; i -= 1) {
+        const pre = preNodes[i].getAttribute('data-pre-plain-text') || '';
+        const m = pre.match(/\]\s*([^:]{2,60}):\s*$/);
+        if (!m) continue;
+        const sender = m[1].trim();
+        if (!sender || STATUS_WORDS.test(sender)) continue;
+        if (isPhoneLike(sender)) {
+          if (!phone) phone = normalizeBrPhone(sender);
+        } else if (!name) {
+          name = sender;
+        }
+        if (name && phone) break;
+      }
+    }
   }
 
   // Fallback: painel lateral de dados do contato aberto, caso a atendente tenha aberto
