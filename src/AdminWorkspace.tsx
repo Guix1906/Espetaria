@@ -32,6 +32,7 @@ const TeamManagementView = lazyNamed(() => import('./features/team/TeamManagemen
 const DailyStockView = lazyNamed(() => import('./features/stock/DailyStockView'), 'DailyStockView');
 const WaiterModule = lazyNamed(() => import('./features/waiter/WaiterModule'), 'WaiterModule');
 const WhatsAppView = lazyNamed(() => import('./features/whatsapp/WhatsAppView'), 'WhatsAppView');
+const StaffOrderDialog = lazyNamed(() => import('./features/orders/StaffOrderDialog'), 'StaffOrderDialog');
 
 const screenLoading = <BrandLoader label="Carregando..." />;
 
@@ -83,12 +84,26 @@ export function AdminWorkspace() {
   const activeTab: ActiveTab = allowedTabs.includes(requestedTab) && !(window.pontoDesktop && requestedTab === 'whatsapp') ? requestedTab : (allowedTabs[0] ?? 'waiter');
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showingWhatsApp, setShowingWhatsApp] = useState(false);
+  const [whatsAppOrderDraft, setWhatsAppOrderDraft] = useState<{ key: number; name?: string; phone?: string } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const previousTab = useRef(activeTab);
 
-  // Garante que o programa do PC nunca abra o WhatsApp Web por cima do sistema
+  // Garante que o programa do PC nunca abra o WhatsApp Web por cima do sistema ao iniciar
   useEffect(() => {
     window.pontoDesktop?.showWhatsApp(false);
+    setShowingWhatsApp(false);
+    const offVisibility = window.pontoDesktop?.onWhatsAppVisibility?.((visible) => {
+      setShowingWhatsApp(visible);
+    });
+    const offOrder = window.pontoDesktop?.onCreateOrder?.((customer) => {
+      setShowingWhatsApp(false);
+      setWhatsAppOrderDraft({ key: Date.now(), name: customer.name, phone: customer.phone });
+    });
+    return () => {
+      offVisibility?.();
+      offOrder?.();
+    };
   }, []);
 
   const lastSystemTab = useRef<ActiveTab>(activeTab === 'whatsapp' ? (allowedTabs[0] ?? 'waiter') : activeTab);
@@ -150,7 +165,12 @@ export function AdminWorkspace() {
     <div className="app-shell">
       <a href="#main-content" className="skip-link">Pular para o conteúdo</a>
       <TopTabs
-        onSystem={() => setActiveTab(lastSystemTab.current)}
+        showingWhatsApp={showingWhatsApp}
+        onSystem={() => {
+          setShowingWhatsApp(false);
+          setActiveTab(lastSystemTab.current);
+        }}
+        onWhatsApp={() => setShowingWhatsApp(true)}
       />
       <NavigationTabs allowed={allowedTabs} activeTab={activeTab} onChangeTab={setActiveTab} openTablesCount={openTablesCount} exhaustedCount={exhaustedCount} pendingProductionCount={pendingProductionCount} waitingBillCount={waitingBillCount} activeDeliveriesCount={activeDeliveriesCount} isMobileOpen={isMobileMenuOpen} onCloseMobile={() => setIsMobileMenuOpen(false)} />
       <div className="app-workspace flex flex-col">
@@ -183,6 +203,16 @@ export function AdminWorkspace() {
         </main>
       </div>
       <ShiftOpenModal isOpen={isShiftModalOpen} onClose={() => setIsShiftModalOpen(false)} />
+      {whatsAppOrderDraft && (
+        <Suspense fallback={null}>
+          <StaffOrderDialog
+            key={whatsAppOrderDraft.key}
+            initialType="DELIVERY"
+            initialCustomer={{ name: whatsAppOrderDraft.name, phone: whatsAppOrderDraft.phone }}
+            onClose={() => setWhatsAppOrderDraft(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

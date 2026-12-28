@@ -29,7 +29,13 @@ if (BRAND.id === 'pontox' && !isPublicRoute(window.location.pathname, window.loc
 }
 
 declare global {
-  interface Window { pontoDesktop?: { showWhatsApp: (visible: boolean) => void } }
+  interface Window {
+    pontoDesktop?: {
+      showWhatsApp: (visible: boolean) => void;
+      onCreateOrder?: (callback: (payload: { name?: string; phone?: string }) => void) => () => void;
+      onWhatsAppVisibility?: (callback: (visible: boolean) => void) => () => void;
+    };
+  }
 }
 
 export function App() {

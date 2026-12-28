@@ -59,7 +59,15 @@ async function findCustomer(phone: string): Promise<Partial<StaffOrderForm> | nu
 }
 
 /** Lançar no painel o pedido que chegou pelo WhatsApp: entrega, retirada ou consumo no local. */
-export function StaffOrderDialog({ initialType = 'DELIVERY', onClose }: { initialType?: StaffOrderType; onClose: () => void }) {
+export function StaffOrderDialog({
+  initialType = 'DELIVERY',
+  initialCustomer,
+  onClose,
+}: {
+  initialType?: StaffOrderType;
+  initialCustomer?: { name?: string; phone?: string };
+  onClose: () => void;
+}) {
   const { products, categories: allCategories } = useStockStore();
   const stock = useStockStore((s) => s.dailyPrepStock);
   const settings = useSettingsStore((s) => s.settings);
@@ -67,7 +75,12 @@ export function StaffOrderDialog({ initialType = 'DELIVERY', onClose }: { initia
   const cart = useCartStore((s) => s.tableCarts[CART]) ?? EMPTY;
   const { addItem, updateQuantity, updateItem, removeItem, clearCart, restoreItems } = useCartStore.getState();
 
-  const [form, setForm] = useState<StaffOrderForm>({ ...EMPTY_FORM, type: initialType });
+  const [form, setForm] = useState<StaffOrderForm>(() => ({
+    ...EMPTY_FORM,
+    type: initialType,
+    name: initialCustomer?.name?.trim() ?? '',
+    phone: initialCustomer?.phone ? maskPhoneInput(initialCustomer.phone) : '',
+  }));
   const [zones, setZones] = useState<{ name: string; fee: number }[]>([]);
   const [category, setCategory] = useState<string | null>(null);
   const [query, setQuery] = useState('');
