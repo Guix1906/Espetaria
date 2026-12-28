@@ -43,12 +43,12 @@ function readActiveChatCustomer() {
       }
     }
 
-    // Se o cabeçalho não mostrou o número (contato salvo), procura o JID nas mensagens (1:1: *@c.us)
+    // Se o cabeçalho não mostrou o número (contato salvo), procura o JID nas mensagens (1:1: *@c.us ou *@s.whatsapp.net)
     if (!phone) {
       const msgNodes = main.querySelectorAll('[data-id]');
       for (let i = msgNodes.length - 1; i >= 0; i -= 1) {
         const dataId = msgNodes[i].getAttribute('data-id') || '';
-        const match = dataId.match(/(?:^|_)(\d{10,14})@c\.us(?:_|$)/);
+        const match = dataId.match(/(?:^|_)(\d{10,14})@(?:c\.us|s\.whatsapp\.net)(?:_|$)/);
         if (match) {
           phone = normalizeBrPhone(match[1]);
           break;
@@ -78,20 +78,29 @@ function readActiveChatCustomer() {
   return { name, phone };
 }
 
+function updateRailVisibility() {
+  const rail = document.getElementById('sanduba-wa-order-rail');
+  if (!rail) return;
+  const hasOpenChat = Boolean(document.querySelector('#main header'));
+  rail.style.display = hasOpenChat ? 'flex' : 'none';
+}
+
 function mountOrderButton() {
-  if (document.getElementById('sanduba-wa-order-rail')) return;
+  if (document.getElementById('sanduba-wa-order-rail')) {
+    updateRailVisibility();
+    return;
+  }
 
   const rail = document.createElement('div');
   rail.id = 'sanduba-wa-order-rail';
   rail.style.cssText = [
     'position: fixed',
-    'right: 0',
-    'top: 50%',
-    'transform: translateY(-50%)',
+    'right: 18px',
+    'bottom: 76px',
     'z-index: 999999',
-    'display: flex',
+    'display: none',
     'flex-direction: column',
-    'align-items: stretch',
+    'align-items: flex-end',
     'font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   ].join(';');
 
@@ -101,42 +110,41 @@ function mountOrderButton() {
   btn.title = 'Abrir Lançar entrega ou retirada com os dados desta conversa';
   btn.style.cssText = [
     'appearance: none',
-    'border: 1px solid rgba(255,255,255,0.18)',
-    'border-right: none',
-    'border-radius: 12px 0 0 12px',
+    'border: 1px solid rgba(255,255,255,0.2)',
+    'border-radius: 999px',
     'background: #111111',
     'color: #ffffff',
-    'padding: 12px 10px',
+    'padding: 8px 14px 8px 10px',
     'display: flex',
-    'flex-direction: column',
+    'flex-direction: row',
     'align-items: center',
     'gap: 8px',
     'cursor: pointer',
-    'box-shadow: -4px 4px 18px rgba(0,0,0,0.28)',
+    'box-shadow: 0 6px 22px rgba(0,0,0,0.32)',
     'transition: background 150ms ease, transform 150ms ease',
-    'max-width: 72px',
+    'white-space: nowrap',
   ].join(';');
 
   btn.innerHTML = `
-    <span style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:#d92626;color:#fff;flex-shrink:0;">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <span style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:999px;background:#d92626;color:#fff;flex-shrink:0;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
         <path d="M3 6h18"></path>
         <path d="M16 10a4 4 0 0 1-8 0"></path>
       </svg>
     </span>
-    <span style="font-size:11px;font-weight:700;line-height:1.2;text-align:center;letter-spacing:0.01em;">
+    <span style="font-size:13px;font-weight:700;line-height:1;letter-spacing:0.01em;">
       Lançar entrega ou retirada
     </span>
   `;
 
   btn.addEventListener('mouseenter', () => {
     btn.style.background = '#1f1f1f';
-    btn.style.transform = 'translateX(-2px)';
+    btn.style.transform = 'translateY(-1px)';
   });
   btn.addEventListener('mouseleave', () => {
     btn.style.background = '#111111';
-    btn.style.transform = 'translateX(0)';
+    btn.style.transform = 'translateY(0)';
   });
 
   btn.addEventListener('click', () => {
@@ -146,6 +154,7 @@ function mountOrderButton() {
 
   rail.appendChild(btn);
   document.body.appendChild(rail);
+  updateRailVisibility();
 }
 
 if (document.readyState === 'loading') {
@@ -154,10 +163,13 @@ if (document.readyState === 'loading') {
   mountOrderButton();
 }
 
-// Garante que a aba continua visível se o WhatsApp Web recriar o body
+// Mantém o botão sincronizado conforme a atendente abre ou fecha conversas
 const observer = new MutationObserver(() => {
-  if (document.body && !document.getElementById('sanduba-wa-order-rail')) {
+  if (!document.body) return;
+  if (!document.getElementById('sanduba-wa-order-rail')) {
     mountOrderButton();
+  } else {
+    updateRailVisibility();
   }
 });
 observer.observe(document.documentElement, { childList: true, subtree: true });
