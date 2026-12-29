@@ -2,10 +2,10 @@
 // src/lib/__tests__/sanduba_whatsapp.test.ts). O que é igual ao da Sabor da Carne vem de whatsapp-bot/logic.ts.
 import { type CustomerOrder, getBrasiliaDateParts, HANDOFF_FALLBACK, WEEKDAY_NAMES } from '../whatsapp-bot/logic.ts';
 
-// Horário do Sanduba (igual a src/lib/storeHours.ts e pontox.delivery_hours_open): 18h30 às 23h, fechado na quinta
-export const OPENS_AT = 18.5;
-export const CLOSES_AT = 23;
-const OPENS_LABEL = '18h30';
+// Horário do Sanduba (igual a src/lib/storeHours.ts e pontox.delivery_hours_open): 18h às 23h30, fechado na quinta
+export const OPENS_AT = 18;
+export const CLOSES_AT = 23.5;
+const OPENS_LABEL = '18h';
 export const CLOSED_WEEKDAY = 4;
 
 export function sandubaClosedText(now: Date): string {
@@ -109,7 +109,7 @@ export function buildSandubaContext(store: SandubaStore, orders: CustomerOrder[]
   if (store.address) lines.push(`Endereço: ${store.address}`);
   if (store.phone) lines.push(`Telefone: ${store.phone}`);
   lines.push(`Agora: ${now} (horário de Brasília)`);
-  lines.push('Horário de atendimento: das 18h30 às 23h, fechado às quintas-feiras.');
+  lines.push('Horário de atendimento: das 18h às 23h30, fechado às quintas-feiras.');
   lines.push(`Pedidos pelo cardápio digital: ${store.isOpen ? 'ABERTO agora' : `FECHADO no momento (${sandubaClosedText(store.now)})`}`);
   lines.push(`Link do cardápio digital: ${store.menuUrl}`);
   if (store.deliveryEta) lines.push(`Tempo de entrega: ${store.deliveryEta}`);

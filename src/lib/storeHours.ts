@@ -1,9 +1,9 @@
 import { BRAND } from './brand';
 
-/** Horário do delivery informado pelo dono. Sabor da Carne: 18h às 23h, folga na quarta. Sanduba do Del: 18h30 às 23h, folga na quinta (29/12). */
-export const OPENS_AT = BRAND.id === 'pontox' ? 18.5 : 18;
-export const CLOSES_AT = 23;
-/** 18.5 → "18h30". */
+/** Horário do delivery informado pelo dono. Sabor da Carne: 18h às 23h, folga na quarta. Sanduba do Del: 18h às 23h30, folga na quinta (29/12). */
+export const OPENS_AT = 18;
+export const CLOSES_AT = BRAND.id === 'pontox' ? 23.5 : 23;
+/** 23.5 → "23h30". */
 export const hourLabel = (hour: number) => `${Math.floor(hour)}h${hour % 1 ? String(Math.round((hour % 1) * 60)).padStart(2, '0') : ''}`;
 export const CLOSED_WEEKDAY = BRAND.id === 'pontox' ? 4 : 3;
 /** Dias avulsos sem atendimento, só da Sabor da Carne (AAAA-MM-DD). Manter igual no site, no robô (whatsapp-bot/logic.ts) e no banco (delivery_hours_open). */
@@ -96,7 +96,7 @@ export function isWithinStoreHours(
   if (isDeliveryManuallyClosed(now, cutoffTime, settingsUpdatedAt)) return false;
   const parts = getBrasiliaDateParts(now);
   if (overrideDate && overrideDate === parts.dateKey) return true;
-  return !isClosedDay(now) && parts.hour + parts.minute / 60 >= OPENS_AT && parts.hour < CLOSES_AT;
+  return !isClosedDay(now) && parts.hour + parts.minute / 60 >= OPENS_AT && parts.hour + parts.minute / 60 < CLOSES_AT;
 }
 
 /**
