@@ -139,6 +139,20 @@ describe('robô: situações', () => {
     expect(pizza).toContain('*Pizzas Premium*\nLampião');
     expect(pizza).toContain('*Pizzas Tradicionais*\nCalabresa');
   });
+  it('conversas reais de 29/12: áudio com rótulo, pedido de outro número e IA fora do ar', () => {
+    const audio = logic.withoutMediaLabel({ event: 'messages.received', data: { type: 'audio', message: 'Audio message' } });
+    expect(audio.data.message).toBe('');
+    expect(logic.withoutMediaLabel({ data: { type: 'text', message: 'audio message' } }).data.message).toBe('audio message');
+    expect(logic.withoutMediaLabel({ data: { type: 'image', message: 'olha o comprovante' } }).data.message).toBe('olha o comprovante');
+    expect(logic.orderMention('Olá! Gostaria de saber sobre o meu pedido #1001 (Ana Teste).')).toEqual({ number: 1001, name: 'Ana Teste' });
+    expect(logic.orderMention('cadê meu pedido 1001')).toBeNull();
+    const item = (id: string, name: string, category: string, price: number, description: string) => ({ id, name, category, categoryId: 'c', price, description, exhausted: false });
+    const store = { isOpen: true, menuUrl: 'https://loja/cardapio', sizes: [{ id: 'g', label: 'Grande', active: true, prices: { p: 80 } }], products: [item('q', 'Quarteirola', 'Hambúrgueres', 30, 'Pão e carne.'), item('c', 'Costela', 'Hambúrgueres', 32, 'Pão e costela.'), item('d', 'Costela Duplo', 'Hambúrgueres', 40, 'Dois.'), item('p', 'Lampião', 'Pizzas Premium', 25, 'Costela desfiada.')] };
+    expect(logic.itemAnswer('O quarteirola vem quais ingredientes ?', store)).toContain('*Quarteirola*: R$ 30,00\nPão e carne.');
+    expect(logic.itemAnswer('o costela duplo vem o que', store)).not.toContain('R$ 32,00');
+    expect(logic.itemAnswer('me fala da pizza lampiao', store)).toContain('• Grande: R$ 80,00');
+    expect(logic.itemAnswer('meu pedido atrasou', store)).toBeNull();
+  });
   it('modelo lento ou fora do ar não segura a resposta', async () => {
     const after = (ms: number, value: string, ok = true) => () => new Promise<string>((res, rej) => setTimeout(() => (ok ? res(value) : rej(new Error(value))), ms));
     const started: string[] = [];

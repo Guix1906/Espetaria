@@ -217,6 +217,39 @@ function pizzaRanges(list: SandubaProduct[], sizes: PizzaSize[]): { label: strin
   });
 }
 
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** IA fora do ar e o cliente citou um item: responde direto do cadastro. null = não achou (aí chama a equipe). */
+export function itemAnswer(text: string, store: Pick<SandubaStore, 'products' | 'sizes' | 'menuUrl' | 'isOpen'>): string | null {
+  const said = ` ${plain(text)} `;
+  const short = (name: string) => plain(name).replace(/^(pizza|esfirra|hamburguer|refrigerante)( de| do)? /, '');
+  const found = store.products.filter((p) => short(p.name).length > 3 && said.includes(` ${short(p.name)} `));
+  const longest = Math.max(0, ...found.map((p) => short(p.name).length));
+  const items = found.filter((p) => short(p.name).length === longest).slice(0, 3);
+  if (!items.length) return null;
+  const blocks = items.map((p) => {
+    const about = oneLine(p.description);
+    const price = isPizza(p) && store.sizes.some((s) => s.active) ? ['', ...pizzaRanges([p], store.sizes).map((r) => `• ${r.label}: ${r.text}`)].join('\n') : ` ${brl(p.price)}`;
+    return `*${p.name}*${store.isOpen && p.exhausted ? ' (esgotado hoje)' : ''}:${price}${about ? `\n${about}` : ''}`;
+  });
+  return [...blocks, `Fotos e pedido: ${store.menuUrl}`].join('\n\n');
+}
+
+/** Mensagem pronta do botão "falar com a loja" do acompanhamento: "...meu pedido #1001 (Nome)". Vale mesmo vinda de outro número. */
+export function orderMention(text: string): { number: number; name: string } | null {
+  const match = /pedido\s*#\s*(\d{1,7})\s*\(([^()]{2,80})\)/i.exec(text);
+  return match ? { number: Number(match[1]), name: match[2]!.trim() } : null;
+}
+
+/** A D-API manda "Audio message", "Image message"... no texto do áudio ou da foto: não foi o cliente que escreveu. */
+// deno-lint-ignore no-explicit-any
+export function withoutMediaLabel(payload: any): any {
+  const data = payload?.data;
+  const type = String(data?.type ?? 'text').toLowerCase();
+  if (!data || type === 'text' || !/^\[?(audio|voice|ptt|image|photo|picture|video|sticker|document|file|location|live location|contacts?)( message)?\]?$/i.test(String(data.message ?? '').trim())) return payload;
+  return { ...payload, data: { ...data, message: '' } };
+}
+
 /** Faixa de preço por tamanho em cada grupo de pizza, já calculada: a IA só copia, sem fazer conta. */
 export function pizzaSummary(products: SandubaProduct[], sizes: PizzaSize[]): string[] {
   const pizzas = products.filter((p) => isPizza(p) && !p.exhausted);
