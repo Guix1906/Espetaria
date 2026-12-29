@@ -1,24 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bike, Check, CheckCircle2, Copy, MessageCircle, Minus, Pencil, Plus, Search, ShoppingBag, Store, Trash2, X, type LucideIcon } from 'lucide-react';
 import { Dialog } from '../../components/ui/Dialog';
+import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { extrasFor } from '../../lib/extras';
 import { cashbackForOrder } from '../loyalty/loyalty';
 import { useLoyalty } from '../loyalty/LoyaltyNotice';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
 import { flavorLabel, flavorPrice, pizzaSizesFor } from '../../lib/pizza';
+import { isLocalTable, tabCustomerName, tableLabel } from '../../lib/localTables';
+import { outboxSettled } from '../../lib/orderOutbox';
 import { getProductAvailability, productFlavors } from '../../lib/productAvailability';
 import { publicAppUrl } from '../../lib/publicUrl';
+import { useRemoteErrorStore } from '../../lib/remote';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { syncService } from '../../lib/syncService';
 import { generateId } from '../../lib/utils';
 import { buildWhatsAppLink } from '../../lib/whatsapp';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { useCartStore, type CartItem } from '../../stores/useCartStore';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { useStockStore } from '../../stores/useStockStore';
-import type { DeliveryOrder, Product } from '../../types/domain';
+import { useTableStore } from '../../stores/useTableStore';
+import type { DeliveryOrder, OrderItem, Product, RestaurantTable, Tab } from '../../types/domain';
 import { PizzaSheet } from '../pizza/PizzaSheet';
+import { billLines } from '../waiter/tableItems';
 import { WaiterDonenessModal } from '../waiter/WaiterDonenessModal';
 import { EMPTY_FORM, canReopen, customerMessage, editCart, editForm, editOrderPayload, fullMobile, maskPhoneInput, missingField, orderTotals, paidProblem, phoneDigits, readDraft, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType, type StaffPayment } from './staffOrder';
 
@@ -64,17 +71,25 @@ async function findCustomer(phone: string): Promise<Partial<StaffOrderForm> | nu
   return name ? { name } : null;
 }
 
-/** Lançar no painel o pedido que chegou pelo WhatsApp (entrega, retirada ou consumo no local) ou, com `edit`, mudar um que está em produção. */
+/** Comanda aberta que recebe os itens. `onRelease`: mesa aberta por engano, ainda sem pedido. */
+export interface ComandaTarget { table: RestaurantTable; tab: Tab; items: OrderItem[]; onRelease?: () => void }
+
+/**
+ * Lançar no painel o pedido que chegou pelo WhatsApp (entrega, retirada ou consumo no local).
+ * Com `edit`, muda um que está em produção; com `comanda`, soma os itens na conta aberta da mesa ou do cliente.
+ */
 export function StaffOrderDialog({
   initialType = 'DELIVERY',
   initialCustomer,
   edit,
+  comanda,
   onSent,
   onClose,
 }: {
   initialType?: StaffOrderType;
   initialCustomer?: { name?: string; phone?: string };
   edit?: DeliveryOrder;
+  comanda?: ComandaTarget;
   onSent?: () => void;
   onClose: () => void;
 }) {
@@ -87,8 +102,13 @@ export function StaffOrderDialog({
   // O pedido como estava ao abrir: se outra tela mudar no meio, o banco avisa em vez de apagar a mudança dela
   const [original] = useState(edit);
   const scope = original ? `-editar-${original.id}` : customerPhone && `-${customerPhone}`;
-  const CART = PANEL_CART + scope;
-  const cart = useCartStore((s) => s.tableCarts[CART]) ?? EMPTY;
+  // Na comanda o rascunho é o da própria mesa: pedido recusado ou tela recarregada devolve os itens aqui
+  const CART = comanda ? comanda.table.id : PANEL_CART + scope;
+  const draftCart = useCartStore((s) => s.tableCarts[CART]) ?? EMPTY;
+  // Enquanto o banco confirma, a tela continua mostrando o que foi mandado e a conta de antes
+  const [sent, setSent] = useState<{ items: CartItem[]; lines: ReturnType<typeof billLines>; total: number } | null>(null);
+  const cart = sent?.items ?? draftCart;
+  const { notify, requestChoice } = useFeedback();
   const { addItem, updateQuantity, updateItem, removeItem, clearCart, restoreItems } = useCartStore.getState();
 
   const emptyForm = (type: StaffOrderType): StaffOrderForm => ({ ...EMPTY_FORM, type, name: initialCustomer?.name?.trim() ?? '', phone: maskPhoneInput(customerPhone) });
@@ -106,6 +126,8 @@ export function StaffOrderDialog({
   const [copied, setCopied] = useState(false);
   // Sem rascunho guardado, os itens que sobraram deste cliente são de outro dia
   useEffect(() => {
+    // Rascunho esquecido de outro cliente desta mesa não entra nesta conta
+    if (comanda) { useCartStore.getState().bindCartToTab(comanda.table.id, comanda.tab.id); void syncService.refreshStock(); return undefined; }
     if (!original) { if (scope && !draft) clearCart(CART); return undefined; }
     clearCart(CART);
     restoreItems(CART, editCart(original, products, settings.pizza_sizes, settings.menu_extras));
@@ -154,7 +176,7 @@ export function StaffOrderDialog({
   const zoneNames = useMemo(() => [...zones.map((z) => z.name), ...(agreedZone ? [agreedZone] : [])], [zones]);
   // O mínimo só é cobrado de novo se a edição diminuiu os itens ou virou entrega
   const minimum = original && original.order_type !== 'PICKUP' && subtotal >= original.subtotal ? 0 : Number(settings.min_delivery_order ?? 0);
-  const missing = missingField(form, cart, totals, zoneNames, minimum) ?? (original ? paidProblem(original, totals.total) : null);
+  const missing = comanda ? (cart.length ? null : 'Escolha pelo menos um item.') : missingField(form, cart, totals, zoneNames, minimum) ?? (original ? paidProblem(original, totals.total) : null);
 
   const active = useMemo(() => products.filter((p) => p.active), [products]);
   const categories = useMemo(() => [...allCategories].filter((c) => c.active && active.some((p) => p.category_id === c.id)).sort((a, b) => a.display_order - b.display_order), [allCategories, active]);
@@ -181,12 +203,50 @@ export function StaffOrderDialog({
     ...(settings.pix_auto_enabled && !original ? [{ id: 'PIX_LINK' as const, label: 'PIX pelo link', hint: 'Vai para a cozinha quando pagar' }] : []),
   ];
 
+  const local = !!comanda && isLocalTable(comanda.table);
+  const customer = comanda && tabCustomerName(comanda.table, comanda.tab.customer_name);
+  const target = comanda ? (local && customer ? customer : tableLabel(comanda.table)) : '';
+  const already = sent?.lines ?? (comanda ? billLines(comanda.items) : []);
+  const alreadyTotal = sent?.total ?? comanda?.tab.total ?? 0;
+
+  /** Soma na comanda pelo mesmo caminho do garçom: fica guardado no aparelho até o banco confirmar. */
+  const sendToTab = async ({ tab, items }: ComandaTarget) => {
+    const shift = useShiftStore.getState().currentShift;
+    if (!shift) throw new Error('Abra o turno para lançar pedidos.');
+    const lines = cart;
+    let refused = false;
+    setSent({ items: lines, lines: billLines(items), total: tab.total });
+    try {
+      useTableStore.getState().addOrderAtomic(shift.id, tab.id,
+        lines.map((i) => ({ productId: i.product.id, quantity: i.quantity, doneness: i.doneness, notes: i.notes || undefined, pizza: i.product.pizza, extras: i.product.extras })),
+        useAuthStore.getState().currentProfile.id, form.notes.trim() || undefined,
+        () => { refused = true; restoreItems(CART, lines); });
+      clearCart(CART);
+      const settled = await outboxSettled(CART);
+      await new Promise((resolve) => setTimeout(resolve, 0)); // a recusa chega logo depois de sair da fila
+      if (refused) throw new Error(useRemoteErrorStore.getState().lastError ?? 'O pedido não foi aceito. Confira os itens e tente de novo.');
+      notify(settled ? `Lançado: ${target}. Já foi para a cozinha.` : 'Sem internet agora. O pedido está guardado e sai sozinho quando voltar. Não lance de novo.', settled ? 'success' : 'info');
+      onClose();
+    } finally { setSent(null); }
+  };
+
+  const close = async () => {
+    if (comanda && sending) return;
+    if (comanda && cart.length) {
+      const answer = await requestChoice({ title: 'Sair sem lançar?', message: `Os itens escolhidos ainda não entraram na conta: ${target}.`, choices: [{ value: 'leave', label: 'Sair e apagar estes itens' }] });
+      if (answer !== 'leave') return;
+      clearCart(CART);
+    }
+    onClose();
+  };
+
   const send = async () => {
     if (sending) return;
     if (missing) { setError(missing); return; }
     setSending(true);
     setError(null);
     try {
+      if (comanda) { await sendToTab(comanda); return; }
       const { data, error: refused } = original
         ? await supabase.rpc('edit_delivery_order', { p_order_id: original.id, p_version: original.version ?? 0, p_changes: editOrderPayload(original, form, cart) })
         : await supabase.rpc('place_staff_order', { p_order: staffOrderPayload(form, cart, orderKey(scope), totals.cashback) });
@@ -219,11 +279,11 @@ export function StaffOrderDialog({
   );
 
   return (
-    <Dialog label={original ? `Editar pedido ${original.order_number}` : 'Novo pedido'} onClose={onClose}>
+    <Dialog label={comanda ? `Lançar itens: ${target}` : original ? `Editar pedido ${original.order_number}` : 'Novo pedido'} onClose={() => void close()}>
       <div data-pedido-painel={done ? undefined : ''} className="dialog-panel flex h-full w-full max-w-[1180px] flex-col !overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-          <div className="min-w-0"><h2 className="font-semibold text-ink">{original ? `Editar pedido #${original.order_number}` : 'Novo pedido'}</h2><p className="truncate text-sm text-ink-muted">{original ? 'Ao salvar, sai na impressora o cupom corrigido.' : 'Para lançar o que o cliente pediu pelo WhatsApp ou telefone.'}</p></div>
-          <button type="button" onClick={onClose} className="btn-ghost h-11 w-11 shrink-0 px-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
+          <div className="min-w-0"><h2 className="font-semibold text-ink">{comanda ? `Lançar itens · ${target}` : original ? `Editar pedido #${original.order_number}` : 'Novo pedido'}</h2><p className="truncate text-sm text-ink-muted">{comanda ? [local ? 'Consumo local' : customer, 'Soma na conta que já está aberta'].filter(Boolean).join(' · ') : original ? 'Ao salvar, sai na impressora o cupom corrigido.' : 'Para lançar o que o cliente pediu pelo WhatsApp ou telefone.'}</p></div>
+          <button type="button" onClick={() => void close()} className="btn-ghost h-11 w-11 shrink-0 px-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
 
         {done ? (
@@ -288,22 +348,22 @@ export function StaffOrderDialog({
             {/* Pedido */}
             <section aria-label="Dados do pedido" className="flex min-h-0 flex-col bg-surface-soft">
               <div className="flex min-h-0 flex-1 flex-col gap-5 p-4 lg:overflow-y-auto [&>*]:shrink-0">
-                <div className={`grid gap-2 ${original ? 'grid-cols-2' : 'grid-cols-3'}`} role="group" aria-label="Tipo do pedido">
+                {!comanda && <div className={`grid gap-2 ${original ? 'grid-cols-2' : 'grid-cols-3'}`} role="group" aria-label="Tipo do pedido">
                   {TYPES.filter((t) => !original || t.id !== 'LOCAL').map(({ id, label, icon: Icon }) => (
                     <button key={id} type="button" aria-pressed={form.type === id} onClick={() => set({ type: id })} className="choice min-h-[60px] flex-col px-1 text-center leading-tight"><Icon className="h-5 w-5" aria-hidden="true" />{label}</button>
                   ))}
-                </div>
+                </div>}
 
                 <div className="space-y-3">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {!comanda && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block text-sm text-ink-secondary">WhatsApp
                       <input className={FIELD} type="tel" inputMode="tel" autoComplete="off" placeholder="(99) 90000-0000" value={maskPhoneInput(form.phone)} onChange={(e) => set({ phone: e.target.value })} />
                     </label>
                     {input('name', 'Nome')}
-                  </div>
+                  </div>}
                   {initialCustomer && !customerPhone && !phone && <p role="status" className="text-sm text-amber-900">O WhatsApp não mostrou o número deste contato. Digite aqui.</p>}
                   {known && <p role="status" className="text-sm font-semibold text-emerald-800">{known}</p>}
-                  {form.type === 'DELIVERY' && (
+                  {!comanda && form.type === 'DELIVERY' && (
                     <>
                       <label className="block text-sm text-ink-secondary">Bairro
                         <select className={FIELD} value={form.neighborhood} onChange={(e) => set({ neighborhood: e.target.value })}>
@@ -316,14 +376,14 @@ export function StaffOrderDialog({
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{input('complement', 'Complemento (opcional)')}{input('reference', 'Referência (opcional)')}</div>
                     </>
                   )}
-                  <label className="block text-sm text-ink-secondary">{form.type === 'DELIVERY' ? 'Recado para o entregador (opcional)' : form.type === 'PICKUP' ? 'Recado do pedido (opcional)' : 'Observação para a cozinha (opcional)'}
+                  <label className="block text-sm text-ink-secondary">{comanda ? 'Observação para a cozinha (opcional)' : form.type === 'DELIVERY' ? 'Recado para o entregador (opcional)' : form.type === 'PICKUP' ? 'Recado do pedido (opcional)' : 'Observação para a cozinha (opcional)'}
                     <input className={FIELD} value={form.notes} maxLength={300} autoComplete="off" onChange={(e) => set({ notes: e.target.value })} />
                   </label>
                 </div>
 
-                <div className={original ? 'order-first' : undefined}>
-                  <div className="mb-2 flex items-center justify-between"><h3 className="!text-base font-semibold text-ink">Itens</h3>
-                    {cart.length > 0 && !original && <button type="button" className="text-sm font-semibold text-rose-700 hover:underline" onClick={() => clearCart(CART)}>Limpar</button>}</div>
+                <div className={original || comanda ? 'order-first' : undefined}>
+                  <div className="mb-2 flex items-center justify-between"><h3 className="!text-base font-semibold text-ink">{comanda ? 'Itens novos' : 'Itens'}</h3>
+                    {cart.length > 0 && !original && !sent && <button type="button" className="text-sm font-semibold text-rose-700 hover:underline" onClick={() => clearCart(CART)}>Limpar</button>}</div>
                   {cart.length === 0 ? <p className="rounded-md border border-dashed border-line-strong px-3 py-5 text-center text-sm text-ink-muted">Toque nos itens do cardápio.</p> : (
                     <ul className="divide-y divide-line rounded-md border border-line bg-surface">
                       {cart.map((i) => (
@@ -350,7 +410,16 @@ export function StaffOrderDialog({
                   )}
                 </div>
 
-                {original?.paid_at ? <p className="rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">Já está pago ({formatBRL(original.total)}). Dá para trocar itens, desde que o total continue o mesmo.</p>
+                {comanda ? (
+                  <div>
+                    <h3 className="mb-2 flex items-baseline justify-between !text-base font-semibold text-ink"><span>Já na conta</span><span className="font-mono text-sm">{formatBRL(alreadyTotal)}</span></h3>
+                    {already.length ? (
+                      <ul className="space-y-1 rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">
+                        {already.map((l) => <li key={l.key} className="flex justify-between gap-3"><span className="min-w-0">{l.quantity}× {l.name}</span><span className="shrink-0 font-mono">{formatBRL(l.total)}</span></li>)}
+                      </ul>
+                    ) : <p className="rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">Ainda sem pedido.{comanda.onRelease && !cart.length && <> Abriu por engano? <button type="button" onClick={comanda.onRelease} className="font-semibold text-rose-700 underline">Liberar a mesa</button></>}</p>}
+                  </div>
+                ) : original?.paid_at ? <p className="rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">Já está pago ({formatBRL(original.total)}). Dá para trocar itens, desde que o total continue o mesmo.</p>
                   : form.type === 'LOCAL' ? <p className="rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">Abre uma comanda no nome do cliente. O pagamento é no caixa.</p> : (
                   <div>
                     <h3 className="mb-2 !text-base font-semibold text-ink">Pagamento</h3>
@@ -369,11 +438,12 @@ export function StaffOrderDialog({
               </div>
 
               <div className="space-y-2 border-t border-line bg-surface p-4">
-                {(fee > 0 || totals.cashback > 0) && <p className="flex justify-between text-sm text-ink-muted"><span>Itens {formatBRL(totals.subtotal)}{fee > 0 && ` + entrega ${formatBRL(fee)}`}{totals.cashback > 0 && ` − cashback ${formatBRL(totals.cashback)}`}</span></p>}
-                <p className="flex items-baseline justify-between"><span className="font-semibold text-ink">Total</span><span className="font-mono text-2xl font-bold text-ink">{formatBRL(totals.total)}</span></p>
+                {comanda && <p className="flex justify-between text-sm text-ink-muted"><span>Já na conta {formatBRL(alreadyTotal)} + agora {formatBRL(subtotal)}</span></p>}
+                {!comanda && (fee > 0 || totals.cashback > 0) && <p className="flex justify-between text-sm text-ink-muted"><span>Itens {formatBRL(totals.subtotal)}{fee > 0 && ` + entrega ${formatBRL(fee)}`}{totals.cashback > 0 && ` − cashback ${formatBRL(totals.cashback)}`}</span></p>}
+                <p className="flex items-baseline justify-between"><span className="font-semibold text-ink">{comanda ? 'A conta fica em' : 'Total'}</span><span className="font-mono text-2xl font-bold text-ink">{formatBRL(comanda ? alreadyTotal + subtotal : totals.total)}</span></p>
                 {!shiftOpen && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{original ? 'Abra o turno para editar pedidos.' : 'Abra o turno para lançar pedidos.'}</p>}
                 {error && <p ref={errorRef} role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
-                <button type="button" onClick={() => void send()} disabled={sending || !shiftOpen} className="btn-primary min-h-[52px] w-full text-base">{sending ? (original ? 'Salvando...' : 'Lançando...') : original ? 'Salvar alteração' : form.payment === 'PIX_LINK' && form.type !== 'LOCAL' ? 'Lançar e gerar o link' : 'Lançar pedido'}</button>
+                <button type="button" onClick={() => void send()} disabled={sending || !shiftOpen} className="btn-primary min-h-[52px] w-full text-base">{sending ? (original ? 'Salvando...' : 'Lançando...') : original ? 'Salvar alteração' : comanda ? `Lançar na ${local ? `conta de ${target.split(' ')[0]}` : target}` : form.payment === 'PIX_LINK' && form.type !== 'LOCAL' ? 'Lançar e gerar o link' : 'Lançar pedido'}</button>
               </div>
             </section>
           </div>

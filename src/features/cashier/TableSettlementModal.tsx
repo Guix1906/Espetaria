@@ -25,7 +25,8 @@ import {
   Users,
   X
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { lazyNamed } from '../../lib/lazyWithReload';
 import { Dialog } from '../../components/ui/Dialog';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { METHOD_LABELS } from '../../lib/financeData';
@@ -45,6 +46,8 @@ import { PixPaymentModal } from '../pix/PixPaymentModal';
 import { ReceiptModal } from './ReceiptModal';
 import { CancelOrdersButton } from '../tables/CancelOrdersButton';
 import { billRequestSummary, firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
+
+const StaffOrderDialog = lazyNamed(() => import('../orders/StaffOrderDialog'), 'StaffOrderDialog');
 
 interface TableSettlementModalProps {
   table: RestaurantTable;
@@ -784,13 +787,13 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
               <h4 className="flex items-center gap-2 border-b border-line pb-2 text-lg font-bold text-ink font-sans">
                 <Receipt className="w-5 h-5 text-brand-700" />
                 <span className="flex-1">Itens lançados ({items.filter(i => i.status !== 'CANCELLED').length})</span>
-                <button type="button" aria-expanded={isAddingItem} onClick={() => { setIsAddingItem(!isAddingItem); setItemSearch(''); }} className="btn-secondary min-h-[40px] px-3 text-sm font-semibold">
+                {BRAND.id === 'pontox' ? <button type="button" onClick={() => setIsAddingItem(true)} className="btn-secondary min-h-[40px] px-3 text-sm font-semibold"><Plus className="h-4 w-4" aria-hidden="true" />Adicionar itens</button> : <button type="button" aria-expanded={isAddingItem} onClick={() => { setIsAddingItem(!isAddingItem); setItemSearch(''); }} className="btn-secondary min-h-[40px] px-3 text-sm font-semibold">
                   {isAddingItem ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
                   {isAddingItem ? 'Fechar' : 'Adicionar item'}
-                </button>
+                </button>}
               </h4>
 
-              {isAddingItem && (
+              {isAddingItem && BRAND.id !== 'pontox' && (
                 <div className="space-y-2 rounded-xl border border-line p-2.5">
                   <label className="relative block">
                     <span className="sr-only">Buscar item do cardápio</span>
@@ -865,6 +868,8 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
           </div>
 
         </div>
+      {/* Sanduba: a mesma tela do Lançar pedido, somando nesta conta (29/12) */}
+      {isAddingItem && BRAND.id === 'pontox' && <Suspense fallback={null}><StaffOrderDialog comanda={{ table, tab: currentTab, items }} onClose={() => setIsAddingItem(false)} /></Suspense>}
       </Dialog>
 
       {pixModal}

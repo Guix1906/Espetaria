@@ -2,7 +2,8 @@ import { BRAND } from '../../lib/brand';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { ArrowLeft, ArrowRight, Beer, CheckCircle2, Flame, Minus, Plus, Search, Star, UtensilsCrossed, X, ArrowLeftRight } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyNamed } from '../../lib/lazyWithReload';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
 import { getProductAvailability, getStockLevel, productFlavors, type StockLevel } from '../../lib/productAvailability';
@@ -34,6 +35,8 @@ import { usePendingOrders } from '../../lib/orderOutbox';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
 import { canCloseTabs } from '../../lib/tabPermissions';
 import { billRequestSummary, isTabInClosing, receiptSummary, useStaffNameMap } from '../../lib/staffNames';
+
+const StaffOrderDialog = lazyNamed(() => import('../orders/StaffOrderDialog'), 'StaffOrderDialog');
 
 const TOP = 'TOP';
 /** Aba Espetos: só os de carne. Assados da categoria Entradas (queijo, pão de alho, cebola) ficam em Porções, como no cardápio digital. */
@@ -110,6 +113,19 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   });
   const [isViewTabOpen, setIsViewTabOpen] = useState(directBill);
   const showMenu = () => { setDirectBill(false); setIsViewTabOpen(false); };
+  // Sanduba no computador (29/12, pedido do dono): lançar itens na mesa é a mesma tela do Lançar pedido
+  const panel = !dedicated && BRAND.id === 'pontox';
+  const [launching, setLaunching] = useState(panel && !directBill);
+  const launchItems = () => { showMenu(); setLaunching(true); };
+  /** Terminou ou desistiu: volta para a conta; mesa sem nada lançado (ou já encerrada) volta para as mesas. */
+  const backToBill = () => {
+    setLaunching(false);
+    const { tabs: current, getTabOrderItems } = useTableStore.getState();
+    const tab = current.find((t) => (t.table_id === table.id || t.table_id === `table-${table.number}`) && t.status === 'OPEN');
+    if (tab && getTabOrderItems(tab.id).some((item) => item.status !== 'CANCELLED')) { setDirectBill(true); setIsViewTabOpen(true); }
+    else onBackToTables();
+  };
+  const transferred = useRef(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [isSettlementOpen, setIsSettlementOpen] = useState(false);
   const [orderSent, setOrderSent] = useState(false);
@@ -259,6 +275,13 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
                 }));
 
   const { notify, requestChoice } = useFeedback();
+  const releaseTable = async () => {
+    if (!activeTab) return;
+    const answer = await requestChoice({ title: `Liberar a Mesa ${pad2(table.number)}?`, message: 'Use quando abriu a mesa por engano. Ela volta a ficar livre.', choices: [{ value: 'yes', label: 'Sim, liberar a mesa' }, { value: 'no', label: 'Não, continuar atendendo' }] });
+    if (answer !== 'yes') return;
+    try { useTableStore.getState().releaseEmptyTab(activeTab.id, currentProfile.id); notify(`Mesa ${pad2(table.number)} liberada.`, 'success'); onBackToTables(); }
+    catch (error: unknown) { notify(error instanceof Error ? error.message : 'Não foi possível liberar a mesa.', 'error'); }
+  };
   /** Rola até a busca do cardápio, descontando o cabeçalho fixo (sem scrollIntoView). */
   const scrollToCatalog = () => {
     const el = document.getElementById('waiter-catalog');
@@ -505,12 +528,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
         {activeTab && cartCount === 0 && !useTableStore.getState().getTabOrderItems(activeTab.id).some((item) => item.status !== 'CANCELLED') && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-3.5 py-3">
             <p className="text-[17px] text-ink-secondary">Mesa aberta, ainda sem pedido.</p>
-            <button type="button" onClick={async () => {
-              const answer = await requestChoice({ title: `Liberar a Mesa ${pad2(table.number)}?`, message: 'Use quando abriu a mesa por engano. Ela volta a ficar livre.', choices: [{ value: 'yes', label: 'Sim, liberar a mesa' }, { value: 'no', label: 'Não, continuar atendendo' }] });
-              if (answer !== 'yes') return;
-              try { useTableStore.getState().releaseEmptyTab(activeTab.id, currentProfile.id); notify(`Mesa ${pad2(table.number)} liberada.`, 'success'); onBackToTables(); }
-              catch (error: unknown) { notify(error instanceof Error ? error.message : 'Não foi possível liberar a mesa.', 'error'); }
-            }} className="min-h-[44px] rounded-md px-3.5 text-[17px] font-semibold text-rose-700 hover:bg-rose-50 active:bg-rose-50">Liberar mesa</button>
+            <button type="button" onClick={() => void releaseTable()} className="min-h-[44px] rounded-md px-3.5 text-[17px] font-semibold text-rose-700 hover:bg-rose-50 active:bg-rose-50">Liberar mesa</button>
           </div>
         )}
         {activeTab && <TabItemsPanel table={table} locked={locked} />}
@@ -692,11 +710,18 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
       )}
       <WaiterDonenessModal product={modalProduct} isOpen={!!modalProduct} onClose={() => setModalProduct(null)} onConfirm={handleDonenessConfirm} maxQuantity={(() => { if (!modalProduct) return undefined; const left = remainingFor(modalProduct, products, dailyPrepStock, cart); return left === null ? undefined : Math.max(1, left); })()} />
       <WaiterCartDrawer table={table} isOpen={isCartDrawerOpen} onClose={() => setIsCartDrawerOpen(false)} onSuccess={() => setOrderSent(true)} />
+      {panel && launching && activeTab && (
+        <Suspense fallback={null}>
+          <StaffOrderDialog key={activeTab.id} onClose={backToBill}
+            comanda={{ table, tab: activeTab, items: useTableStore.getState().getTabOrderItems(activeTab.id), onRelease: local ? undefined : () => void releaseTable() }} />
+        </Suspense>
+      )}
       <WaiterViewTab
         table={table}
         isOpen={isViewTabOpen}
         onClose={directBill ? onBackToTables : () => setIsViewTabOpen(false)}
         onAddItems={directBill ? showMenu : undefined}
+        onLaunchItems={panel ? launchItems : undefined}
         onFinished={onBackToTables}
         onRequestBill={() => { useTableStore.getState().requestBill(table.id); setBillRequested(true); if (!directBill) setIsViewTabOpen(false); else notify('Conta enviada para a impressora da cozinha.', 'success'); }}
         // Mesa só fecha no caixa (pedido do dono, 11/12): no celular do garçom não há "Receber e encerrar"
@@ -709,8 +734,14 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           sourceTable={table}
           currentTab={activeTab}
           isOpen={isTransferModalOpen}
-          onClose={() => setIsTransferModalOpen(false)}
+          onClose={() => {
+            setIsTransferModalOpen(false);
+            if (panel && !transferred.current) backToBill();
+            transferred.current = false;
+          }}
           onSuccess={(newTable) => {
+            // No painel do Sanduba a conta reabre já na mesa nova
+            if (panel) { transferred.current = true; setDirectBill(true); setIsViewTabOpen(true); }
             if (onTableTransferred) {
               onTableTransferred(newTable);
             } else {
@@ -719,7 +750,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           }}
         />
       )}
-      {isSettlementOpen && <TableSettlementModal table={table} isOpen={isSettlementOpen} onClose={() => setIsSettlementOpen(false)} />}
+      {isSettlementOpen && <TableSettlementModal table={table} isOpen={isSettlementOpen} onClose={() => { setIsSettlementOpen(false); if (panel) backToBill(); }} />}
       {canManageProducts && <ProductFormModal isOpen={isProductModalOpen} onClose={() => setIsProductModalOpen(false)} />}
     </div>
   );

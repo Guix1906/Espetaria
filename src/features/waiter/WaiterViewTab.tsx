@@ -43,6 +43,8 @@ interface WaiterViewTabProps {
   locked?: boolean;
   /** Sanduba: a conta abriu direto ao tocar na mesa; "Adicionar itens" vai para o cardápio e o X volta às mesas. */
   onAddItems?: () => void;
+  /** Sanduba no computador: "Adicionar itens" abre a mesma tela do Lançar pedido, somando nesta conta (29/12). */
+  onLaunchItems?: () => void;
   /** Sanduba: o garçom recebeu tudo e a mesa foi liberada: volta para a lista de mesas. */
   onFinished?: () => void;
 }
@@ -59,6 +61,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   onTransferTable,
   locked = false,
   onAddItems,
+  onLaunchItems,
   onFinished,
 }) => {
   const { tabs, getTabOrderItems } = useTableStore();
@@ -215,7 +218,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
             </button>
           )}
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={onAddItems ?? onClose} className={small}><Plus className="h-5 w-5 shrink-0" aria-hidden="true" />Adicionar itens</button>
+            <button type="button" onClick={onLaunchItems ?? onAddItems ?? onClose} className={small}><Plus className="h-5 w-5 shrink-0" aria-hidden="true" />Adicionar itens</button>
             {table.status === 'AGUARDANDO_CONTA'
               ? <button type="button" disabled={printing} onClick={() => void reprintBill()} className={small}><Printer className="h-5 w-5 shrink-0" aria-hidden="true" />{printing ? 'Enviando...' : 'Imprimir de novo'}</button>
               : <button type="button" onClick={onRequestBill} title="A conta sai na impressora da cozinha" className={small}><Printer className="h-5 w-5 shrink-0" aria-hidden="true" />Pedir a conta</button>}
@@ -232,7 +235,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
               <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />Trocar de mesa
             </button>
           )}
-          {!locked && <CancelOrdersButton table={table} tab={currentTab} onDone={(freed) => (freed ? onFinished ?? onClose : onAddItems ?? onClose)()} />}
+          {!locked && <CancelOrdersButton table={table} tab={currentTab} onDone={(freed) => (freed ? onFinished ?? onClose : onLaunchItems ?? onAddItems ?? onClose)()} />}
         </>}
       >
         {editing && (
@@ -247,7 +250,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
               </header>
               <div className="flex-1 overflow-y-auto p-4 sm:px-6"><TabItemsPanel table={table} compact /></div>
               <footer className="grid grid-cols-2 gap-2 border-t border-line p-4 sm:px-6">
-                <button type="button" onClick={() => { setEditing(false); (onAddItems ?? onClose)(); }} className={small}><Plus className="h-5 w-5 shrink-0" aria-hidden="true" />Adicionar itens</button>
+                <button type="button" onClick={() => { setEditing(false); (onLaunchItems ?? onAddItems ?? onClose)(); }} className={small}><Plus className="h-5 w-5 shrink-0" aria-hidden="true" />Adicionar itens</button>
                 <button type="button" onClick={() => setEditing(false)} className="btn-primary min-h-[48px] text-base">Pronto</button>
               </footer>
             </div>

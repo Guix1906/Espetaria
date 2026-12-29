@@ -63,6 +63,17 @@ export async function sendOrder(order: OutboxOrder, before?: Promise<unknown>): 
   }
 }
 
+/** Espera o pedido desta mesa sair da fila. false = ainda sem internet (ele continua guardado e sai sozinho). */
+export function outboxSettled(tableId: string, ms = 6000): Promise<boolean> {
+  const waiting = () => usePendingOrders.getState().pending.some((p) => p.tableId === tableId);
+  if (!waiting()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (settled: boolean) => { stop(); clearTimeout(timer); resolve(settled); };
+    const stop = usePendingOrders.subscribe(() => { if (!waiting()) finish(true); });
+    const timer = setTimeout(() => finish(false), ms);
+  });
+}
+
 let replayed = false;
 
 /** Ao abrir o sistema: termina de enviar o que ficou no caminho da última vez. Devolve true se algum pedido entrou. */
