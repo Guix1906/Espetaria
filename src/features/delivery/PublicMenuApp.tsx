@@ -21,6 +21,7 @@ import { useStockStore } from '../../stores/useStockStore';
 import type { DeliveryOrder, DeliveryOrderType, DeliveryPaymentMethod, Product } from '../../types/domain';
 import type { MeatDoneness } from '../../types/enums';
 import { OrderPixBlock, OrderStatusView } from './OrderStatusView';
+import { PHONE_MAX_LENGTH, maskPhone, phoneWithDdd, recoverSavedPhone } from './customerPhone';
 import { DeliveryPixPanel } from './DeliveryTrackingModal';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { generateId } from '../../lib/utils';
@@ -109,13 +110,6 @@ export function categoryOf(p: Product, categoryName?: string) {
 }
 const slug = (s: string) => 'cat-' + s.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase();
 const parseMoney = (s: string) => { const n = parseFloat(s.replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
-/** (99) 99999-9999 enquanto digita (fixo com 10 dígitos vira (99) 9999-9999). */
-function maskPhone(raw: string) {
-  const d = raw.replace(/\D/g, '').slice(0, 11);
-  if (d.length <= 2) return d.length ? `(${d}` : '';
-  const head = d.length === 11 ? 7 : 6;
-  return d.length <= head ? `(${d.slice(0, 2)}) ${d.slice(2)}` : `(${d.slice(0, 2)}) ${d.slice(2, head)}-${d.slice(head)}`;
-}
 /** Notas para "troco para": até 3 valores redondos acima do total. */
 function changeSuggestions(total: number) {
   const out: number[] = [];
@@ -141,13 +135,18 @@ function useIsDesktop() {
 interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string }
 const NO_CUSTOMER: Customer = { name: '', phone: '', neighborhood: '', street: '', number: '', complement: '', reference: '', courierNote: '' };
 function loadCustomer(): Customer {
-  try { return { ...NO_CUSTOMER, ...JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') }; }
+  try {
+    const saved: Customer = { ...NO_CUSTOMER, ...JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') };
+    const phone = recoverSavedPhone(saved.phone, localStorage);
+    if (phone !== saved.phone) localStorage.setItem(SAVED_KEY, JSON.stringify({ ...saved, phone }));
+    return { ...saved, phone };
+  }
   catch { return NO_CUSTOMER; }
 }
 
 /** Celular com DDD (11 dígitos, ou com 55 na frente) e sem número repetido tipo 00000000000. */
 export function isValidWhatsApp(phone: string) {
-  const digits = phone.replace(/\D/g, '').replace(/^55(?=\d{11}$)/, '');
+  const digits = phoneWithDdd(phone);
   return digits.length === 11 && !/^(\d)\1+$/.test(digits);
 }
 
@@ -750,7 +749,7 @@ export function PublicMenuApp() {
       <div><label htmlFor="pm-name" className={labelCls}>Seu nome</label><input id="pm-name" autoComplete="name" value={customer.name} onChange={(e) => saveCustomer({ name: e.target.value })} className={inputCls} /></div>
       <div>
         <label htmlFor="pm-phone" className={labelCls}>WhatsApp</label>
-        <input id="pm-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(99) 99999-9999" maxLength={15} value={maskPhone(customer.phone)} onChange={(e) => saveCustomer({ phone: maskPhone(e.target.value) })} className={inputCls} />
+        <input id="pm-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(99) 99999-9999" maxLength={PHONE_MAX_LENGTH} value={maskPhone(customer.phone)} onChange={(e) => saveCustomer({ phone: maskPhone(e.target.value) })} className={inputCls} />
         <p className="mt-1.5 text-[13px] text-ink-muted">{tableMode ? 'A equipe usa o seu nome e o WhatsApp para achar o seu pedido.' : 'Enviamos a confirmação e o link de acompanhamento.'}</p>
         {!tableMode && <LoyaltyNotice phone={customer.phone} />}
       </div>
