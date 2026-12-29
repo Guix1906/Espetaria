@@ -31,6 +31,17 @@
         document.getElementById('root').innerHTML = '<div data-splash style="min-height:100vh;background:' + bg + ';display:flex;align-items:center;justify-content:center"><div style="width:112px;height:112px;perspective:720px"><div class="_a" style="transform-style:preserve-3d;will-change:transform;animation:_df 2.6s ease-in-out infinite"><div class="_a" style="position:relative;width:112px;height:112px;transform-style:preserve-3d;will-change:transform;animation:_ds 2.6s linear infinite"><img class="_f" ' + logo + ' alt="Sanduba do Del"><img class="_f" ' + logo + ' alt="" style="transform:rotateY(180deg)"></div></div></div></div>';
         if (document.getAnimations) document.getAnimations().forEach(function (a) { a.startTime = 0; });
       }
+      // Motoboy: a página dele é um aplicativo à parte ("Entregas"). Sem isto, instalar punha o sistema na tela inicial, que pede login
+      if ('%VITE_BRAND%' === 'pontox' && (/^\/entregador\/?$/.test(location.pathname) || /^#\/entregador([/?]|$)/.test(location.hash))) {
+        history.replaceState(null, '', '/entregador' + (/^#\/entregador/.test(location.hash) ? location.hash : '#/entregador'));
+        var appLink = document.querySelector('link[rel="manifest"]');
+        if (!appLink) { appLink = document.createElement('link'); appLink.rel = 'manifest'; document.head.appendChild(appLink); }
+        // iPhone: sem manifesto, o ícone guarda este endereço com a chave
+        if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) appLink.remove();
+        else appLink.href = '/entregador.webmanifest';
+        [['apple-mobile-web-app-capable', 'yes'], ['mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-title', 'Entregas']].forEach(function (m) { var t = document.createElement('meta'); t.name = m[0]; t.content = m[1]; document.head.appendChild(t); });
+        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__instalar = e; window.dispatchEvent(new Event('instalar-pronto')); });
+      }
       // Cardápio: mostra a logo antes de qualquer script carregar
       if (/^\/cardapio\/?$/.test(location.pathname)) {
         document.documentElement.style.background = '%VITE_BRAND%' === 'pontox' ? '#430c15' : '#17120f';

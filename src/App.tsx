@@ -9,6 +9,7 @@ import { BrandLoader } from './components/ui/BrandLoader';
 import { BRAND } from './lib/brand';
 import { useAuthStore } from './stores/useAuthStore';
 import { isPublicRoute } from './lib/pwaUpdate';
+import { DRIVER_ROUTE, driverKeyFrom, savedDriverKey } from './features/courier/courierInstall';
 
 // Cada tela é baixada só quando abre: o sistema inicia bem mais rápido
 const AdminWorkspace = lazyNamed(() => import('./AdminWorkspace'), 'AdminWorkspace');
@@ -91,8 +92,8 @@ export function App() {
     return <Suspense fallback={screenLoading}><PublicOrderTrackingPage orderId={hash.slice('#/pedido/'.length).split(/[?/]/)[0] ?? ''} /></Suspense>;
   }
   // Motoboy do Sanduba: link da loja, sem login (a chave vale como senha)
-  if (BRAND.id === 'pontox' && hash.startsWith('#/entregador/')) {
-    return <Suspense fallback={screenLoading}><DriverPage token={hash.slice('#/entregador/'.length).split(/[?/]/)[0] ?? ''} test={/[?&]teste=1\b/.test(hash)} /></Suspense>;
+  if (BRAND.id === 'pontox' && DRIVER_ROUTE.test(hash)) {
+    return <Suspense fallback={screenLoading}><DriverPage token={driverKeyFrom(hash, savedDriverKey())} test={/[?&]teste=1\b/.test(hash)} /></Suspense>;
   }
 
   if (isInitializing) {

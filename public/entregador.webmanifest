@@ -1,0 +1,33 @@
+{
+  "id": "/entregador",
+  "name": "Entregas | Sanduba do Del",
+  "short_name": "Entregas",
+  "description": "Entregas do Sanduba do Del para o motoboy",
+  "lang": "pt-BR",
+  "start_url": "/entregador",
+  "scope": "/entregador",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#430c15",
+  "theme_color": "#430c15",
+  "icons": [
+    {
+      "src": "/brand/sanduba-icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/sanduba-icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/sanduba-icone-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

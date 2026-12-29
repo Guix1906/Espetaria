@@ -42,7 +42,7 @@ function DriverLinkDialog({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-line text-ink"><X className="h-5 w-5" /></button>
         </div>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-[15px] text-ink-secondary">
-          <li>O motoboy lê este QR Code com o celular dele (só na primeira vez).</li>
+          <li>O motoboy lê este QR Code com o celular dele (só na primeira vez) e toca em "Instalar no celular" para deixar na tela inicial.</li>
           <li>Os pedidos prontos já aparecem marcados. Ao sair, ele toca uma vez em "Sair" e permite a localização.</li>
           <li>Cada cliente vê a moto na vez dele. A entrega troca sozinha quando ele sai da porta da casa marcada.</li>
         </ol>

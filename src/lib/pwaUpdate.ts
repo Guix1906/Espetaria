@@ -55,7 +55,7 @@ export const MAX_ATTEMPTS = 2;
 
 /** Telas do cliente (cardápio, QR da mesa, acompanhamento): abrem pelo link, sem instalar o sistema no celular dele. */
 export function isPublicRoute(pathname: string, hash: string): boolean {
-  return pathname.replace(/\/+$/, '') === '/cardapio' || /^#\/(cardapio|mesa\/|pedido\/|entregador\/)/.test(hash);
+  return pathname.replace(/\/+$/, '') === '/cardapio' || /^#\/(cardapio|mesa\/|pedido\/|entregador([/?]|$))/.test(hash);
 }
 
 /** Celular de cliente que instalou numa versão antiga: para de baixar o sistema inteiro a cada atualização. */

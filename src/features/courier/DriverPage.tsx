@@ -10,7 +10,9 @@ import { loadCity } from './cityMap';
 import { SHOP, toLatLng, toPoint, type CityGraph, type Point } from './cityGraph';
 import { testRide, tripOrder } from './courierTrip';
 import { driverCall, saveDriverName, savedDriverName, usePositionSender, type DriverDelivery } from './courierApi';
+import { saveDriverKey } from './courierInstall';
 import { distanceText } from './courierMotion';
+import { InstallHint } from './InstallHint';
 import { directionsUrl } from './place';
 
 type Gps = 'off' | 'waiting' | 'on' | 'denied' | 'failed';
@@ -51,10 +53,11 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
   const nameRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
+    if (!token) { setProblem('Leia de novo o QR Code da loja (Delivery, Link do motoboy) para abrir as suas entregas.'); return; }
     const { data, error, offline: down } = await driverCall('driver_deliveries', token);
     setOffline(down);
-    if (!error) { setList(data as DriverDelivery[]); setProblem(null); } else if (!down) { setList(null); setProblem(error); }
-  }, [token]);
+    if (!error) { setList(data as DriverDelivery[]); setProblem(null); if (!test) saveDriverKey(token); } else if (!down) { setList(null); setProblem(error); }
+  }, [token, test]);
   useEffect(() => { document.title = `Entregas | ${BRAND.name}`; void load(); }, [load]);
   useLivePolling(load, test ? 3_000 : 10_000, !problem);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
@@ -169,6 +172,7 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
           {offline && <p className="sd-err" role="status">Sem internet. Tentando de novo...</p>}
           {!list && !problem && !offline && <p role="status">Carregando...</p>}
           {list && !free.length && <p className="cm-empty">Nenhuma entrega pronta agora. Quando a loja liberar uma, ela aparece aqui sozinha.</p>}
+          {list && !test && <InstallHint />}
         </div>
       )}
       {!going && ordered.length > 0 && (
