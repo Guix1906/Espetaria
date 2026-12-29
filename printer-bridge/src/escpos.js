@@ -50,6 +50,8 @@ export const SIZES = {
   3: { w: 12, h: 48, gs: 0x01 },
   4: { w: 18, h: 34, gs: 0x11, fontB: true },
   5: { w: 9, h: 34, gs: 0x01, fontB: true },
+  // Letra tripla: só para o DELIVERY do Sanduba (29/12)
+  6: { w: 36, h: 72, gs: 0x22 },
 };
 
 /**

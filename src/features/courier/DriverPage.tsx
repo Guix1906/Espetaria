@@ -1,4 +1,4 @@
-import { Map as MapIcon, Navigation } from 'lucide-react';
+import { Check, CircleHelp, ListChecks, Navigation, Package } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BRAND } from '../../lib/brand';
 import { useLivePolling } from '../../lib/useLivePolling';
@@ -13,7 +13,8 @@ import { driverCall, saveDriverName, savedDriverName, usePositionSender, type Dr
 import { saveDriverKey } from './courierInstall';
 import { distanceText } from './courierMotion';
 import { InstallHint } from './InstallHint';
-import { directionsUrl } from './place';
+import { bagText, type DoneDelivery } from './driverMoney';
+import { BagItems, ChargeTag, DeliveryActions, DoneTab, GpsStep, HelpTab, useGpsReady } from './DriverParts';
 
 type Gps = 'off' | 'waiting' | 'on' | 'denied' | 'failed';
 
@@ -51,12 +52,20 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
   const [mapFailed, setMapFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const nameRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<'list' | 'done' | 'help'>('list');
+  const [editName, setEditName] = useState(() => savedDriverName().trim().length < 2);
+  const [day, setDay] = useState<{ preparing: number; done: DoneDelivery[] } | null>(null);
+  const gpsReady = useGpsReady(test);
+  const confirmName = () => { const clean = name.trim(); if (clean.length < 2) { nameRef.current?.focus(); return; } setName(clean); saveDriverName(clean); setEditName(false); setProblem(null); };
 
   const load = useCallback(async () => {
     if (!token) { setProblem('Leia de novo o QR Code da loja (Delivery, Link do motoboy) para abrir as suas entregas.'); return; }
     const { data, error, offline: down } = await driverCall('driver_deliveries', token);
     setOffline(down);
     if (!error) { setList(data as DriverDelivery[]); setProblem(null); if (!test) saveDriverKey(token); } else if (!down) { setList(null); setProblem(error); }
+    if (error) return;
+    const today = await driverCall('driver_day', token);
+    if (!today.error) setDay(today.data as { preparing: number; done: DoneDelivery[] });
   }, [token, test]);
   useEffect(() => { document.title = `Entregas | ${BRAND.name}`; void load(); }, [load]);
   useLivePolling(load, test ? 3_000 : 10_000, !problem);
@@ -108,8 +117,9 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
     return () => navigator.geolocation.clearWatch(id);
   }, [test, goingId, push]);
 
+  const askName = () => { setTab('list'); setEditName(true); setProblem('Escreva o seu nome antes de sair.'); window.scrollTo(0, 0); window.setTimeout(() => nameRef.current?.focus(), 60); };
   const leave = async (ids: string[], key: string) => {
-    if (name.trim().length < 2) { setProblem('Escreva o seu nome antes de sair.'); nameRef.current?.focus(); return; }
+    if (name.trim().length < 2) { askName(); return; }
     setBusy(key); setProblem(null);
     saveDriverName(name.trim());
     const { error } = await driverCall('driver_start_trip', token, { p_order_ids: ids, p_name: name.trim() });
@@ -127,7 +137,7 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
     void driverCall('driver_start_trip', token, { p_order_ids: [autoId], p_name: name.trim().length > 1 ? name.trim() : 'Teste' }).then(({ error }) => { if (error) { autoDone.current = ''; setProblem(error); } void load(); });
   }, [autoId, token, name, load]);
   const act = async (id: string, fn: 'driver_start' | 'driver_finish') => {
-    if (fn === 'driver_start' && name.trim().length < 2) { setProblem('Escreva o seu nome antes de sair.'); nameRef.current?.focus(); return; }
+    if (fn === 'driver_start' && name.trim().length < 2) { askName(); return; }
     setBusy(id); setProblem(null);
     if (fn === 'driver_start') saveDriverName(name.trim());
     const { error } = await driverCall(fn, token, { p_order_id: id, ...(fn === 'driver_start' ? { p_name: name.trim() } : {}) });
@@ -155,7 +165,9 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
           )}
           <div className="cm-foot">
             <div className="cm-address"><span className="cm-tag">Pedido {going.order_number}, {going.customer}{left && ` · ${info!.approximate ? 'cerca de ' : ''}${left.value} ${left.unit}`}</span>{address(going)}</div>
-            <a href={directionsUrl({ dest, street: going.street, number: going.number, neighborhood: going.neighborhood })} target="_blank" rel="noreferrer" className="sd-ghost mt-3"><MapIcon className="sd-ic mr-2" aria-hidden="true" />Abrir no Google Maps</a>
+            <ChargeTag d={going} />
+            <DeliveryActions d={going} />
+            <BagItems d={going} />
             <button type="button" disabled={busy !== null} onClick={() => void act(going.id, 'driver_finish')} className="sd-gold mt-3">{busy === going.id ? 'Salvando...' : 'Entreguei'}</button>
             {gps === 'denied' && <p className="sd-err" role="alert">Abra os ajustes do navegador, permita a localização para este site e recarregue a página.</p>}
             {!awake && gps !== 'denied' && <p className="cm-hint">Não deixe a tela apagar: com ela apagada o cliente para de ver a moto.</p>}
@@ -165,19 +177,35 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
         </>
       ) : (
         <div className="cm-start">
-          <img src={BRAND.logo} alt={BRAND.name} width={88} height={88} />
-          <h1>Entregas</h1>
-          {list && <div className="sd-f"><label htmlFor="cm-name">Seu nome</label><input id="cm-name" ref={nameRef} value={name} maxLength={40} autoComplete="given-name" onChange={(e) => setName(e.target.value)} placeholder="O cliente vê este nome" /></div>}
+          <header className="cm-head">
+            <img src={BRAND.logo} alt={BRAND.name} width={56} height={56} />
+            <div><h1>{tab === 'done' ? 'Feitas' : tab === 'help' ? 'Como funciona' : 'Entregas'}</h1>{list && !editName && <p>{name} <button type="button" onClick={() => { setTab('list'); setEditName(true); window.setTimeout(() => nameRef.current?.focus(), 60); }}>Trocar nome</button></p>}</div>
+          </header>
+          {list && tab === 'list' && (editName || (!test && gpsReady.state !== 'ok')) && (
+            <section className="cm-ready" aria-label="Antes de sair">
+              <h2>Antes de sair</h2>
+              <div className="cm-step">
+                <span className={`cm-dot ${editName ? '' : 'is-ok'}`} aria-hidden="true">{editName ? '1' : <Check />}</span>
+                {editName
+                  ? <form onSubmit={(e) => { e.preventDefault(); confirmName(); }}><label htmlFor="cm-name"><b>Seu nome</b></label><p>É o nome que o cliente vê.</p><div className="cm-name"><input id="cm-name" ref={nameRef} value={name} maxLength={40} autoComplete="given-name" onChange={(e) => setName(e.target.value)} placeholder="Ex.: Lucas" /><button type="submit" className="sd-gold">Salvar</button></div></form>
+                  : <div><b>Seu nome</b><p>{name}</p></div>}
+              </div>
+              {!test && <GpsStep {...gpsReady} />}
+            </section>
+          )}
           {problem && <p className="sd-err" role="alert">{problem}</p>}
           {offline && <p className="sd-err" role="status">Sem internet. Tentando de novo...</p>}
           {!list && !problem && !offline && <p role="status">Carregando...</p>}
-          {list && !free.length && <p className="cm-empty">Nenhuma entrega pronta agora. Quando a loja liberar uma, ela aparece aqui sozinha.</p>}
-          {list && !test && <InstallHint />}
+          {list && tab === 'list' && !free.length && <p className="cm-empty">Nenhuma entrega pronta agora. {day?.preparing ? `A loja está preparando ${day.preparing === 1 ? '1 pedido' : `${day.preparing} pedidos`}. ` : ''}Quando ficar pronta, ela aparece aqui sozinha.</p>}
+          {list && tab === 'done' && <DoneTab done={day?.done ?? null} />}
+          {list && tab === 'help' && <HelpTab />}
+          {list && !test && (tab === 'help' || (tab === 'list' && !free.length)) && <InstallHint />}
         </div>
       )}
-      {!going && ordered.length > 0 && (
+      {!going && tab === 'list' && ordered.length > 0 && (
         <section className="cm-list" aria-label="Entregas para levar">
-          <h2>O que você vai levar?</h2>
+          <h2>Prontas para sair</h2>
+          {day && day.preparing > 0 && <p className="cm-hint">Mais {day.preparing === 1 ? '1 pedido em preparo' : `${day.preparing} pedidos em preparo`} na cozinha.</p>}
           <ul>
             {ordered.map((d) => (
               <li key={d.id} className={d.other_driver ? 'is-taken' : undefined}>
@@ -185,10 +213,12 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
                   <input type="checkbox" checked={picked(d) && !d.other_driver} disabled={!!d.other_driver || busy !== null} onChange={(e) => setChanged((c) => ({ ...c, [d.id]: e.target.checked }))} />
                   <span className="cm-address"><span className="cm-tag">Pedido {d.order_number}, {d.customer}</span>{address(d)}{d.other_driver && <span className="cm-note">{d.other_driver} está levando.</span>}</span>
                 </label>
+                {!d.other_driver && <><ChargeTag d={d} /><BagItems d={d} /><DeliveryActions d={d} /></>}
               </li>
             ))}
           </ul>
           <div className="cm-go">
+            {bagText(taking.map((d) => ({ total: d.total ?? 0, payment: d.payment ?? '', paid: !!d.paid, change_for: d.change_for ?? null }))) && <p className="cm-take">{bagText(taking.map((d) => ({ total: d.total ?? 0, payment: d.payment ?? '', paid: !!d.paid, change_for: d.change_for ?? null })))}</p>}
             <button type="button" disabled={busy !== null || !taking.length} onClick={() => void leave(taking.map((d) => d.id), 'sair')} className="sd-gold"><Navigation className="sd-ic" aria-hidden="true" />{busy === 'sair' ? 'Saindo...' : !taking.length ? 'Marque o que vai levar' : taking.length === 1 ? 'Sair com 1 entrega' : `Sair com ${taking.length} entregas`}</button>
           </div>
           <p className="cm-hint">{test ? 'A moto sai da loja e vai até a casa sozinha.' : 'O celular vai pedir a sua localização.'} Cada cliente só vê a moto na vez dele. Deixe esta tela aberta e acesa no caminho.</p>
@@ -220,7 +250,7 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
           </ul>
         </section>
       )}
-      {visited.length > 0 && (
+      {visited.length > 0 && (going || tab === 'done') && (
         <section className="cm-list" aria-label="Entregas já visitadas">
           <h2>Já visitadas</h2>
           <ul>
@@ -232,6 +262,13 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
             ))}
           </ul>
         </section>
+      )}
+      {!going && list && (
+        <nav className="cm-nav" aria-label="Partes da página">
+          {([['list', 'Entregas', Package, free.length], ['done', 'Feitas', ListChecks, day?.done.length ?? 0], ['help', 'Ajuda', CircleHelp, 0]] as const).filter(([id]) => id !== 'done' || day).map(([id, label, Icon, count]) => (
+            <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); window.scrollTo(0, 0); }}><Icon aria-hidden="true" />{label}{count > 0 && <i>{count}</i>}</button>
+          ))}
+        </nav>
       )}
     </div>
   );

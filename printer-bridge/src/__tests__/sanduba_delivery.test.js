@@ -19,7 +19,7 @@ const widest = (receipt) => Math.max(...receipt.styled.map((l) => (l.text || '')
 describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('traz tudo na ordem em que o motoboy usa', () => {
     const t = text(summary({ address_complement: 'Casa azul', notes: 'Campainha quebrada' }));
-    const parts = ['[ LOGO ]', 'PARA ENTREGA', 'PEDIDO 1002', 'Entregar entre 21:24 e 21:39', 'CLIENTE', 'Cliente Teste', '(99) 9 0000-0000', 'ENDEREÇO', 'Rua A, 98', 'Bairro: Centro',
+    const parts = ['[ LOGO ]', 'DELIVERY', 'PEDIDO 1002', 'Entregar entre 21:24 e 21:39', 'Pedido feito em', 'CLIENTE', 'Cliente Teste', '(99) 9 0000-0000', 'ENDEREÇO', 'Rua A, 98', 'Bairro: Centro',
       'Complemento: Casa azul', 'Referência: ao lado da praça', 'OBS: Campainha quebrada', 'JÁ PAGO - NÃO COBRAR', 'ITENS DO PEDIDO', '1x Quarteirola', '34,00', 'sem cebola', '1x Jesus 350 ml', 'LEVAR BEBIDA',
       'Produtos', 'Entrega', 'TOTAL', 'R$ 44,00', 'Pago com', 'PIX', '[ QR CODE ]'];
     let at = -1;
@@ -118,7 +118,7 @@ describe('cupom da cozinha no Sanduba', () => {
 
   it('entrega e retirada: tipo e cliente, sem endereço nem recado do motoboy', () => {
     const t = text(order({ notes: 'Campainha quebrada' }));
-    expect(t).toContain('ENTREGA');
+    expect(t).toContain('DELIVERY');
     expect(t).toContain('Cliente Teste');
     expect(t).not.toMatch(/Rua A|Campainha|44,00/i);
     expect(text(order({}, 'PICKUP'))).toContain('RETIRADA');
@@ -165,6 +165,8 @@ describe('peças do cupom do Sanduba', () => {
     for (const job of [order(), summary(), { ...order(), kind: 'BILL', origin: 'SALAO', table_number: 7, payload: { total: 40, subtotal: 40 } }]) {
       const receipt = buildTicket(job, sanduba);
       expect(receipt.styled.some((l) => l.size === 2 || l.size === 3)).toBe(false);
+      // DELIVERY é a única faixa em letra tripla
+      expect(receipt.styled.filter((l) => l.size === 6).map((l) => l.text.trim())).toEqual(job.kind === 'BILL' ? [] : ['DELIVERY']);
       const marks = letterB(receipt);
       expect(marks[0]).toBe(1);
       expect(marks.at(-1)).toBe(0);

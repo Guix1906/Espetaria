@@ -154,7 +154,7 @@ import { KDSElapsedTimer, LEVEL_STRIP, useNow } from '../kds/KDSElapsedTimer';
 export const DeliveryManagementView: React.FC = () => {
   const { notify } = useFeedback();
   const confirm = useConfirm();
-  const { deliveryOrders, updateDeliveryStatus, markDeliveryPaid, whatsappMessages, retryWhatsAppMessage } = useDeliveryStore();
+  const { deliveryOrders, ordersLoaded, updateDeliveryStatus, markDeliveryPaid, whatsappMessages, retryWhatsAppMessage } = useDeliveryStore();
   const { currentProfile } = useAuthStore();
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -519,7 +519,7 @@ export const DeliveryManagementView: React.FC = () => {
 
       {filter === 'ALL_ACTIVE' ? (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={inStage('production').length} empty="Nenhum pedido em produção.">
+          <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={inStage('production').length} empty={ordersLoaded ? 'Nenhum pedido em produção.' : 'Carregando os pedidos...'}>
             {inStage('production').map(renderCard)}
           </BoardColumn>
           <BoardColumn

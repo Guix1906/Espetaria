@@ -78,6 +78,8 @@ interface PublicMenu {
 
 interface DeliveryState {
   deliveryOrders: DeliveryOrder[];
+  /** Os pedidos já vieram do banco ao menos uma vez? Antes disso o quadro não pode dizer "nenhum pedido". */
+  ordersLoaded: boolean;
   cart: DeliveryCartItem[];
   activeTrackingOrder: DeliveryOrder | null;
   /** Bairros atendidos e taxas (do banco quando disponível). */
@@ -163,6 +165,7 @@ const cartDraft = isSupabaseConfigured ? loadCartDraft<DeliveryCartItem>() : nul
 
 export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   deliveryOrders: [],
+  ordersLoaded: !isSupabaseConfigured,
   cart: cartDraft?.cart ?? [],
   activeTrackingOrder: loadTrackedOrder(),
   zones: NEIGHBORHOOD_FEES,
@@ -254,6 +257,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
       return;
     }
     set({
+      ordersLoaded: true,
       deliveryOrders: (data || []).map((row) => normalizeOrder(row, (row.items || []) as DeliveryOrderItem[])),
     });
   },
@@ -269,12 +273,13 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
       return local ? local.version ?? 0 : -1;
     };
     const changed = data.filter((r) => (r.version ?? 0) > versionOf(r.id as string)).map((r) => r.id as string);
-    if (!changed.length) return;
+    if (!changed.length) { if (!get().ordersLoaded) set({ ordersLoaded: true }); return; }
     const { data: rows } = await supabase.from('delivery_orders').select('*, items:delivery_order_items(*)').in('id', changed.slice(0, 100));
     for (const row of rows ?? []) {
       // O tempo real pode ter chegado enquanto a consulta voltava
       if ((row.version ?? 0) > versionOf(row.id as string)) await get().applyRemoteDeliveryOrder(row);
     }
+    if (rows && !get().ordersLoaded) set({ ordersLoaded: true });
   },
 
   applyRemoteDeliveryOrder: async (row) => {

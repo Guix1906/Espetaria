@@ -61,6 +61,8 @@ export interface DriverDelivery {
   state: Courier['state']; other_driver: string | null;
   /** Está com este celular; seq = ordem na saída; pick = já vem marcado para sair. */
   mine: boolean; seq: number; pick: boolean;
+  /** Desde a 040: dinheiro, sacola e contato. */
+  phone?: string | null; total?: number; payment?: string; paid?: boolean; change_for?: number | null; items?: { q: number; n: string }[];
 }
 const KEYS = { name: 'sanduba.motoboy.nome', device: 'sanduba.motoboy.aparelho' };
 const read = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
@@ -76,7 +78,7 @@ export function driverDevice() {
 }
 
 export interface DriverCall { data: unknown; error: string | null; offline: boolean }
-export async function driverCall(fn: 'driver_deliveries' | 'driver_start_trip' | 'driver_start' | 'driver_report' | 'driver_finish', token: string, args: Record<string, unknown> = {}): Promise<DriverCall> {
+export async function driverCall(fn: 'driver_deliveries' | 'driver_day' | 'driver_start_trip' | 'driver_start' | 'driver_report' | 'driver_finish', token: string, args: Record<string, unknown> = {}): Promise<DriverCall> {
   try {
     const { data, error } = await supabase.rpc(fn, { p_token: token, p_device: driverDevice(), ...args });
     // Sem código = nem chegou ao banco

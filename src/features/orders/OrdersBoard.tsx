@@ -13,6 +13,7 @@ import { firstName, isTabInClosing, orderAuthorLabel, staffNameOf, useStaffNameM
 import { isOnBoardProduction, SALON_PRODUCTION_MINUTES } from '../../lib/productionStatus';
 import { canCloseTabs } from '../../lib/tabPermissions';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
@@ -121,6 +122,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const sanduba = BRAND.id === 'pontox';
   const openTabIds = new Set(openTabs.map((t) => t.id));
   const { names, me } = useStaffNameMap(sanduba ? [...openTabs.map((t) => t.payment_received_by), ...orders.filter((o) => openTabIds.has(o.tab_id)).map((o) => o.created_by)] : []);
+  const loaded = useDeliveryStore((s) => s.ordersLoaded);
   const [search, setSearch] = useState('');
   // Sanduba: pedido de entrega ou retirada aberto por cima do quadro
   const [opened, setOpened] = useState<string | null>(null);
@@ -295,7 +297,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       </div>
       {openedOrder && <DeliveryOrderDialog order={openedOrder} onClose={() => setOpened(null)} onDelivery={goDelivery(openedOrder)} />}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <BoardColumn height={HEIGHT} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.'}>
+        <BoardColumn height={HEIGHT} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
           {production.map((p) => p.card())}
         </BoardColumn>
         <BoardColumn height={HEIGHT} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>

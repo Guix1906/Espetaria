@@ -299,7 +299,7 @@ export function brandedCancelTicket(r, job, config) {
   const where = local ? 'CONSUMO LOCAL' : job.origin !== 'DELIVERY' ? `MESA ${job.table_number ?? '-'}` : isPickup(job) ? 'RETIRADA' : 'ENTREGA';
   brandTop(r, job, config);
   r.banner('CANCELADO', { size: 2 });
-  r.align('center').size(2).bold().line(where).size(4).line(`PEDIDO ${job.order_number}`).bold(false);
+  r.align('center').size(2).bold().line(where === 'ENTREGA' ? 'DELIVERY' : where).size(4).line(`PEDIDO ${job.order_number}`).bold(false);
   const name = job.delivery?.customer_name || job.customer_name;
   if (name && (local || job.origin === 'DELIVERY')) r.size(5).line(name);
   r.size(1).align('left').pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.created_at).replace(',', '')).divider('=');
@@ -315,6 +315,9 @@ function splitTotal(text) {
   const match = /^([\s\S]*?)\n(VALOR TOTAL R\$ [\d.,]+)\s*$/.exec(String(text || ''));
   return match ? { text: match[1].trim(), total: match[2] } : { text: String(text || ''), total: '' };
 }
+
+/** Pedido de entrega se reconhece de longe (pedido do dono, 29/12). */
+const deliveryBanner = (r) => r.banner('DELIVERY', { size: 6 });
 
 /** Cozinha do Sanduba: de onde é o pedido, o número e os itens com ponto e observação em destaque. Sem preço nem endereço. */
 export function brandedKitchenTicket(r, job, config, tpl = {}) {
@@ -339,7 +342,7 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
     r.pair('ITENS DO PEDIDO', SECTOR_TITLES[job.sector] || 'COZINHA').divider();
   } else {
     r.align('left').size(1).pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.delivery?.created_at || job.created_at).replace(',', ''));
-    strip(r, where);
+    if (where === 'ENTREGA') deliveryBanner(r); else strip(r, where);
     r.align('center').size(4).bold().line(wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`);
     if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
     else r.bold(false).size(5).line(byCustomer ? 'Pedido pelo celular do cliente' : waiter ? `Garçom: ${waiter}` : '');
@@ -378,11 +381,12 @@ export function brandedCustomerTicket(r, job, config) {
   const small = (title) => r.align('left').size(1).line(title);
 
   brandTop(r, job, config);
-  strip(r, dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA NA LOJA' : 'PARA ENTREGA');
+  if (dineIn || pickup) strip(r, dineIn ? 'CONSUMO LOCAL' : 'RETIRADA NA LOJA'); else deliveryBanner(r);
   r.align('center').size(4).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(5);
   const createdAt = d.created_at || job.created_at;
   const eta = etaRange(createdAt, pickup ? config.pickupEta : config.deliveryEta).replace(' - ', ' e ');
   r.line(eta ? `${pickup ? 'Pronto' : 'Entregar'} entre ${eta}` : formatDateFull(createdAt));
+  if (eta) r.size(1).line(`Pedido feito em ${formatTime(createdAt).replace(',', ' às')}`).size(5);
   if (d.driver_name) r.bold().line(`Motoboy: ${d.driver_name}`).bold(false);
   r.size(1).align('left').divider('=');
 
@@ -425,6 +429,8 @@ export function brandedCustomerTicket(r, job, config) {
     const extra = [item.doneness && (DONENESS[item.doneness] || item.doneness).toLowerCase(), item.notes].filter(Boolean).join(' - ');
     if (extra) r.line(`   ${extra}`);
   }
+  const pieces = (job.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  r.divider().align('center').bold().line(`CONFERIR: ${pieces} ${pieces === 1 ? 'ITEM' : 'ITENS'}`).bold(false).align('left');
   // No lugar do carimbo vermelho: ninguém esquece a bebida
   if (hasDrink(job)) r.feed(1).align('center').size(4).bold().line(pickup ? 'TEM BEBIDA' : 'LEVAR BEBIDA').bold(false).align('left').size(1);
   r.divider();
