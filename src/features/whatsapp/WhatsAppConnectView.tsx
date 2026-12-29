@@ -5,8 +5,8 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { useWhatsAppStatus, whatsAppAction } from './useWhatsAppStatus';
 
-/** O QR do WhatsApp vence em cerca de 40 s; pedimos outro antes disso. */
-const QR_REFRESH_MS = 30000;
+/** O WhatsApp troca o código a cada 20 s, mais ou menos: com 30 s a tela mostrava código vencido ("expirado"). */
+const QR_REFRESH_MS = 8000;
 const STATUS_WHILE_SCANNING_MS = 4000;
 
 const formatPhone = (n: string) => {
@@ -109,7 +109,7 @@ export function WhatsAppConnectView({ embedded = false }: { embedded?: boolean }
               </ol>
               <p className="text-[13px] text-ink-muted">O código vem da D-API. Só é preciso ler quando aparecer Desconectado; se já estiver conectado pelo painel da D-API, não leia de novo.</p>
               {qr?.pairingCode && <p>Código de conexão: <span className="font-mono font-semibold text-ink">{qr.pairingCode}</span></p>}
-              {qr?.image && <p className="flex items-center gap-1.5 text-[13px] text-ink-muted"><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />O código é trocado sozinho a cada 30 segundos.</p>}
+              {qr?.image && <p className="flex items-center gap-1.5 text-[13px] text-ink-muted"><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />O código se renova sozinho.</p>}
             </div>
           </div>
         )}
