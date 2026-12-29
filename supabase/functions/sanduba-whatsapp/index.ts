@@ -28,6 +28,7 @@ const MAX_ATTEMPTS = 5;
 /** Espera antes de responder: o cliente costuma mandar várias mensagens curtas, e o robô responde todas de uma vez. */
 const WAIT_MS = 4_000;
 const DAY_MS = 24 * 3_600_000;
+const MODEL_TIMEOUT_MS = 9_000;
 const STATE: Record<string, string> = { connected: 'open', disconnected: 'close', logged_out: 'close', qrcode_timeout: 'close' };
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
@@ -118,26 +119,30 @@ async function askGemini(context: string, history: StoredMessage[], text: string
     ...request, systemInstruction: { parts: [{ text: SANDUBA_PROMPT }, { text: context }] },
     generationConfig: { ...request.generationConfig, thinkingConfig: { thinkingLevel: 'medium' } },
   };
-  if (!body.contents.length) return { reply: HANDOFF_FALLBACK, handoff: true };
-  const models = [...new Set([Deno.env.get('SANDUBA_GEMINI_MODEL') || 'gemini-3.5-flash', Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])];
-  let last = 'sem resposta';
+  if (!body.contents.length) return { reply: HANDOFF_FALLBACK, handoff: true, trace: [] as string[] };
+  // Medido em 29/12: o flash-lite responde em 1 a 3 s; o gemini-3.5-flash passou de 9 s em todas. Se um falhar, vai o próximo
+  const models = [...new Set([Deno.env.get('SANDUBA_GEMINI_MODEL') || Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'])];
+  const trace: string[] = [];
   for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (const thinking of [true, false]) {
+      const started = Date.now();
+      const note = (result: string) => trace.push(`${model} ${((Date.now() - started) / 1000).toFixed(1)}s ${result}`);
+      const { thinkingConfig, ...plain } = body.generationConfig;
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000),
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify(thinking ? body : { ...body, generationConfig: plain }), signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
         });
         const data = await res.json().catch(() => null);
-        if (res.ok) return parseGeminiResponse(data);
-        last = `Gemini ${res.status}: ${JSON.stringify(data).slice(0, 300)}`;
+        note(res.ok ? 'ok' : `${res.status}: ${String(data?.error?.message ?? '').slice(0, 160)}`);
+        if (res.ok) { console.log(`[ia] ${trace.join(' | ')}`); return { ...parseGeminiResponse(data), trace }; }
         // Modelo que não aceita o ajuste de raciocínio: tenta de novo sem ele
-        if (res.status === 400 && body.generationConfig?.thinkingConfig) { delete body.generationConfig.thinkingConfig; continue; }
-        if (res.status !== 429 && res.status !== 503) break;
-      } catch (err) { last = messageOf(err); }
-      await new Promise((r) => setTimeout(r, 1000));
+        if (res.status === 400 && thinkingConfig && thinking) continue;
+      } catch (err) { note(messageOf(err)); }
+      break;
     }
   }
-  throw new Error(last);
+  throw new Error(trace.join(' | '));
 }
 
 /** O que o robô responde (0, 1 ou 2 mensagens). Serve ao WhatsApp e ao "Testar o robô" do painel. */
@@ -154,18 +159,18 @@ async function think(db: Db, settings: Record<string, any>, storeInfo: string, i
   }
   if (input.media) {
     const answer = mediaAnswer(input.media, ctx.closedText);
-    return { replies: answer ? [...replies, answer.reply] : replies, handoff: !!answer?.handoff, error: null };
+    return { replies: answer ? [...replies, answer.reply] : replies, handoff: !!answer?.handoff, error: null, trace: [] as string[] };
   }
-  if (!greeted && replies.length && isGreetingOnly(input.text)) return { replies, handoff: false, error: null };
+  if (!greeted && replies.length && isGreetingOnly(input.text)) return { replies, handoff: false, error: null, trace: [] as string[] };
   try {
     const answer = await askGemini(ctx.text, input.history, input.text);
     const reply = answer.reply === HANDOFF_FALLBACK ? handoffText(ctx.closedText) : answer.reply;
-    return { replies: [...replies, reply], handoff: answer.handoff, error: null };
+    return { replies: [...replies, reply], handoff: answer.handoff, error: null, trace: answer.trace };
   } catch (err) {
     // IA fora do ar: chama a equipe uma vez, sem repetir a mesma frase a cada mensagem do cliente
     const reply = handoffText(ctx.closedText);
     const last = [...input.history].reverse().find((m) => m.direction !== 'IN');
-    return { replies: last?.body === reply ? replies : [...replies, reply], handoff: false, error: messageOf(err).slice(0, 1000) };
+    return { replies: last?.body === reply ? replies : [...replies, reply], handoff: false, error: messageOf(err).slice(0, 1000), trace: [] as string[] };
   }
 }
 

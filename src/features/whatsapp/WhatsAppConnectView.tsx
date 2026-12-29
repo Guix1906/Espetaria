@@ -22,6 +22,8 @@ export function WhatsAppConnectView({ embedded = false }: { embedded?: boolean }
   const [error, setError] = useState<string | null>(null);
   const { status, refresh } = useWhatsAppStatus(true, qr ? STATUS_WHILE_SCANNING_MS : 30000);
   const connected = !!status?.connected;
+  // Sanduba sem ativar: sem a chave não existe QR Code, então diz o que falta em vez de oferecer o botão
+  const notActivated = !connected && !!status?.error && /ainda não foi ativado/i.test(status.error);
 
   const requestQr = useCallback(async () => {
     setBusy(true);
@@ -78,7 +80,7 @@ export function WhatsAppConnectView({ embedded = false }: { embedded?: boolean }
           <div className="flex items-center gap-2.5">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${connected ? 'bg-emerald-600' : 'bg-rose-600'}`} aria-hidden="true" />
             <div>
-              <p className="text-base font-semibold text-ink">{!isSupabaseConfigured ? 'Modo demonstração' : !status ? 'Verificando...' : connected ? 'Conectado' : 'Desconectado'}</p>
+              <p className="text-base font-semibold text-ink">{!isSupabaseConfigured ? 'Modo demonstração' : !status ? 'Verificando...' : connected ? 'Conectado' : notActivated ? 'Ainda não ativado' : 'Desconectado'}</p>
               {connected && status?.number && <p className="font-mono text-sm text-ink-muted">{formatPhone(status.number)}{status.profileName ? ` · ${status.profileName}` : ''}</p>}
               {status?.instance && <p className="text-[13px] text-ink-muted">Conexão pela D-API · sessão {status.instance}</p>}
             </div>
@@ -90,7 +92,9 @@ export function WhatsAppConnectView({ embedded = false }: { embedded?: boolean }
 
         {!isSupabaseConfigured && <p className="text-sm text-ink-muted">Na demonstração não há servidor, então o QR Code não é gerado.</p>}
 
-        {isSupabaseConfigured && status && !connected && (
+        {notActivated && <p className="notice border-amber-200 bg-amber-50 text-amber-900">{status?.error} Depois volte aqui para ler o QR Code.</p>}
+
+        {isSupabaseConfigured && status && !connected && !notActivated && (
           <div className="grid gap-5 sm:grid-cols-[auto_minmax(0,1fr)]">
             <div className="flex h-64 w-64 max-w-full items-center justify-center rounded-md border border-line bg-white">
               {qr?.image ? <img src={qr.image} alt="QR Code para conectar o WhatsApp" className="h-full w-full object-contain p-2" /> : (
