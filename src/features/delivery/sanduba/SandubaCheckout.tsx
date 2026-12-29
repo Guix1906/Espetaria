@@ -8,6 +8,7 @@ import type { DeliveryPaymentMethod, Product } from '../../../types/domain';
 import type { MeatDoneness } from '../../../types/enums';
 import { LoyaltyNotice, type CashbackView } from '../../loyalty/LoyaltyNotice';
 import { goodPhoto, itemParts, pizzaBackground } from './art';
+import { PHONE_MAX_LENGTH } from '../customerPhone';
 import { Quantity } from './SandubaSheets';
 import type { SavedAddress } from './useSavedAddress';
 
@@ -160,7 +161,7 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
           <section className="sd-blk">
             <h2>Seus dados</h2>
             {field('name', 'Seu nome', text('name', { autoComplete: 'name' }))}
-            {field('phone', 'WhatsApp', <input id="pm-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(99) 99999-9999" maxLength={15} value={maskPhone(customer.phone)} onChange={(e) => saveCustomer({ phone: maskPhone(e.target.value) })} />,
+            {field('phone', 'WhatsApp', <input id="pm-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(99) 99999-9999" maxLength={PHONE_MAX_LENGTH} value={maskPhone(customer.phone)} onChange={(e) => saveCustomer({ phone: maskPhone(e.target.value) })} />,
               <><p className="sd-hint">{tableMode ? 'A equipe usa o nome e o WhatsApp para achar o seu pedido.' : 'A confirmação e o link para acompanhar chegam neste número.'}</p>{!tableMode && <LoyaltyNotice phone={customer.phone} />}</>)}
             {/* Quem já tem o endereço preenchido neste aparelho não precisa do resumido */}
             {delivery && saved && (usingSaved || !customer.street.trim() || !customer.number.trim()) && (
