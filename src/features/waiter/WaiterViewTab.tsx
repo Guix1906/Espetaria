@@ -25,6 +25,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { useCartStore } from '../../stores/useCartStore';
 import { TabItemsPanel } from './TabItemsPanel';
 import { TableBill } from './TableBill';
+import { CancelOrdersButton } from '../tables/CancelOrdersButton';
 import { WaiterReceivePaymentSheet } from './WaiterReceivePaymentSheet';
 import { firstName, isTabInClosing, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 import { RestaurantTable, OrderItem } from '../../types/domain';
@@ -222,6 +223,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
               <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />Trocar de mesa
             </button>
           )}
+          {!locked && <CancelOrdersButton table={table} tab={currentTab} onDone={(freed) => (freed ? onFinished ?? onClose : onAddItems ?? onClose)()} />}
         </>}
       >
         {receiving && (

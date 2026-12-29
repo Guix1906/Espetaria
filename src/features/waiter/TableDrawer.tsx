@@ -6,6 +6,7 @@ import { TableSettlementModal } from '../cashier/TableSettlementModal';
 import { formatBRL, formatDoneness, getTableStatusConfig } from '../../lib/formatters';
 import { STATUS_STYLES, tableStatusKind, type StatusKind } from '../../lib/statusStyles';
 import { openFor } from '../../components/ui/TableCard';
+import { CancelOrdersButton } from '../tables/CancelOrdersButton';
 import { useStockStore } from '../../stores/useStockStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useShiftStore } from '../../stores/useShiftStore';
@@ -219,6 +220,7 @@ export function TableDrawer({ table, tab, items, readyCount = 0, now, onClose, o
               <Receipt className="h-5 w-5" aria-hidden="true" />Cobrar ou receber parte
             </button>
           )}
+          {!paying && BRAND.id === 'pontox' && tab && <div className="mt-2"><CancelOrdersButton table={table} tab={tab} onDone={(freed) => { if (freed) onClose(); }} /></div>}
         </footer>
       </div>
     </Dialog>

@@ -43,6 +43,7 @@ import { OrderItem, Payment, Product, RestaurantTable, Tab } from '../../types/d
 import { MeatDoneness, PaymentMethod } from '../../types/enums';
 import { PixPaymentModal } from '../pix/PixPaymentModal';
 import { ReceiptModal } from './ReceiptModal';
+import { CancelOrdersButton } from '../tables/CancelOrdersButton';
 import { billRequestSummary, firstName, isTabInClosing, orderAuthorLabel, receiptSummary, staffNameOf, useStaffNameMap } from '../../lib/staffNames';
 
 interface TableSettlementModalProps {
@@ -849,6 +850,7 @@ export const TableSettlementModal: React.FC<TableSettlementModalProps> = ({
               </div>
 
               {adjustmentsBlock(true)}
+              {BRAND.id === 'pontox' && <CancelOrdersButton table={table} tab={currentTab} onDone={onClose} />}
             </div>
 
             {/* COLUNA DIREITA: Pagamento */}

@@ -21,6 +21,7 @@ import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
+import { DeliveryOrderDialog } from './DeliveryOrderDialog';
 import { byReadyTime, byTableNeed, deadline, isReadyColumn, orderStage, sendLabel, servedByBill, type TableNeed } from './orderBoard';
 
 const LEVEL = {
@@ -119,6 +120,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const openTabIds = new Set(openTabs.map((t) => t.id));
   const { names, me } = useStaffNameMap(sanduba ? [...openTabs.map((t) => t.payment_received_by), ...orders.filter((o) => openTabIds.has(o.tab_id)).map((o) => o.created_by)] : []);
   const [search, setSearch] = useState('');
+  // Sanduba: pedido de entrega ou retirada aberto por cima do quadro
+  const [opened, setOpened] = useState<string | null>(null);
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSearchSlot(document.getElementById('overview-header-search')); }, []);
   const term = search.trim().toLowerCase();
@@ -157,7 +160,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       : tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, card: () => tabCard(row, 'production') }))),
   ].sort((a, b) => a.since.localeCompare(b.since));
 
-  const openOrder = (o: DeliveryOrder) => (go ? () => { if (isDineInOrder(o)) focusOrderKind('DINE_IN'); go('delivery'); } : undefined);
+  const goDelivery = (o: DeliveryOrder) => (go ? () => { if (isDineInOrder(o)) focusOrderKind('DINE_IN'); go('delivery'); } : undefined);
+  const openOrder = (o: DeliveryOrder) => (sanduba ? () => setOpened(o.id) : goDelivery(o));
   const openTable = (tab: Tab, bill: boolean) => (goTable && tab.table_id ? () => goTable(tab.table_id, bill ? 'cashier' : 'waiter') : undefined);
 
   const orderCard = (o: DeliveryOrder, tone: BoardTone) => {
@@ -268,6 +272,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     );
   };
 
+  const openedOrder = opened ? activeDeliveries.find((o) => o.id === opened) : undefined;
+
   const searchField = (
     <label className="relative block min-w-0">
       <span className="sr-only">Buscar mesa, cliente ou pedido</span>
@@ -288,6 +294,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
           </button>
         )}
       </div>
+      {openedOrder && <DeliveryOrderDialog order={openedOrder} onClose={() => setOpened(null)} onDelivery={goDelivery(openedOrder)} />}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <BoardColumn height={HEIGHT} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.'}>
           {production.map((p) => p.card())}

@@ -154,6 +154,8 @@ interface TableState {
   reopenTabAtomic: (tabId: string, userId: string, reason: string) => void;
   /** Anula a comanda inteira (lançamento de teste/engano): cancela itens, estorna pagamentos e libera a mesa. */
   voidTabAtomic: (tabId: string, reason: string, userId: string, returnStock?: boolean) => void;
+  /** Sanduba (034): cancela todos os itens e a mesa continua aberta. */
+  cancelTabItems: (tabId: string, reason: string, userId: string, returnStock?: boolean) => void;
   /** Garçom/Gerente transfere a comanda para outra mesa livre */
   transferTableAtomic: (tabId: string, targetTableId: string, userId: string) => void;
   /** Transfere apenas itens selecionados de uma comanda para outra mesa (livre ou ocupada). */
@@ -1417,6 +1419,28 @@ export const useTableStore = create<TableState>((set, get) => ({
     void callRpc('void_tab_atomic', { p_tab_id: tabId, p_reason: reason, ...(returnStock === undefined ? {} : { p_return_stock: returnStock }) }, 'TableStore');
 
     logger.info({ context: 'TableStore', message: `Comanda ${tabId} anulada (${items.length} itens). Motivo: ${reason}` });
+  },
+
+  cancelTabItems: (tabId, reason, userId, returnStock) => {
+    const tab = get().tabs.find((t) => t.id === tabId);
+    if (!tab) throw new Error('Comanda não encontrada.');
+    if (tab.status !== 'OPEN') throw new Error('Esta mesa já foi encerrada.');
+    if (get().payments.some((p) => p.tab_id === tabId && p.status === 'PAID')) throw new Error('Esta mesa já tem pagamento. Cancele liberando a mesa.');
+    const now = new Date().toISOString();
+    const orderIds = new Set(get().orders.filter((o) => o.tab_id === tabId).map((o) => o.id));
+    const items = get().orderItems.filter((i) => orderIds.has(i.order_id) && i.status !== 'CANCELLED');
+    if (!isSupabaseConfigured) {
+      items.forEach((i) => {
+        try { useStockStore.getState().cancelOrderItemStockAtomic(tab.shift_id, i.product_id, i.quantity, stockStatusForCancel(i.status, returnStock), userId, i.id, reason); } catch { /* item sem controle de estoque */ }
+      });
+    }
+    set({
+      orderItems: get().orderItems.map((i) => (orderIds.has(i.order_id) && i.status !== 'CANCELLED' ? { ...i, status: 'CANCELLED' as const, updated_at: now } : i)),
+      tabs: get().tabs.map((t) => (t.id === tabId ? { ...t, subtotal: 0, service_fee: 0, discount: 0, total: 0, bill_requested_by: null, bill_requested_at: null, updated_at: now } : t)),
+      tables: get().tables.map((t) => (t.id === tab.table_id && t.status === 'AGUARDANDO_CONTA' ? { ...t, status: 'OCUPADA' as const, updated_at: now } : t)),
+    });
+    void callRpc('cancel_tab_items', { p_tab_id: tabId, p_reason: reason, ...(returnStock === undefined ? {} : { p_return_stock: returnStock }) }, 'TableStore');
+    logger.info({ context: 'TableStore', message: `Pedidos da comanda ${tabId} cancelados (${items.length} itens). Motivo: ${reason}` });
   },
 
   transferTableAtomic: (tabId, targetTableId, userId) => {
