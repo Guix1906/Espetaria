@@ -81,7 +81,7 @@ export function WhatsAppBotCard() {
               rows={5}
               value={draft.store_info}
               onChange={(e) => setDraft({ ...draft, store_info: e.target.value })}
-              placeholder={'Ex.: Abrimos de terça a domingo, das 18h às 23h30.\nEntregas em 35 a 50 minutos.'}
+              placeholder={'Ex.: Abrimos de terça a domingo, das 18h30 às 23h.\nEntregas em 35 a 50 minutos.'}
               className="w-full rounded-sm border border-line-strong bg-surface p-3 text-sm leading-relaxed text-ink"
             />
             <p className="mt-1 text-[13px] text-ink-muted">Horário, formas de pagamento, tempo de entrega. O cardápio ele já sabe sozinho.</p>

@@ -1,9 +1,9 @@
 import { BRAND } from './brand';
 
-/** Horário do delivery informado pelo dono. Sabor da Carne: 18h às 23h, folga na quarta. Sanduba do Del: 18h às 23h30, folga na quinta (23/12). */
-export const OPENS_AT = 18;
-export const CLOSES_AT = BRAND.id === 'pontox' ? 23.5 : 23;
-/** 23.5 → "23h30". */
+/** Horário do delivery informado pelo dono. Sabor da Carne: 18h às 23h, folga na quarta. Sanduba do Del: 18h30 às 23h, folga na quinta (29/12). */
+export const OPENS_AT = BRAND.id === 'pontox' ? 18.5 : 18;
+export const CLOSES_AT = 23;
+/** 18.5 → "18h30". */
 export const hourLabel = (hour: number) => `${Math.floor(hour)}h${hour % 1 ? String(Math.round((hour % 1) * 60)).padStart(2, '0') : ''}`;
 export const CLOSED_WEEKDAY = BRAND.id === 'pontox' ? 4 : 3;
 /** Dias avulsos sem atendimento, só da Sabor da Carne (AAAA-MM-DD). Manter igual no site, no robô (whatsapp-bot/logic.ts) e no banco (delivery_hours_open). */
@@ -85,7 +85,7 @@ export function isDeliveryManuallyClosed(
 
 /**
  * Dentro do horário do delivery? Vale mesmo que alguém esqueça o turno aberto:
- * no dia de folga e fora das 18h–23h o cardápio fica fechado.
+ * no dia de folga e fora do horário o cardápio fica fechado.
  */
 export function isWithinStoreHours(
   now: Date,
@@ -96,12 +96,12 @@ export function isWithinStoreHours(
   if (isDeliveryManuallyClosed(now, cutoffTime, settingsUpdatedAt)) return false;
   const parts = getBrasiliaDateParts(now);
   if (overrideDate && overrideDate === parts.dateKey) return true;
-  return !isClosedDay(now) && parts.hour >= OPENS_AT && parts.hour + parts.minute / 60 < CLOSES_AT;
+  return !isClosedDay(now) && parts.hour + parts.minute / 60 >= OPENS_AT && parts.hour < CLOSES_AT;
 }
 
 /**
  * Loja aberta para novos pedidos?
- * Deve obedecer fielmente ao horário de funcionamento estabelecido (18h às 23h, fora o dia de folga),
+ * Deve obedecer fielmente ao horário de funcionamento estabelecido (OPENS_AT a CLOSES_AT, fora o dia de folga),
  * mesmo se o cliente esquecer o turno aberto de um dia para o outro.
  */
 export function isStoreOpen(
@@ -127,12 +127,12 @@ export function storeClosedText(
   const day = parts.dayOfWeek;
   const hour = parts.hour + parts.minute / 60;
   if (!isClosedDay(now)) {
-    if (hour < OPENS_AT) return `abre hoje às ${OPENS_AT}h`;
+    if (hour < OPENS_AT) return `abre hoje às ${hourLabel(OPENS_AT)}`;
     if (hour < CLOSES_AT) return `atendimento hoje até ${hourLabel(CLOSES_AT)}`;
   }
   // Próximo dia que abre, pulando a folga da semana e os dias fechados avulsos
   let ahead = 1;
   while (ahead < 14 && isClosedDay(new Date(now.getTime() + ahead * 86_400_000))) ahead += 1;
-  if (ahead === 1) return `abre amanhã às ${OPENS_AT}h`;
-  return `abre ${WEEKDAY_NAMES[(day + ahead) % 7]} às ${OPENS_AT}h`;
+  if (ahead === 1) return `abre amanhã às ${hourLabel(OPENS_AT)}`;
+  return `abre ${WEEKDAY_NAMES[(day + ahead) % 7]} às ${hourLabel(OPENS_AT)}`;
 }

@@ -25,13 +25,15 @@ const store = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('robô do Sanduba', () => {
-  it('sabe o horário próprio: 18h às 23h30, folga na quinta', () => {
+  it('sabe o horário próprio: 18h30 às 23h, folga na quinta', () => {
     expect(CLOSED_WEEKDAY).toBeDefined();
     expect(logic.CLOSED_WEEKDAY).toBe(4);
-    expect(logic.sandubaClosedText(at(23, 15))).toBe('abre hoje às 18h');
-    expect(logic.sandubaClosedText(at(23, 23, 40))).toBe('abre sexta às 18h'); // quarta à noite: quinta é folga
-    expect(logic.sandubaClosedText(at(24, 19))).toBe('abre amanhã às 18h'); // quinta
-    expect(logic.sandubaClosedText(at(26, 23, 45))).toBe('abre amanhã às 18h');
+    expect([logic.OPENS_AT, logic.CLOSES_AT]).toEqual([18.5, 23]);
+    expect(logic.sandubaClosedText(at(23, 18, 20))).toBe('abre hoje às 18h30');
+    expect(logic.sandubaClosedText(at(23, 15))).toBe('abre hoje às 18h30');
+    expect(logic.sandubaClosedText(at(23, 23, 40))).toBe('abre sexta às 18h30'); // quarta à noite: quinta é folga
+    expect(logic.sandubaClosedText(at(24, 19))).toBe('abre amanhã às 18h30'); // quinta
+    expect(logic.sandubaClosedText(at(26, 23, 45))).toBe('abre amanhã às 18h30');
   });
 
   it('cardápio com pizza por tamanho, mínimo, cashback e esgotado', () => {
@@ -47,7 +49,7 @@ describe('robô do Sanduba', () => {
 
   it('não fala nada da outra loja', () => {
     const all = logic.SANDUBA_PROMPT + logic.buildSandubaContext(store({ isOpen: false }), [], 'https://loja');
-    expect(all).not.toMatch(/espetaria|sabor da carne|na brasa|quartas-feiras|às 23h[^3]/i);
+    expect(all).not.toMatch(/espetaria|sabor da carne|na brasa|quartas-feiras|18h às 23h/i);
   });
 
   it('mostra a situação do pedido com o link', () => {
