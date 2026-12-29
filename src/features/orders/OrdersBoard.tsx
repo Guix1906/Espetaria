@@ -15,14 +15,14 @@ import { canCloseTabs } from '../../lib/tabPermissions';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useTableStore } from '../../stores/useTableStore';
-import type { DeliveryOrder, Order, OrderItem, Tab } from '../../types/domain';
+import type { DeliveryOrder, Tab } from '../../types/domain';
 import { useConfirmReceived } from '../cashier/confirmReceived';
 import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
 import { DeliveryOrderDialog } from './DeliveryOrderDialog';
-import { byReadyTime, byTableNeed, deadline, isReadyColumn, orderStage, sendLabel, servedByBill, type TableNeed } from './orderBoard';
+import { byReadyTime, byTableNeed, deadline, isReadyColumn, orderStage, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700' },
@@ -40,7 +40,8 @@ interface CardProps {
   title: string;
   subtitle: string;
   since: string;
-  items: { id: string; quantity: number; product_name: string; notes?: string | null }[];
+  /** `addedAt`: lançado depois na mesma mesa (Sanduba). */
+  items: { id: string; quantity: number; product_name: string; notes?: string | null; addedAt?: string }[];
   onOpen?: () => void;
   children?: ReactNode;
   /** Barra do prazo (só na produção). */
@@ -70,6 +71,7 @@ function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, 
           {items.length === 0 && <span className="block text-sm text-ink-muted">Sem pedido</span>}
           {items.map((i) => (
             <span key={i.id} className="block text-[15px] leading-snug text-ink">
+              {i.addedAt && <span className="mb-1 mt-2 block w-fit rounded-sm bg-amber-100 px-1.5 text-sm font-bold text-amber-900">Acrescentado às {hour(i.addedAt)}</span>}
               <strong className="font-mono font-bold">{i.quantity}×</strong> {i.product_name}
               {i.notes && <span className="block pl-6 text-sm font-semibold text-amber-800">{i.notes}</span>}
             </span>
@@ -115,7 +117,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const advance = useAdvanceDelivery();
   const confirmReceived = useConfirmReceived();
   const canClose = canCloseTabs(useAuthStore((s) => s.currentProfile.role));
-  // Sanduba (28/12, pedidos do dono): um cartão por pedido na produção e a coluna Mesas resumida, com toda mesa aberta
+  // Sanduba (28/12, pedidos do dono): um cartão por mesa na produção (o que pedir depois entra nele) e a coluna Mesas resumida, com toda mesa aberta
   const sanduba = BRAND.id === 'pontox';
   const openTabIds = new Set(openTabs.map((t) => t.id));
   const { names, me } = useStaffNameMap(sanduba ? [...openTabs.map((t) => t.payment_received_by), ...orders.filter((o) => openTabIds.has(o.tab_id)).map((o) => o.created_by)] : []);
@@ -138,9 +140,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     // O prazo conta do pedido mais antigo que ainda falta, não da abertura da mesa
     const since = tabOrders.filter((o) => waiting.has(o.id)).map((o) => o.created_at).sort()[0] ?? tab.opened_at;
     // Mesa com algo ainda por fazer fica na produção; servida ou com a conta pedida fica em Mesas
-    // Sanduba: cada pedido enviado é um cartão, igual ao papel da cozinha (o "pronto" de um não marca o outro)
-    const waitingOrders = tabOrders.filter((o) => waiting.has(o.id)).map((order) => ({ order, items: pending.filter((i) => i.order_id === order.id) }));
-    return { tab, table, items, pending, waitingOrders, since, stage: pending.length ? 'production' as const : 'tables' as const, name: tabCustomerName(table, tab.customer_name) };
+    const waitingOrders = tabOrders.filter((o) => waiting.has(o.id));
+    return { tab, table, items, pending: sanduba ? withAdditions(tabOrders, items, pending) : pending, waitingOrders, since, stage: pending.length ? 'production' as const : 'tables' as const, name: tabCustomerName(table, tab.customer_name) };
   }).filter((r) => matches(tableLabel(r.table), r.name, ...r.items.map((i) => i.product_name)));
 
   const deliveries = activeDeliveries
@@ -155,9 +156,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const summaryRows = sanduba ? tabRows.map((row) => ({ row, need: needOf(row), number: row.table?.number ?? 0 })).sort(byTableNeed) : [];
   const production = [
     ...inStage('production').map((order) => ({ since: order.created_at, card: () => orderCard(order, 'production') })),
-    ...(sanduba
-      ? tabRows.flatMap((row) => row.waitingOrders.map((w) => ({ since: w.order.created_at, card: () => tabOrderCard(row, w.order, w.items) })))
-      : tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, card: () => tabCard(row, 'production') }))),
+    ...tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, card: () => (sanduba ? tableTicket(row) : tabCard(row, 'production')) })),
   ].sort((a, b) => a.since.localeCompare(b.since));
 
   const goDelivery = (o: DeliveryOrder) => (go ? () => { if (isDineInOrder(o)) focusOrderKind('DINE_IN'); go('delivery'); } : undefined);
@@ -224,21 +223,21 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     );
   };
 
-  /** Sanduba: um pedido da mesa na produção, com o número que está no papel da cozinha. */
-  const tabOrderCard = (r: (typeof tabRows)[number], order: Order, items: OrderItem[]) => (
+  /** Sanduba: a mesa na produção, com tudo o que falta e quem lançou. */
+  const tableTicket = (r: (typeof tabRows)[number]) => (
     <OrderTicket
-      key={order.id}
+      key={r.tab.id}
       tone="production"
       icon={UtensilsCrossed}
       title={tableLabel(r.table)}
-      subtitle={[`Pedido ${order.order_number}`, r.name, firstName(orderAuthorLabel(order, names, me))].filter(Boolean).join(' · ')}
-      since={order.created_at}
-      items={items}
+      subtitle={[r.name, ...new Set(r.waitingOrders.map((o) => firstName(orderAuthorLabel(o, names, me))))].filter(Boolean).join(' · ') || 'Salão'}
+      since={r.since}
+      items={r.pending}
       onOpen={openTable(r.tab, false)}
       limit={{ minutes: etaMaxMinutes(settings, true), now }}
       action={{ label: 'Pronto para servir', run: () => {
-        items.forEach((i) => updateOrderItemStatus(i.id, 'READY'));
-        notify(`${tableLabel(r.table)}: pedido ${order.order_number} pronto para levar.`, 'success');
+        r.pending.forEach((i) => updateOrderItemStatus(i.id, 'READY'));
+        notify(`${tableLabel(r.table)}: pedido pronto para levar.`, 'success');
       } }}
     />
   );

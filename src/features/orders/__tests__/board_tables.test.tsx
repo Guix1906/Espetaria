@@ -12,7 +12,7 @@ const { useTableStore } = await import('../../../stores/useTableStore');
 const { useStaffNames } = await import('../../../lib/staffNames');
 const { computeDashboard } = await import('../../admin/dashboardMetrics');
 const { OrdersBoard } = await import('../OrdersBoard');
-const { byTableNeed, servedByBill } = await import('../orderBoard');
+const { byTableNeed, servedByBill, withAdditions } = await import('../orderBoard');
 
 const now = Date.now();
 const at = new Date(now - 5 * 60000).toISOString();
@@ -50,16 +50,26 @@ describe('coluna Mesas do quadro', () => {
     expect(b.tables).not.toContain('Pronto para servir');
   });
 
-  it('Sanduba: um cartão por pedido, com o número do papel; Mesas não repete os itens', () => {
+  it('Sanduba: um cartão por mesa; o que pedir depois entra nele, marcado; Mesas não repete os itens', () => {
     brand.id = 'pontox';
     const b = board({}, {
       orders: [{ id: 'o-9', order_number: 9, tab_id: 'tab-1', created_at: now2 }],
       items: [{ id: 'i-9', order_id: 'o-9', product_name: 'Batata', quantity: 1, sector: 'KITCHEN', status: 'RECEIVED', created_at: now2 }],
     });
-    expect(b.production.split('<li ').length - 1).toBe(2);
-    expect(b.production).toMatch(/Pedido 1[\s\S]*Esfirra[\s\S]*Pedido 9[\s\S]*Batata/);
+    expect(b.production.split('<li ').length - 1).toBe(1);
+    expect(b.production).toMatch(/Esfirra[\s\S]*Acrescentado às[\s\S]*Batata/);
+    expect(b.production.split('Pronto para servir').length - 1).toBe(1);
     expect(b.tables.split('<li ').length - 1).toBe(3);
     expect(b.tables).not.toMatch(/Esfirra|Batata|Suco/);
+  });
+
+  it('acréscimo: segue a ordem de envio, marca só o primeiro item e ignora envio cancelado', () => {
+    const orders = [{ id: 'b', created_at: '2026-12-28T21:05:00Z' }, { id: 'a', created_at: '2026-12-28T21:00:00Z' }, { id: 'x', created_at: '2026-12-28T20:00:00Z' }];
+    const items = [{ id: 1, order_id: 'b', status: 'RECEIVED' as const }, { id: 2, order_id: 'b', status: 'RECEIVED' as const }, { id: 3, order_id: 'a', status: 'RECEIVED' as const }, { id: 4, order_id: 'x', status: 'CANCELLED' as const }];
+    const pending = items.filter((i) => i.status !== 'CANCELLED');
+    expect(withAdditions(orders, items, pending).map((i) => [i.id, i.addedAt])).toEqual([[3, undefined], [1, '2026-12-28T21:05:00Z'], [2, undefined]]);
+    // O começo já foi servido: o que falta continua marcado como acréscimo
+    expect(withAdditions(orders, items, pending.filter((i) => i.order_id === 'b'))[0]?.addedAt).toBe('2026-12-28T21:05:00Z');
   });
 
   it('Sanduba: pediu a conta, o que já foi servido sai da produção; o que pedir depois entra', () => {

@@ -15,6 +15,7 @@ import { useShiftStore } from '../../stores/useShiftStore';
 import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { MeatDoneness } from '../../types/enums';
+import { withAdditions } from '../orders/orderBoard';
 import { GrillExhaustModal } from './GrillExhaustModal';
 import { GrillLiveSummary } from './GrillLiveSummary';
 import { KDSElapsedTimer, LEVEL_STRIP, elapsedLevel, useNow } from './KDSElapsedTimer';
@@ -32,7 +33,7 @@ interface GrillTicket {
   createdAt: string;
   people?: number;
   notes: string | null;
-  items: { id: string; quantity: number; name: string; doneness: MeatDoneness | null; notes: string | null }[];
+  items: { id: string; quantity: number; name: string; doneness: MeatDoneness | null; notes: string | null; addedAt?: string }[];
   ready: () => void;
   doneMessage: string;
 }
@@ -112,7 +113,7 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
   );
 
   // Na espetaria expira em 30 min; no restaurante à la carte mantém até 120 min abertos na cozinha/bar
-  const localTickets: GrillTicket[] = orders
+  const orderTickets: (GrillTicket & { orderId: string; tabId: string })[] = orders
     .filter((order) => {
       if (!activeOrderIds.has(order.id)) return false;
       if (!onGrillItems.some((i) => i.order_id === order.id)) return false;
@@ -127,6 +128,8 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
       const showCustomer = customer && !/^mesa\s*\d+$/i.test(customer.trim()) && !isLocalTable(table);
       const sectorItems = onGrillItems.filter((i) => i.order_id === order.id);
       return {
+        orderId: order.id,
+        tabId: order.tab_id,
         key: `local-${order.id}`,
         kind: 'LOCAL' as const,
         title: tableLabel,
@@ -146,6 +149,23 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
         doneMessage: `${tableLabel}: ${activeSector === 'BAR' ? 'bebidas prontas' : isSanduba ? 'pratos prontos' : 'espetos prontos'}.`,
       };
     });
+
+  // Sanduba (28/12, pedido do dono): uma mesa é um cartão só; o que for lançado depois entra nele
+  const localTickets: GrillTicket[] = !isSanduba ? orderTickets : [...new Set(orderTickets.map((t) => t.tabId))].flatMap((tabId) => {
+    const sent = orderTickets.filter((t) => t.tabId === tabId).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    const first = sent[0];
+    if (!first) return [];
+    const ids = new Set(sent.map((t) => t.orderId));
+    const items = withAdditions(orders.filter((o) => o.tab_id === tabId), orderItems, onGrillItems.filter((i) => ids.has(i.order_id)));
+    return [{
+      ...first,
+      key: `local-${tabId}`,
+      subtitle: first.subtitle.split(' · ').slice(1).join(' · ') || 'Salão',
+      notes: sent.map((t) => t.notes).filter(Boolean).join(' · ') || null,
+      items: items.map((i) => ({ id: i.id, quantity: i.quantity, name: i.product_name, doneness: i.doneness, notes: i.notes, addedAt: i.addedAt })),
+      ready: () => sent.forEach((t) => t.ready()),
+    }];
+  });
 
   // Delivery e retirada do setor ativo
   const remoteTickets: GrillTicket[] = deliveryOrders
@@ -258,6 +278,7 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
                     <ul className="space-y-1.5 border-t border-line px-3 py-2.5">
                       {ticket.items.map((item) => (
                         <li key={item.id} className="text-lg leading-snug">
+                          {item.addedAt && <span className="mb-0.5 mt-1 block w-fit rounded-sm bg-amber-100 px-1.5 text-sm font-bold text-amber-900">Acrescentado às {new Date(item.addedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>}
                           <span className="font-mono font-bold tabular-nums text-accent-700">{item.quantity}x</span>{' '}
                           <span className="font-semibold text-ink">{item.name}</span>
                           {item.doneness && <span className="ml-1.5 whitespace-nowrap rounded-sm bg-amber-100 px-1.5 py-0.5 text-sm font-bold text-amber-900">{formatDoneness(item.doneness)}</span>}

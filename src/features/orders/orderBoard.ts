@@ -1,5 +1,5 @@
 import { orderKind } from '../../lib/deliveryStatus';
-import type { DeliveryOrder, OrderItem, Tab } from '../../types/domain';
+import type { DeliveryOrder, Order, OrderItem, Tab } from '../../types/domain';
 
 /**
  * Quadro de pedidos das duas lojas (Sanduba 21/12, Sabor da Carne 27/12): Em produção → Prontos para entrega.
@@ -33,6 +33,16 @@ export function servedByBill(item: Pick<OrderItem, 'created_at'>, tab: Pick<Tab,
   const asked = [tab.bill_requested_at, tab.payment_received_at].filter((at): at is string => !!at).map((at) => Date.parse(at));
   if (!asked.length) return waitingBill;
   return Date.parse(item.created_at) <= Math.max(...asked);
+}
+
+/**
+ * Sanduba (28/12, pedido do dono): a mesa é um cartão só. O que foi lançado depois entra nele, na ordem de envio, e o
+ * primeiro item de cada acréscimo leva o horário (`addedAt`). Envio todo cancelado não conta como o primeiro.
+ */
+export function withAdditions<I extends Pick<OrderItem, 'order_id'>>(tabOrders: Pick<Order, 'id' | 'created_at'>[], all: Pick<OrderItem, 'order_id' | 'status'>[], items: I[]): (I & { addedAt?: string })[] {
+  const alive = new Set(all.filter((i) => i.status !== 'CANCELLED').map((i) => i.order_id));
+  return tabOrders.filter((o) => alive.has(o.id)).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    .flatMap((o, sent) => items.filter((i) => i.order_id === o.id).map((i, n) => ({ ...i, addedAt: sent > 0 && n === 0 ? o.created_at : undefined })));
 }
 
 export type TableNeed = 'received' | 'bill' | 'ready' | 'preparing' | 'none';
