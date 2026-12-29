@@ -74,9 +74,11 @@
 .sdel .sd-big { position: relative; display: block; width: 100%; margin-top: 18px; overflow: hidden; text-align: left; }
 .sd-big img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
 /* No celular o texto fica embaixo da foto (só a borda se mistura): em cima dela tampava o lanche */
-.sd-big > span { position: relative; display: flex; align-items: flex-end; gap: 12px; margin-top: -60px; padding: 52px 20px 18px; background: linear-gradient(transparent, #1c0407 56px); }
-.sd-big b { flex: 1; font: 400 31px/1.05 var(--sd-title); }
-.sd-big small { display: block; margin-top: 6px; font: 500 16px/1.35 var(--font-app); color: var(--sd-soft); }
+.sd-big > span { position: relative; display: block; margin-top: -60px; padding: 52px 20px 18px; background: linear-gradient(transparent, #1c0407 56px); }
+.sd-big b { display: block; font: 400 31px/1.05 var(--sd-title); }
+.sd-big-row { display: flex; align-items: flex-end; gap: 12px; }
+.sd-big-row .sd-pill { flex: none; }
+.sd-big small { display: block; flex: 1; margin-top: 6px; font: 500 16px/1.35 var(--font-app); color: var(--sd-soft); }
 .sd-price { font-size: 19px; font-weight: 800; white-space: nowrap; }
 .sd-price i { font-size: 16px; font-style: normal; font-weight: 500; color: var(--sd-soft); }
 .sd-pill { padding: 9px 14px; border-radius: 11px; background: var(--sd-gold); color: var(--sd-ink); }
@@ -118,6 +120,8 @@
 .sd-rows small { display: block; margin-top: 4px; font-size: 16px; line-height: 1.35; color: var(--sd-soft); }
 .sd-end { padding: 40px 20px 130px; text-align: center; color: var(--sd-soft); }
 .sd-end img { width: 120px; margin: 0 auto 12px; }
+.sd-blk > .sd-short { margin-top: 14px; color: var(--sd-ivory); }
+.sd-short { margin: 14px 0; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--sd-gold); font-size: 16px; font-weight: 700; line-height: 1.35; }
 .sd-note { margin: 16px 20px 0; padding: 14px 16px; border-radius: 14px; background: var(--sd-wine2); font-size: 16px; line-height: 1.4; }
 
 /* barra da sacola e item voando até ela */
@@ -143,7 +147,7 @@
 .sd-stage .sd-rays { top: 50%; }
 /* pizza no celular: foto menor, para o tamanho aparecer sem rolar */
 @media (max-width: 699px) { .sd-stage.is-pizza { height: 172px; } .sd-stage.is-pizza .sd-pie { scale: .56; } .sd-stage.is-pizza + .sd-grow .sd-head { padding-top: 14px; } .sdel .sd-stage.is-pizza + .sd-grow .sd-head h2 { font-size: 31px; } .sd-stage.is-pizza + .sd-grow .sd-head p { margin-top: 4px; } .sd-stage.is-pizza + .sd-grow .sd-head + .sd-blk { padding-top: 16px; } }
-.sd-with { display: block; font-size: 15px; font-weight: 600; }
+.sd-with { display: block; white-space: nowrap; font-size: 15px; font-weight: 600; }
 .sd-pick-top { position: sticky; top: 0; z-index: 5; margin: 0 -20px; padding: 14px 20px 12px; background: var(--sd-wine); }
 .sdel .sd-pick-top h3 { font-size: 26px; }
 .sd-pick-top p { margin-top: 4px; color: var(--sd-soft); }
@@ -332,7 +336,7 @@
 .sd-brief .sd-sum { margin-top: 0; font-size: 16px; }
 .sd-brief .sd-sum li { padding: 4px 0; }
 .sd-brief summary small { margin-left: 8px; font-size: 16px; font-weight: 500; color: var(--sd-soft); }
-.sd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-block: 10px max(12px, env(safe-area-inset-bottom)); }
+.sd-foot.sd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-block: 10px max(12px, env(safe-area-inset-bottom)); }
 .sdel .sd-two .sd-ghost { min-height: 50px; padding: 0 8px; font-size: 16px; line-height: 1.15; }
 .sd-wait { display: flex; align-items: center; gap: 14px; margin: 18px 20px 0; }
 .sd-wait i { width: 30px; height: 30px; flex: none; border: 4px solid var(--sd-line); border-top-color: var(--sd-gold); border-radius: 50%; animation: sd-spin 1s linear infinite; }

@@ -23,6 +23,8 @@ import type { DeliveryOrder, DeliveryOrderType, DeliveryPaymentMethod, Product }
 import type { MeatDoneness } from '../../types/enums';
 import { OrderPixBlock, OrderStatusView } from './OrderStatusView';
 import { PHONE_MAX_LENGTH, maskPhone, phoneWithDdd, recoverSavedPhone } from './customerPhone';
+import { hasNoDoneness, itemKind, missingMinimums, mustWriteFlavor } from './sanduba/itemRules';
+import { matchesSearch, searchWords } from './sanduba/search';
 import { DeliveryPixPanel } from './DeliveryTrackingModal';
 import { markClientIdle } from '../../lib/pwaUpdate';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
@@ -248,14 +250,23 @@ export function ProductSheet({ product: given, riceOptions, juiceOptions, initia
   const [picked, setPicked] = useState<ExtraChoice[]>(given.extras ?? []);
   const chosen = withExtras(product, picked, extras);
   const flavors = menuFlavors(product, juiceOptions);
-  const parsed = parseComboNotes(initial?.notes ?? '', flavors.length ? flavors : riceOptions);
+  // Sanduba: linha "Carne:" ou "Arroz:" da descrição também é pergunta obrigatória, uma por unidade
+  const kind = SANDUBA ? itemKind(product) : null;
+  const savedTags = (initial?.notes ?? '').split(',').map((tag) => tag.trim()).filter(Boolean);
+  const savedKind = savedTags.find((tag) => kind?.options.includes(tag)) ?? null;
+  const parsed = parseComboNotes(savedTags.filter((tag) => tag !== savedKind).join(', '), flavors.length ? flavors : riceOptions);
   const [qty, setQty] = useState(initial?.qty ?? 1);
+  const [kinds, setKinds] = useState<(string | null)[]>(() => Array(initial?.qty ?? 1).fill(savedKind));
+  const [flagKind, setFlagKind] = useState(false);
+  const missingKind = !!kind && Array.from({ length: qty }, (_, i) => kinds[i]).some((value) => !value);
+  const [flagNotes, setFlagNotes] = useState(false);
   const [doneness, setDoneness] = useState<MeatDoneness | null>(initial?.doneness ?? null);
   const [notes, setNotes] = useState(parsed.notes);
   const [err, setErr] = useState<string | null>(null);
   const [flagDoneness, setFlagDoneness] = useState(false);
   const donenessRef = useRef<HTMLFieldSetElement>(null);
-  const needsDoneness = product.allows_doneness;
+  // Todos de frango: não tem ponto da carne
+  const needsDoneness = product.allows_doneness && !(kind && !missingKind && Array.from({ length: qty }, (_, i) => kinds[i]).every((value) => hasNoDoneness(value ?? null)));
   const missingDoneness = needsDoneness && !doneness;
   // Combo: o cliente escolhe um dos arrozes do dia (Configurações)
   const isCombo = COMBO_SUFFIX.test(product.name);
@@ -263,10 +274,14 @@ export function ProductSheet({ product: given, riceOptions, juiceOptions, initia
   const [removedSides, setRemovedSides] = useState<string[]>(parsed.removed);
   // Arroz ou sabor de cada unidade: dois Completos podem ter arroz diferente
   const [choices, setChoices] = useState<(string | null)[]>(() => Array(initial?.qty ?? 1).fill(parsed.rice));
+  // Só existe uma opção (Suco de Cajá, Refrigerante Mini): já vem marcada
+  const onlyFlavor = SANDUBA && flavors.length === 1 ? flavors[0]! : null;
   const [flagRice, setFlagRice] = useState(false);
   const riceRef = useRef<HTMLDivElement>(null);
-  const missingChoices = needsRice ? Array.from({ length: qty }, (_, i) => choices[i] ?? null).filter((choice) => !choice).length : 0;
+  const choiceAt = (i: number) => choices[i] ?? onlyFlavor;
+  const missingChoices = needsRice ? Array.from({ length: qty }, (_, i) => choiceAt(i)).filter((choice) => !choice).length : 0;
   const missingRice = missingChoices > 0;
+  const missingNotes = SANDUBA && mustWriteFlavor(product) && notes.trim().length < 3;
   const pickChoice = (index: number, value: string | null) => {
     setChoices((current) => { const next = [...current]; next[index] = value; return next; });
     setFlagRice(false);
@@ -278,6 +293,7 @@ export function ProductSheet({ product: given, riceOptions, juiceOptions, initia
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
   }, [onClose]);
   const submit = () => {
+    if (missingKind) { setFlagKind(true); return; }
     // Falta o ponto: rola até o grupo e destaca (o botão parece desabilitado, mas responde ao toque)
     if (missingDoneness) {
       setFlagDoneness(true);
@@ -289,11 +305,18 @@ export function ProductSheet({ product: given, riceOptions, juiceOptions, initia
       scrollToCenter(riceRef.current);
       return;
     }
-    const e = onAdd(sheetLines(qty, needsRice ? choices : [], doneness, removedSides, notes), chosen); if (e) setErr(e); };
+    if (missingNotes) { setFlagNotes(true); return; }
+    const picks = needsRice ? Array.from({ length: qty }, (_, i) => choiceAt(i)) : [];
+    const lines = kind
+      ? sheetLines(qty, Array.from({ length: qty }, (_, i) => [kinds[i], picks[i]].filter(Boolean).join(', ')), needsDoneness ? doneness : null, removedSides, notes)
+        .map((line) => (hasNoDoneness(line.notes.split(',')[0] ?? null) ? { ...line, doneness: null } : line))
+      : sheetLines(qty, picks, doneness, removedSides, notes);
+    const e = onAdd(lines, chosen); if (e) setErr(e); };
   if (SANDUBA && !isCombo) return (
     <SandubaProductView product={product} unitPrice={chosen.price} extras={extras} picked={picked} onPicked={setPicked} editing={!!initial} qty={qty} setQty={setQty} donenessOptions={DONENESS} doneness={doneness} flagDoneness={flagDoneness}
-      onDoneness={(id) => { setDoneness(id); setErr(null); setFlagDoneness(false); }} flavors={flavors} choices={choices} onChoice={pickChoice} flagChoice={flagRice && missingRice}
-      notes={notes} setNotes={setNotes} error={err} missing={missingDoneness ? 'Escolha o ponto' : missingRice ? (choiceLabel(product.description) === 'Bebida' ? 'Escolha a bebida' : 'Escolha o sabor') : null} onClose={onClose} onSubmit={submit} />
+      kind={kind} kinds={kinds} flagKind={flagKind && missingKind} onKind={(index, value) => { setKinds((current) => { const next = [...current]; next[index] = value; return next; }); setFlagKind(false); }} needsDoneness={needsDoneness}
+      onDoneness={(id) => { setDoneness(id); setErr(null); setFlagDoneness(false); }} flavors={flavors} choices={Array.from({ length: qty }, (_, i) => choiceAt(i))} onChoice={pickChoice} flagChoice={flagRice && missingRice} writeFlavor={mustWriteFlavor(product)} flagNotes={flagNotes && missingNotes}
+      notes={notes} setNotes={setNotes} error={err} missing={missingKind ? (kind!.label === 'Carne' ? 'Escolha a carne' : 'Escolha o arroz') : missingDoneness ? 'Escolha o ponto' : missingRice ? (choiceLabel(product.description) === 'Bebida' ? 'Escolha a bebida' : 'Escolha o sabor') : missingNotes ? 'Escreva o sabor' : null} onClose={onClose} onSubmit={submit} />
   );
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(43,33,28,.5)] lg:items-center lg:p-6" onClick={onClose}>
@@ -409,10 +432,29 @@ export function PublicMenuApp() {
   // Pode pagar já pelo cardápio (PIX) ou deixar para o caixa
   const [dinePay, setDinePay] = useState<'CAIXA' | 'PIX'>('CAIXA');
 
+  /* Sanduba: a janela do produto entra no histórico, e o "voltar" do celular fecha só ela (antes saía do cardápio) */
+  const sheetInHistory = useRef(false);
+  const skipPop = useRef(false);
+  const sheetOpen = !!(sheetProduct || editingItem);
+  useEffect(() => {
+    if (!SANDUBA) return;
+    if (sheetOpen && !sheetInHistory.current) {
+      window.history.pushState({ ...(window.history.state || {}), pmSheet: true }, '');
+      sheetInHistory.current = true;
+    } else if (!sheetOpen && sheetInHistory.current) {
+      sheetInHistory.current = false;
+      skipPop.current = true;
+      window.history.back();
+    }
+  }, [sheetOpen]);
   /* navegação por etapa com o botão voltar do navegador */
   useEffect(() => {
-    window.history.replaceState({ ...(window.history.state || {}), pmStep: step }, '');
-    const onPop = (e: PopStateEvent) => { setStep((e.state?.pmStep as Step) || 'menu'); window.scrollTo(0, 0); };
+    window.history.replaceState({ ...(window.history.state || {}), pmStep: step, pmSheet: undefined }, '');
+    const onPop = (e: PopStateEvent) => {
+      // Fechou pelo X ou adicionou: a volta foi nossa, só para tirar a entrada da janela
+      if (skipPop.current) { skipPop.current = false; return; }
+      if (sheetInHistory.current) { sheetInHistory.current = false; setSheetProduct(null); setEditingItem(null); return; }
+      setStep((e.state?.pmStep as Step) || 'menu'); window.scrollTo(0, 0); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -457,11 +499,15 @@ export function PublicMenuApp() {
     if (gone.length) setCartError(`${[...new Set(gone)].join(', ')} acabou e foi tirado da sua sacola.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dailyPrepStock, products, cart, sending]);
+  const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
   const visible = useMemo(() => {
+    if (SANDUBA) {
+      const words = searchWords(query);
+      return products.filter((p) => p.active && matchesSearch({ name: p.name, description: p.description, category: catName.get(p.category_id) }, words));
+    }
     const q = query.trim().toLocaleLowerCase('pt-BR');
     return products.filter((p) => p.active && (!q || `${p.name} ${p.description || ''}`.toLocaleLowerCase('pt-BR').includes(q)));
-  }, [products, query]);
-  const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  }, [products, query, catName]);
   // Espeto com a versão "com acompanhamento": o combo sai da lista e vira opção do card
   const comboOf = useMemo(() => {
     const byName = new Map(products.filter((p) => p.active && COMBO_SUFFIX.test(p.name)).map((p) => [p.name.replace(COMBO_SUFFIX, '').trim().toLowerCase(), p]));
@@ -578,7 +624,11 @@ export function PublicMenuApp() {
      try { localStorage.setItem(SAVED_KEY, JSON.stringify(n)); } catch { /* sem armazenamento */ } return n; });
 
   const minOrder = BRAND.id === 'pontox' ? Number(settings.min_delivery_order ?? 0) : 0;
+  // Sanduba: esfirra e mini burguer têm mínimo escrito no cadastro; vale na sacola e antes de enviar
+  const shortItems = SANDUBA ? missingMinimums(cart, products, (id) => catName.get(id)) : [];
   const validateDelivery = () => {
+    const short = shortItems.find((item) => !item.deliveryOnly || orderMode === 'DELIVERY');
+    if (short) return short.text;
     if (orderMode === 'DELIVERY' && subtotal < minOrder) return `O pedido mínimo para entrega é de ${formatBRL(minOrder)}, sem contar a taxa. Faltam ${formatBRL(minOrder - subtotal)}.`;
     if (customer.name.trim().length < 2) return 'Informe o seu nome.';
     if (!isValidWhatsApp(customer.phone)) return 'Confira o WhatsApp com DDD.';
@@ -926,13 +976,13 @@ export function PublicMenuApp() {
   if (SANDUBA && step === 'sent' && !dineInDone && activeTrackingOrder) {
     screen = <SandubaOrderStatus order={activeTrackingOrder} onBack={() => go('menu', true)} backLabel="Voltar ao cardápio" />;
   } else if (SANDUBA && step === 'cart') {
-    screen = <SandubaBag cart={cart} subtotal={subtotal} isOpen={isOpen} error={cartError} isPizza={isPizza} onEdit={editLine} onChange={changeLine} onBack={back} onMenu={() => go('menu')}
+    screen = <SandubaBag cart={cart} short={shortItems.map((item) => item.text)} subtotal={subtotal} isOpen={isOpen} error={cartError} isPizza={isPizza} onEdit={editLine} onChange={changeLine} onBack={back} onMenu={() => go('menu')}
       feeNote={subtotal < minOrder ? `Pedido mínimo para entrega: ${formatBRL(minOrder)}. Retirar ou comer na loja não tem mínimo.` : uniformFee !== null ? `Entrega: mais ${formatBRL(uniformFee)}. Retirar ou comer na loja: sem taxa.` : null}
       suggestions={newDrinks.length ? newDrinks : side ? [side] : []}
       onSuggestion={(p) => { if (menuFlavors(p, juiceFlavors).length) { setSheetProduct(p); return; } setCartError(tryAdd(p, 1)); }}
       onContinue={() => { setCartError(null); setFormError(null); go('checkout'); }} />;
   } else if (SANDUBA && step === 'checkout') {
-    screen = <SandubaCheckout cart={cart} subtotal={subtotal} fee={fee} feeKnown={feeKnown} total={total} mode={orderMode} modes={modeOptions}
+    screen = <SandubaCheckout cart={cart} short={shortItems.filter((item) => !item.deliveryOnly || orderMode === 'DELIVERY').map((item) => item.text)} subtotal={subtotal} fee={fee} feeKnown={feeKnown} total={total} mode={orderMode} modes={modeOptions}
       cashback={cashback && { ...cashback, available: cashbackAvailable, used: cashbackUsed, onToggle: () => { setWantsCashback((v) => !v); setFormError(null); } }} onMode={(m) => { setOrderMode(m); setFormError(null); }}
       address={settings.address?.trim()} eta={isPickup ? pickupEta : deliveryEta} tableMode={tableMode}
       dinePayment={canPayPix ? <OptionGroup title="Como prefere pagar?" options={['Pagar no caixa ao final', 'Pagar agora pelo PIX']} value={dinePay === 'PIX' ? 'Pagar agora pelo PIX' : 'Pagar no caixa ao final'} onChange={(v) => setDinePay(v === 'Pagar agora pelo PIX' ? 'PIX' : 'CAIXA')} /> : <p>{dinePayText}</p>}
@@ -954,6 +1004,7 @@ export function PublicMenuApp() {
           <h2>Sua sacola</h2>
           <div>
             {cartError && <p role="alert" className="sd-err">{cartError}</p>}
+            {shortItems.map((item) => <p key={item.text} role="status" className="sd-short">{item.text}</p>)}
             {cart.length ? <SandubaBagLines cart={cart} isPizza={isPizza} onEdit={editLine} onChange={changeLine} /> : <p>Escolha os itens no cardápio.</p>}
           </div>
           <div className="sd-foot"><button type="button" disabled={!cart.length || !isOpen} onClick={() => { setFormError(null); go('checkout'); }} className="sd-gold">{isOpen ? <>Finalizar pedido<span className="sd-r">{formatBRL(subtotal)}</span></> : 'Loja fechada no momento'}</button></div>

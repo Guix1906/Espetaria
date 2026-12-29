@@ -8,6 +8,7 @@ import { MAX_EXTRAS, changeExtra, countExtras } from '../../../lib/extras';
 import type { ExtraChoice, MenuExtra, PizzaSize, Product } from '../../../types/domain';
 import type { MeatDoneness } from '../../../types/enums';
 import { goodPhoto, pizzaBackground } from './art';
+import { sheetText, type ItemKind } from './itemRules';
 import './sanduba.css';
 
 /** Janela que sobe do rodapé: tela cheia no celular, centralizada no notebook. */
@@ -143,7 +144,7 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
         {error && <p role="alert" className="sd-err mb-2">{error}</p>}
         <div className="sd-buy">
           <Quantity value={quantity} max={30} onChange={(d) => setQuantity((q) => q + d)} />
-          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <><span className="text-left">{editing ? 'Salvar' : 'Adicionar'}{mix && <small className="sd-with">com {flavors.length} {flavors.length > 1 ? 'sabores' : 'sabor'}</small>}</span><span className="sd-r">{formatBRL(total)}</span></>}</button>
+          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <><span className="text-left">{editing ? 'Salvar' : 'Adicionar'}{mix && <small className="sd-with">{flavors.length} {flavors.length > 1 ? 'sabores' : 'sabor'}</small>}</span><span className="sd-r">{formatBRL(total)}</span></>}</button>
         </div>
       </div>
     </Sheet>
@@ -191,15 +192,20 @@ export interface SandubaProductProps {
   donenessOptions: { id: MeatDoneness; label: string }[]; doneness: MeatDoneness | null; onDoneness: (id: MeatDoneness) => void; flagDoneness: boolean;
   /** Sabores do dia (suco...): um por unidade. */
   flavors: string[]; choices: (string | null)[]; onChoice: (index: number, value: string | null) => void; flagChoice: boolean;
+  /** Carne (gado ou frango) ou arroz: um por unidade. */
+  kind: ItemKind | null; kinds: (string | null)[]; onKind: (index: number, value: string | null) => void; flagKind: boolean;
+  needsDoneness: boolean; /** Sorvete sem lista: o cliente escreve o sabor. */ writeFlavor: boolean; flagNotes: boolean;
   notes: string; setNotes: (value: string) => void; error: string | null; missing: string | null; onClose: () => void; onSubmit: () => void;
 }
 
-export function SandubaProductView({ product, editing, unitPrice, extras, picked, onPicked, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
+export function SandubaProductView({ kind, kinds, onKind, flagKind, needsDoneness, writeFlavor, flagNotes, product, editing, unitPrice, extras, picked, onPicked, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
   const photo = goodPhoto(product);
   const choicesRef = useRef<HTMLDivElement>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
+  const about = sheetText(product.description);
   const submit = () => {
     if (missing) {
-      const el = choicesRef.current;
+      const el = writeFlavor ? notesRef.current : choicesRef.current;
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el?.classList.remove('sd-need'); void el?.offsetWidth; el?.classList.add('sd-need');
     }
@@ -209,9 +215,15 @@ export function SandubaProductView({ product, editing, unitPrice, extras, picked
     <Sheet label={product.name} onClose={onClose}>
       {photo ? <div className="sd-photo"><img src={photo} alt="" /><Close onClose={onClose} /></div> : <div className="sd-plain"><button type="button" onClick={onClose} aria-label="Fechar" className="sd-round"><X className="sd-ic" /></button></div>}
       <div className="sd-grow pb-7">
-        <div className="sd-head"><h2>{product.name}</h2>{product.description && <p>{product.description}</p>}</div>
+        <div className="sd-head"><h2>{product.name}</h2>{about && <p>{about}</p>}</div>
         <div ref={choicesRef}>
-          {product.allows_doneness && (
+          {kind && (
+            <div className="sd-blk space-y-4">
+              {Array.from({ length: qty }, (_, i) => <OptionGroup key={i} title={qty > 1 ? `${kind.label} do ${i + 1}º` : kind.label} hint="escolha 1" options={kind.options} value={kinds[i] ?? null} onChange={(value) => onKind(i, value)} />)}
+              {flagKind && <p role="alert" className="sd-err">{kind.label === 'Carne' ? 'Escolha a carne para continuar.' : 'Escolha o arroz para continuar.'}</p>}
+            </div>
+          )}
+          {needsDoneness && (
             <div className="sd-blk">
               <h3>Ponto da carne</h3>
               {flagDoneness && !doneness ? <p role="alert" className="sd-err">Escolha o ponto da carne para continuar.</p> : <p>{qty > 1 ? `Vale para os ${qty}.` : 'Escolha um.'}</p>}
@@ -232,7 +244,7 @@ export function SandubaProductView({ product, editing, unitPrice, extras, picked
           )}
         </div>
         {extras.length > 0 && <Extras extras={extras} picked={picked} onPicked={onPicked} qty={qty} />}
-        <div className="sd-blk"><label htmlFor="pm-notes">Observação <i>(opcional)</i></label><input id="pm-notes" value={notes} maxLength={140} onChange={(e) => setNotes(e.target.value)} placeholder="Ex.: sem cebola" /></div>
+        <div className="sd-blk" ref={notesRef}><label htmlFor="pm-notes">{writeFlavor ? 'Qual sabor?' : <>Observação <i>(opcional)</i></>}</label><input id="pm-notes" value={notes} maxLength={140} onChange={(e) => setNotes(e.target.value)} placeholder={writeFlavor ? 'Escreva o sabor' : 'Ex.: sem cebola'} />{flagNotes && <p role="alert" className="sd-err">Escreva o sabor para continuar.</p>}</div>
       </div>
       <div className="sd-foot">
         {error && <p role="alert" className="sd-err mb-2">{error}</p>}

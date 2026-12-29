@@ -45,7 +45,7 @@ export function useLoyalty(phone: string, countOpenOrders = false): LoyaltyInfo 
       const card = buildCard(digits, orders, uses, cfg, new Date(), res.start ?? null);
       const progress = progressText(card, cfg);
       setView({ cashback, card: { nextIsLast: card.next?.at === cfg.cycle, purchases: card.purchases, missing: cfg.cycle - card.inCycle, inCycle: card.inCycle, cycle: cfg.cycle, progress, text: card.purchases === 0 && !card.available.length
-        ? `Programa de fidelidade: a cada compra você junta pontos no cartão. Na ${card.next?.at ?? cfg.cycle}ª compra: ${(card.next?.label ?? '').toLowerCase()}.`
+        ? `Programa de fidelidade: a cada compra você junta pontos no cartão. Com ${card.next?.at ?? cfg.cycle} compras: ${(card.next?.label ?? '').toLowerCase()}.`
         : `Seu cartão fidelidade: ${card.inCycle} de ${cfg.cycle}. ${progress}` } });
     }, 500);
     return () => { alive = false; window.clearTimeout(timer); };

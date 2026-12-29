@@ -6,6 +6,7 @@ import { flavorLabel, isPizzaCategory } from '../../../lib/pizza';
 import type { DeliveryOrder, Product } from '../../../types/domain';
 import { statusTitle } from '../OrderStatusView';
 import { goodPhoto, groupFamilies, isCompactCategory, pizzaBackground, pizzaImage, pizzaToppings, topPicks } from './art';
+import { listText } from './itemRules';
 import { useTopProducts } from './useTopProducts';
 
 interface SandubaMenuProps {
@@ -82,7 +83,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
             {!out && <span className="sd-add" aria-hidden="true">{count || <Plus className="sd-ic" />}</span>}
           </figure>
           <b>{pizza ? flavorLabel(p.name) : p.name}</b>
-          {p.description && <small>{pizza ? pizzaToppings(p.description) : p.description}</small>}
+          {p.description && <small>{pizza ? pizzaToppings(p.description) : listText(p.description)}</small>}
           {out ? <span className="sd-out">Esgotado</span> : priceTag(p)}
         </button>
       </li>
@@ -96,7 +97,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
       <li key={p.id}>
         <button type="button" disabled={out} onClick={() => onPick(p)} aria-label={`${p.name}, ${out ? 'esgotado' : spokenPrice(p)}`} className={`${out ? 'is-out' : ''} ${compact ? 'is-compact' : ''}`}>
           {compact && <span className="sd-mini" aria-hidden="true">{photo && <img src={photo} alt="" loading="lazy" decoding="async" />}</span>}
-          <span><b>{p.name}</b>{p.description && <small>{p.description}</small>}{compact && (out ? <span className="sd-out">Esgotado</span> : priceTag(p))}</span>
+          <span><b>{p.name}</b>{p.description && <small>{listText(p.description)}</small>}{compact && (out ? <span className="sd-out">Esgotado</span> : priceTag(p))}</span>
           {!compact && (out ? <span className="sd-out">Esgotado</span> : priceTag(p))}
           {!out && <span className={`sd-plus ${count ? 'is-on' : ''}`} aria-hidden="true">{count || <Plus className="sd-ic" />}</span>}
         </button>
@@ -162,7 +163,7 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
             {featured && (
               <button type="button" onClick={() => onPick(featured)} aria-label={`${featured.name}, ${spokenPrice(featured)}`} className="sd-big">
                 <img src={goodPhoto(featured)!} alt="" loading="lazy" decoding="async" />
-                <span><b>{featured.name}{featured.description && <small>{featured.description.split('\n')[0]}</small>}</b><i className="sd-price sd-pill not-italic">{formatBRL(priceOf(featured).price)}<Plus className="sd-ic" aria-hidden="true" /></i></span>
+                <span><b>{featured.name}</b><span className="sd-big-row"><small>{listText(featured.description)}</small><i className="sd-price sd-pill not-italic">{formatBRL(priceOf(featured).price)}<Plus className="sd-ic" aria-hidden="true" /></i></span></span>
               </button>
             )}
             {family.groups.map((g) => {

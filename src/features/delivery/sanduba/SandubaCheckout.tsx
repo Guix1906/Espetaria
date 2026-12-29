@@ -48,12 +48,13 @@ export function SandubaBagLines({ cart, isPizza, onEdit, onChange }: { cart: Bag
 }
 
 interface BagProps {
+  /** Itens abaixo do mínimo (esfirra, mini burguer). */ short?: string[];
   cart: BagLine[]; subtotal: number; isOpen: boolean; error: string | null; feeNote: string | null; suggestions: Product[];
   isPizza: (p: Product) => boolean; onEdit: (id: string) => void; onChange: (line: BagLine, delta: number) => void;
   onSuggestion: (p: Product) => void; onBack: () => void; onMenu: () => void; onContinue: () => void;
 }
 
-export function SandubaBag({ cart, subtotal, isOpen, error, feeNote, suggestions, isPizza, onEdit, onChange, onSuggestion, onBack, onMenu, onContinue }: BagProps) {
+export function SandubaBag({ short = [], cart, subtotal, isOpen, error, feeNote, suggestions, isPizza, onEdit, onChange, onSuggestion, onBack, onMenu, onContinue }: BagProps) {
   return (
     <div className="sd-page sd-narrow flex flex-col">
       <SandubaTop title="Sua sacola" onBack={onBack} />
@@ -62,6 +63,7 @@ export function SandubaBag({ cart, subtotal, isOpen, error, feeNote, suggestions
       {cart.length ? (
         <>
           <div className="sd-pad flex-1 pb-7">
+            {short.map((text) => <p key={text} role="status" className="sd-short">{text}</p>)}
             <SandubaBagLines cart={cart} isPizza={isPizza} onEdit={onEdit} onChange={onChange} />
             {suggestions.map((p) => (
               <button key={p.id} type="button" onClick={() => onSuggestion(p)} className="sd-more" aria-label={`Adicionar ${p.name}, ${formatBRL(p.price)}`}>
@@ -91,6 +93,7 @@ type OptionalKey = 'complement' | 'reference' | 'courierNote';
 const isOptional = (key: string): key is OptionalKey => ['complement', 'reference', 'courierNote'].includes(key);
 
 interface CheckoutProps {
+  /** Itens abaixo do mínimo para a forma de receber escolhida. */ short?: string[];
   cart: BagLine[]; subtotal: number; fee: number; feeKnown: boolean; total: number;
   mode: Mode; modes: { id: Mode; label: string }[]; onMode: (mode: Mode) => void; address?: string; eta: string;
   /** Consumo local vira comanda com o nome: sem endereço e com pagamento próprio. */
@@ -109,7 +112,7 @@ const MODE_ICON = { DELIVERY: Bike, PICKUP: ShoppingBag, DINE_IN: UtensilsCrosse
 const PAY_ICON: Record<string, typeof Bike> = { PIX: QrCode, DINHEIRO: Banknote };
 
 /** Finalização em uma tela só: como receber, dados, pagamento e resumo. */
-export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, modes, onMode, address, eta, tableMode, dinePayment, customer, saveCustomer, maskPhone, validPhone, zones, saved, usingSaved = false, onSaved, payments, payment, onPayment, cashFields, cashback, isOpen, sending, error, onBack, onSend }: CheckoutProps) {
+export function SandubaCheckout({ short = [], cart, subtotal, fee, feeKnown, total, mode, modes, onMode, address, eta, tableMode, dinePayment, customer, saveCustomer, maskPhone, validPhone, zones, saved, usingSaved = false, onSaved, payments, payment, onPayment, cashFields, cashback, isOpen, sending, error, onBack, onSend }: CheckoutProps) {
   const [tried, setTried] = useState(false);
   const [picking, setPicking] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
@@ -157,6 +160,7 @@ export function SandubaCheckout({ cart, subtotal, fee, feeKnown, total, mode, mo
               {modes.map((m) => { const Icon = MODE_ICON[m.id]; return <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} onClick={() => onMode(m.id)} className="sd-opt"><Icon className="mx-auto mb-2 h-7 w-7" aria-hidden="true" />{m.label}</button>; })}
             </div>
             <p className="sd-hint">{delivery ? `Chega em ${eta}.` : <>{tableMode ? 'Seu pedido fica numa comanda com o seu nome. O que pedir na loja entra na mesma conta.' : `Fica pronto em ${eta}. Avisamos no seu WhatsApp.`}{address && ` Endereço: ${address}.`}</>}</p>
+            {short.map((item) => <p key={item} role="status" className="sd-short">{item}</p>)}
           </section>
           <section className="sd-blk">
             <h2>Seus dados</h2>
