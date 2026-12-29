@@ -116,6 +116,8 @@
 .cm-go { bottom: calc(68px + env(safe-area-inset-bottom)); padding: 12px 20px 14px; background: var(--sd-wine); box-shadow: 0 -10px 18px var(--sd-wine); }
 .cm-take { margin-bottom: 10px; font-size: 16px; font-weight: 700; text-align: center; color: var(--sd-ivory); }
 .cm-start .cm-tiles { margin-top: 20px; }
+.cm-tag i { margin-left: 8px; font-style: normal; font-weight: 600; color: var(--sd-soft); }
+.cm-list li.is-coming { border: 1.5px dashed rgb(255 243 220 / .3); background: none; }
 .cm-done { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 13px 16px; border-radius: 14px; background: var(--sd-wine2); font-size: 15px; color: var(--sd-soft); }
 .cm-done div { display: grid; min-width: 0; }
 .cm-done div:last-child { text-align: right; flex: none; }

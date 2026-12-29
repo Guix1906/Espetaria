@@ -92,7 +92,8 @@ export function DoneTab({ done }: { done: DoneDelivery[] | null }) {
 }
 
 const HELP: [string, string][] = [
-  ['Pedido pronto', 'Quando a loja marca como pronto, ele aparece sozinho em Entregas, já marcado.'],
+  ['Pedido novo', 'Assim que o cliente pede, ele aparece em Entregas, em "Em preparo", e o celular avisa. Deixe esta página aberta para ouvir.'],
+  ['Pedido pronto', 'Quando a loja libera, ele sobe para "Prontas para sair", já marcado.'],
   ['Hora de sair', 'Confira a sacola e toque em "Sair". Pode levar vários de uma vez: a ordem começa pela casa mais perto.'],
   ['O cliente te vê', 'A partir daí, a sua moto anda no mapa do celular do cliente. Cada um só vê na vez dele.'],
   ['Tela acesa', 'Deixe esta página aberta e a tela ligada. Se apagar ou abrir outro aplicativo, a moto para no mapa e volta quando você voltar.'],

@@ -63,6 +63,8 @@ export interface DriverDelivery {
   mine: boolean; seq: number; pick: boolean;
   /** Desde a 040: dinheiro, sacola e contato. */
   phone?: string | null; total?: number; payment?: string; paid?: boolean; change_for?: number | null; items?: { q: number; n: string }[];
+  /** Só nos que a cozinha ainda prepara: quando o cliente pediu. */
+  at?: string;
 }
 const KEYS = { name: 'sanduba.motoboy.nome', device: 'sanduba.motoboy.aparelho' };
 const read = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
