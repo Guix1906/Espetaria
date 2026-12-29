@@ -1,0 +1,122 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { isGreetingOnly, type MessageOrder, noticeSkipReason, renderSanduba, SANDUBA_TEMPLATES, sandubaVariables, welcomeText } from '../sandubaMessages';
+
+const root = resolve(__dirname, '../../..');
+const order: MessageOrder = {
+  id: 'abc', customer_name: 'Maria Souza', order_number: 12, order_type: 'DELIVERY', status: 'PREPARING', total: 1086.5, delivery_fee: 4, payment_method: 'DINHEIRO',
+  cash_change_for: 1100, address_street: 'Rua Um', address_number: '10', address_neighborhood: 'Centro', items: [{ quantity: 2, product_name: 'Texas (+ Bacon)' }],
+};
+const write = (event: keyof typeof SANDUBA_TEMPLATES, over: Partial<MessageOrder> = {}) =>
+  renderSanduba(SANDUBA_TEMPLATES[event].text, sandubaVariables({ ...order, ...over }, 'Sanduba do Del', 'https://loja'));
+
+describe('avisos do pedido do Sanduba', () => {
+  it('painel e envio usam o mesmo arquivo', () => {
+    const read = (path: string) => readFileSync(resolve(root, path), 'utf8').replace(/\r\n/g, '\n');
+    expect(read('supabase/functions/sanduba-whatsapp/messages.ts')).toBe(read('src/lib/sandubaMessages.ts'));
+  });
+
+  it('recebido: entrega em dinheiro com troco', () => {
+    expect(write('CONFIRMED')).toBe('Olá, Maria! Recebemos seu pedido *#12* no Sanduba do Del.\n\n• 2x Texas (+ Bacon)\n\nEntrega em: Rua Um, 10, Centro (taxa R$ 4,00)\nTotal: *R$ 1.086,50*\nPagamento: Dinheiro na entrega, troco para R$ 1.100,00\n\nAvisamos por aqui quando sair para entrega.\n\nAcompanhe: https://loja/#/pedido/abc');
+  });
+
+  it('recebido: cartão online já pago, com cashback, para retirar', () => {
+    const text = write('CONFIRMED', { order_type: 'PICKUP', payment_method: 'CREDITO', paid_at: '2026-12-29T22:00:00Z', cashback_used: 2, delivery_fee: 0 });
+    expect(text).toContain('Para retirar na loja');
+    expect(text).toContain('(já com R$ 2,00 de cashback)');
+    expect(text).toContain('Pagamento: Cartão de crédito (já pago)');
+    expect(text).toContain('Avisamos por aqui quando estiver pronto.');
+    expect(text).not.toMatch(/taxa|troco|entrega/);
+  });
+
+  it('PIX pago mostra o pedido inteiro; comer na loja não fala em entrega', () => {
+    const text = write('PAID', { order_type: 'PICKUP', notes: 'CONSUMIR NO LOCAL', payment_method: 'PIX', paid_at: 'x' });
+    expect(text).toContain('pagamento confirmado');
+    expect(text).toContain('• 2x Texas');
+    expect(text).toContain('Para comer na loja');
+    expect(text).not.toContain('entrega');
+  });
+
+  it('saiu para entrega diz se ainda falta pagar', () => {
+    expect(write('OUT_FOR_DELIVERY', { status: 'OUT_FOR_DELIVERY' })).toContain('com nosso entregador.\n\nTotal: *R$ 1.086,50*\nPagamento: Dinheiro na entrega, troco');
+    expect(write('OUT_FOR_DELIVERY', { payment_method: 'PIX', paid_at: 'x' })).toContain('Pagamento: PIX (já pago)');
+    expect(write('OUT_FOR_DELIVERY', { payment_method: 'CARTAO_ENTREGA' })).toContain('Pagamento: Cartão na entrega');
+  });
+
+  it('cancelado: sem motivo a linha some; pago fala da devolução', () => {
+    expect(write('CANCELLED')).toBe('Maria, seu pedido *#12* no Sanduba do Del foi cancelado.\n\nSe tiver alguma dúvida, é só responder esta mensagem.');
+    const paid = write('CANCELLED', { cancel_reason: 'Faltou pão', paid_at: 'x' });
+    expect(paid).toContain('Motivo: Faltou pão');
+    expect(paid).toContain('devolução');
+  });
+
+  it('nenhum texto sai com palavra sem trocar, linha vazia sobrando ou emoji', () => {
+    for (const event of Object.keys(SANDUBA_TEMPLATES) as (keyof typeof SANDUBA_TEMPLATES)[]) {
+      for (const over of [{}, { order_type: 'PICKUP' }, { order_type: 'PICKUP', notes: 'CONSUMIR NO LOCAL' }, { paid_at: 'x' }, { status: 'CANCELLED' }, { customer_name: '', items: [], address_street: null, address_number: null }]) {
+        const text = write(event, over);
+        expect(text, event).not.toMatch(/[{}]|undefined|null|NaN|\n{3}|: *\n|, *$|\p{Extended_Pictographic}/mu);
+      }
+    }
+  });
+
+  it('não envia aviso atrasado nem etapa que já passou', () => {
+    expect(noticeSkipReason('CONFIRMED', 'PREPARING', 60_000)).toBeNull();
+    expect(noticeSkipReason('CONFIRMED', 'PREPARING', 31 * 60_000)).toContain('antiga');
+    expect(noticeSkipReason('CONFIRMED', 'OUT_FOR_DELIVERY', 1000)).toContain('passou');
+    expect(noticeSkipReason('OUT_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 1000)).toBeNull();
+    expect(noticeSkipReason('CANCELLED', 'CANCELLED', 1000)).toBeNull();
+  });
+});
+
+describe('boas-vindas', () => {
+  const base = { store: 'Sanduba do Del', menuUrl: 'https://loja/cardapio' };
+  it('aberta, fechada e com a entrega encerrada, sempre com o link', () => {
+    expect(welcomeText({ ...base, name: 'MARIA souza' })).toBe('Olá, Maria! Que bom ter você aqui no *Sanduba do Del*.\n\nVeja o cardápio completo, com fotos e preços, e faça seu pedido por aqui:\nhttps://loja/cardapio\n\nSe tiver alguma dúvida, é só escrever que eu te ajudo.');
+    expect(welcomeText({ ...base, closedText: 'abre hoje às 18h' })).toContain('Agora estamos fechados: abre hoje às 18h.');
+    expect(welcomeText({ ...base, deliveryPaused: true })).toContain('retirar ou comer na loja');
+    for (const o of [{}, { closedText: 'abre sexta às 18h' }, { closedText: 'no horário, mas sem receber pedidos' }, { deliveryPaused: true }]) {
+      expect(welcomeText({ ...base, ...o })).toContain('https://loja/cardapio');
+    }
+  });
+  it('nome estranho do WhatsApp não aparece', () => {
+    for (const name of ['.', '~*Lu*~', '99999', '', null]) expect(welcomeText({ ...base, name })).toMatch(/^Olá!/);
+  });
+  it('separa cumprimento de pergunta', () => {
+    for (const t of ['oi', 'Olá, boa noite!', 'Oii tudo bem?', 'bom dia', 'quero ver o cardápio', 'opa blz']) expect(isGreetingOnly(t), t).toBe(true);
+    for (const t of ['oi, tem pizza?', 'boa noite, entregam no Cajueiro?', 'qual o preço do Texas', 'cadê meu pedido', 'quero um Texas']) expect(isGreetingOnly(t), t).toBe(false);
+  });
+});
+
+describe('robô: situações', () => {
+  let logic: any;
+  beforeAll(async () => { logic = await import(/* @vite-ignore */ resolve(root, 'supabase/functions/sanduba-whatsapp/logic.ts')); });
+  it('com a loja fechada não promete "só um instante"', () => {
+    expect(logic.handoffText(null)).toContain('só um instante');
+    expect(logic.handoffText('abre amanhã às 18h')).toContain('Assim que a loja abrir (abre amanhã às 18h)');
+    expect(logic.handoffText('abre amanhã às 18h')).not.toContain('instante');
+  });
+  it('áudio pede para escrever; comprovante e localização chamam a equipe; figurinha não responde', () => {
+    expect(logic.mediaAnswer('audio', null)).toMatchObject({ handoff: false });
+    expect(logic.mediaAnswer('image', null)).toMatchObject({ handoff: true, reply: expect.stringContaining('sua imagem') });
+    expect(logic.mediaAnswer('location', null).reply).toContain('sua localização');
+    expect(logic.mediaAnswer('sticker', null)).toBeNull();
+  });
+  it('entrega encerrada pelo painel vale só no dia', () => {
+    const now = new Date('2026-12-29T22:00:00-03:00');
+    expect(logic.deliveryPaused(now, '21:30', '2026-12-29T21:30:00-03:00')).toBe(true);
+    expect(logic.deliveryPaused(now, '21:30', '2026-12-28T21:30:00-03:00')).toBe(false);
+    expect(logic.deliveryPaused(now, null, null)).toBe(false);
+  });
+  it('conhece fidelidade, saldo, adicionais e mais pedidos', () => {
+    const text = logic.buildSandubaContext({
+      name: 'Sanduba do Del', address: null, phone: null, isOpen: true, deliveryPaused: true, menuUrl: 'https://loja/cardapio', now: new Date('2026-12-29T19:00:00-03:00'), storeInfo: '',
+      deliveryEta: null, pickupEta: null, minOrder: 16, onlinePayment: true, cashback: { pct: 1, days: 15, balance: 3.5 }, zones: [], sizes: [],
+      loyalty: { rewards: [{ at: 5, label: 'Batata grátis' }], returning_rewards: [{ at: 10, label: 'Batata de cortesia' }], double_weekdays: [2, 3] },
+      extras: { items: [{ name: 'Bacon', price: 8, active: true }, { name: 'Maionese', price: 2, active: false }], products: ['b1'] }, top: ['b1', 'sumiu'],
+      products: [{ id: 'b1', name: 'Texas', price: 32, category: 'Hambúrgueres', categoryId: 'c2', description: 'Pão e carne.', exhausted: false }],
+    }, [], 'https://loja');
+    for (const part of ['ENTREGA ENCERRADA', 'Saldo deste cliente: R$ 3,50', '5ª compra: Batata grátis', 'em dobro: terça e quarta', 'Mais pedidos: Texas.', 'Bacon R$ 8,00', '- Texas (+): R$ 32,00']) expect(text).toContain(part);
+    expect(text).not.toContain('Maionese');
+  });
+});

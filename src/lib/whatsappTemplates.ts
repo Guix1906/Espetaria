@@ -4,7 +4,11 @@
  * supabase/functions/whatsapp-dispatch/templates.ts (que envia de verdade).
  */
 import type { DeliveryOrder, WhatsAppEvent } from '../types/domain';
+import { BRAND } from './brand';
 import { formatBRL } from './formatters';
+import { renderSanduba, SANDUBA_TEMPLATES, sandubaVariables } from './sandubaMessages';
+
+const SANDUBA = BRAND.id === 'pontox';
 
 export interface WhatsAppTemplate {
   enabled: boolean;
@@ -13,7 +17,16 @@ export interface WhatsAppTemplate {
 
 export type WhatsAppTemplates = Record<WhatsAppEvent, WhatsAppTemplate>;
 
-export const WHATSAPP_EVENTS: { event: WhatsAppEvent; label: string; when: string }[] = [
+type EventInfo = { event: WhatsAppEvent; label: string; when: string };
+const SANDUBA_EVENTS: EventInfo[] = [
+  { event: 'CONFIRMED', label: 'Pedido recebido', when: 'Na hora do pedido. No cartão online, só depois de pago.' },
+  { event: 'PAID', label: 'Pagamento confirmado', when: 'No PIX online: assim que o pagamento cai (no lugar de "Pedido recebido").' },
+  { event: 'PREPARING', label: 'Pedido em preparo', when: 'Só se o pedido ficou parado antes. O normal é já nascer em preparo, e esta mensagem não sai.' },
+  { event: 'READY', label: 'Pronto para retirada', when: 'Só em pedido para retirar ou comer na loja, quando a equipe marca como pronto.' },
+  { event: 'OUT_FOR_DELIVERY', label: 'Saiu para entrega', when: 'Só na entrega, quando o pedido sai.' },
+  { event: 'CANCELLED', label: 'Cancelado', when: 'Se o pedido for cancelado ou não for pago no prazo.' },
+];
+export const WHATSAPP_EVENTS: EventInfo[] = SANDUBA ? SANDUBA_EVENTS : [
   { event: 'CONFIRMED', label: 'Pedido recebido', when: 'Assim que o cliente finaliza o pedido no cardápio.' },
   { event: 'PAID', label: 'Pagamento confirmado', when: 'Quando um PIX é marcado como recebido. Por enquanto o painel não pede essa confirmação, então esta mensagem não sai.' },
   { event: 'PREPARING', label: 'Pedido em preparo', when: 'Quando um pedido que estava parado (pendente ou confirmado) entra em preparo. Pedido do cardápio já nasce em preparo e recebe só "Pedido recebido".' },
@@ -36,9 +49,15 @@ export const WHATSAPP_VARIABLES: { key: string; label: string }[] = [
   { key: 'motivo', label: 'motivo do cancelamento' },
   { key: 'loja', label: 'nome da loja' },
   { key: 'link', label: 'link da página de acompanhamento do pedido' },
+  ...(SANDUBA ? [
+    { key: 'cobranca', label: 'forma de pagamento, com troco ou "já pago"' },
+    { key: 'cashback', label: 'cashback usado (vazio se não tiver)' },
+    { key: 'proximo_aviso', label: 'quando sai a próxima mensagem' },
+    { key: 'devolucao', label: 'aviso de devolução, em cancelado já pago' },
+  ] : []),
 ];
 
-export const DEFAULT_WHATSAPP_TEMPLATES: WhatsAppTemplates = {
+export const DEFAULT_WHATSAPP_TEMPLATES: WhatsAppTemplates = SANDUBA ? SANDUBA_TEMPLATES : {
   CONFIRMED: {
     enabled: true,
     text: 'Olá, {nome}! Recebemos seu pedido *#{pedido}* na {loja}.\n\n{itens}\n\nTotal: *{total}*\nPagamento: {pagamento}{troco}\n{modalidade}\n\nJá vamos preparar e avisamos por aqui as próximas etapas.\n\nAcompanhe: {link}',
@@ -91,6 +110,7 @@ type OrderForMessage = Pick<DeliveryOrder, 'id' | 'customer_name' | 'order_numbe
 };
 
 export function whatsAppVariables(order: OrderForMessage, restaurant: string, appUrl: string): Record<string, string> {
+  if (SANDUBA) return sandubaVariables(order, restaurant, appUrl);
   const pickup = order.order_type === 'PICKUP';
   const localLabel = /^CONSUMIR NO LOCAL/i.test((order as { notes?: string | null }).notes?.trim() ?? '') ? 'Consumir no local' : 'Retirada no local';
   const endereco = pickup ? localLabel : `${order.address_street}, ${order.address_number} — ${order.address_neighborhood}`;
@@ -114,6 +134,7 @@ export function whatsAppVariables(order: OrderForMessage, restaurant: string, ap
 
 /** Troca {variavel} pelo valor; variáveis desconhecidas ficam como estão. */
 export function renderWhatsAppTemplate(text: string, vars: Record<string, string>): string {
+  if (SANDUBA) return renderSanduba(text, vars);
   return text
     .replace(/\{(\w+)\}/g, (match, key: string) => vars[key] ?? match)
     // Sem link configurado: some a linha "Acompanhe:" vazia

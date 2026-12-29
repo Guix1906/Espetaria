@@ -2,11 +2,13 @@ import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { Switch } from '../../components/ui/Switch';
+import { BRAND } from '../../lib/brand';
 import { callRpc } from '../../lib/remote';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { type BotSettings, resolveBotSettings } from '../../lib/whatsappBot';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { BotSimulator } from './BotSimulator';
 
 interface Conversation {
   phone: string;
@@ -133,6 +135,7 @@ export function WhatsAppBotCard() {
           </div>
         )}
       </div>
+      {BRAND.id === 'pontox' && canSeeConversations && <BotSimulator />}
     </section>
   );
 }

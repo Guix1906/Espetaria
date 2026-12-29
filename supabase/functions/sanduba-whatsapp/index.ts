@@ -4,7 +4,7 @@
 // Uma função só, com três entradas:
 //   ?token=<SANDUBA_DAPI_WEBHOOK_TOKEN>  eventos da D-API (mensagens e conexão) → robô
 //   ?fila=1                              envia os avisos de pedido pendentes (chamada pelo banco; só lê a fila)
-//   com login (Authorization)            painel: status, connect (QR), logout, send — só Master/Gerente do Sanduba
+//   com login (Authorization)            painel: status, connect (QR), logout, send, simulate (testar o robô) — só Master/Gerente do Sanduba
 // Deploy: supabase functions deploy sanduba-whatsapp --no-verify-jwt (a função confere cada entrada)
 // Secrets: SANDUBA_DAPI_API_KEY, SANDUBA_DAPI_SESSION_ID, SANDUBA_DAPI_WEBHOOK_TOKEN,
 //          GEMINI_API_KEY (ou SANDUBA_GEMINI_API_KEY), GEMINI_MODEL. Ativação: supabase/ATIVAR-WHATSAPP-SANDUBA.bat
@@ -14,18 +14,20 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeadersFor } from '../_shared/cors.ts';
 import { connectedAccount, connectionState, connectQr, logoutInstance, sendText, setDapiStore } from '../_shared/dapi.ts';
 import {
-  buildGeminiRequest, type CustomerOrder, HANDOFF_FALLBACK, isBotAllowedFor, MAX_BOT_REPLIES_PER_HOUR, MEDIA_REPLY,
+  buildGeminiRequest, HANDOFF_FALLBACK, isBotAllowedFor, MAX_BOT_REPLIES_PER_HOUR,
   parseDapiIncoming, parseGeminiResponse, phoneLookupValues, resolveBotSettings, type StoredMessage,
 } from '../whatsapp-bot/logic.ts';
-import { render, resolveTemplate, variables } from '../whatsapp-dispatch/templates.ts';
-import { buildSandubaContext, type PizzaSize, SANDUBA_PROMPT } from './logic.ts';
+import { buildSandubaContext, deliveryPaused, handoffText, mediaAnswer, type PizzaSize, SANDUBA_PROMPT, sandubaClosedText, type SandubaOrder } from './logic.ts';
+import { isGreetingOnly, noticeSkipReason, renderSanduba, SANDUBA_TEMPLATES, sandubaVariables, welcomeText } from './messages.ts';
 
 setDapiStore({ prefix: 'SANDUBA_', webhook: 'sanduba-whatsapp' });
 
 const APP_URL = 'https://sandubadodel.pontopdv.tech';
+const MENU_URL = `${APP_URL}/cardapio`;
 const MAX_ATTEMPTS = 5;
-/** Aviso parado na fila há mais tempo que isso não faz mais sentido para o cliente. */
-const MAX_AGE_MS = 3 * 3_600_000;
+/** Espera antes de responder: o cliente costuma mandar várias mensagens curtas, e o robô responde todas de uma vez. */
+const WAIT_MS = 4_000;
+const DAY_MS = 24 * 3_600_000;
 const STATE: Record<string, string> = { connected: 'open', disconnected: 'close', logged_out: 'close', qrcode_timeout: 'close' };
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
@@ -48,16 +50,19 @@ async function dispatch(db: Db) {
   if (!settings?.whatsapp_auto_enabled || !Deno.env.get('SANDUBA_DAPI_SESSION_ID')) return 0;
   const { data: jobs, error } = await db.rpc('claim_whatsapp_messages', { p_limit: 20 });
   if (error) throw new Error(error.message);
-  for (const job of (jobs ?? []) as { id: string; delivery_order_id: string; event: string; phone: string; attempts: number; created_at: string }[]) {
+  type Job = { id: string; delivery_order_id: string; event: keyof typeof SANDUBA_TEMPLATES; phone: string; attempts: number; created_at: string };
+  for (const job of ((jobs ?? []) as Job[]).sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const finish = (patch: Record<string, unknown>) => db.from('whatsapp_outbox').update(patch).eq('id', job.id);
-    if (Date.now() - new Date(job.created_at).getTime() > MAX_AGE_MS) { await finish({ status: 'SKIPPED', last_error: 'Mensagem antiga: não enviada.' }); continue; }
     try {
       const { data: order } = await db.from('delivery_orders').select('*, items:delivery_order_items(product_name, quantity)').eq('id', job.delivery_order_id).single();
       if (!order) throw new Error('Pedido não encontrado.');
-      const template = resolveTemplate(job.event, settings.whatsapp_templates);
-      // "Entregue" não sai: fechar o turno finaliza os pedidos e mandaria mensagem a todos (mesma regra da Sabor da Carne)
-      if (!template?.enabled || job.event === 'DELIVERED') { await finish({ status: 'SKIPPED', last_error: 'Mensagem desligada nas configurações.' }); continue; }
-      const id = await sendText(job.phone, render(template.text, variables(order, settings.name || 'Sanduba do Del', APP_URL)));
+      const skip = noticeSkipReason(job.event, order.status, Date.now() - new Date(job.created_at).getTime());
+      if (skip) { await finish({ status: 'SKIPPED', last_error: skip }); continue; }
+      const base = SANDUBA_TEMPLATES[job.event];
+      const custom = settings.whatsapp_templates?.[job.event];
+      // "Entregue" não sai: fechar o turno finaliza os pedidos e mandaria mensagem a todos
+      if (!base || job.event === 'DELIVERED' || !(custom?.enabled ?? base.enabled)) { await finish({ status: 'SKIPPED', last_error: 'Mensagem desligada nas configurações.' }); continue; }
+      const id = await sendText(job.phone, renderSanduba(custom?.text?.trim() ? custom.text : base.text, sandubaVariables(order, settings.name || 'Sanduba do Del', APP_URL)));
       await finish({ status: 'SENT', sent_at: new Date().toISOString(), last_error: null, provider_message_id: id });
     } catch (err) {
       console.error(`[sanduba-whatsapp] aviso ${job.event}: ${messageOf(err)}`);
@@ -69,38 +74,52 @@ async function dispatch(db: Db) {
 
 // ---------------------------------------------------------------- robô
 async function loadContext(db: Db, phone: string, settings: Record<string, any>, storeInfo: string) {
-  const [{ data: shift }, { data: hoursOpen }, { data: products }, { data: categories }, { data: zones }, { data: orders }] = await Promise.all([
+  const local = phone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  const [{ data: shift }, { data: hoursOpen }, { data: products }, { data: categories }, { data: zones }, { data: orders }, { data: top }, { data: cashback }] = await Promise.all([
     db.from('shifts').select('id').eq('status', 'ABERTO').limit(1).maybeSingle(),
     db.rpc('delivery_hours_open'),
     db.from('products').select('id, name, price, category_id, description, available').eq('active', true).order('display_order').order('name'),
     db.from('categories').select('id, name, display_order').eq('active', true).order('display_order'),
     db.from('delivery_zones').select('name, fee').eq('active', true).order('name'),
-    db.from('delivery_orders').select('id, order_number, order_type, notes, status, total, created_at, driver_name, items:delivery_order_items(quantity, product_name)')
+    db.from('delivery_orders').select('id, order_number, order_type, notes, status, total, created_at, paid_at, driver_name, items:delivery_order_items(quantity, product_name)')
       .in('phone', phoneLookupValues(phone)).gte('created_at', new Date(Date.now() - 24 * 3_600_000).toISOString()).order('created_at', { ascending: false }).limit(5),
+    db.rpc('get_menu_top_products'),
+    db.rpc('cashback_state', { p_phone: local }),
   ]);
   const order = new Map((categories ?? []).map((c, i) => [c.id as string, i]));
   const nameOf = new Map((categories ?? []).map((c) => [c.id as string, c.name as string]));
   const loyalty = settings.loyalty ?? {};
-  return buildSandubaContext({
+  const now = new Date();
+  const isOpen = hoursOpen === true && !!shift;
+  const paused = deliveryPaused(now, settings.delivery_cutoff_time, settings.updated_at);
+  const recent = (orders ?? []).map((o) => ({ ...o, total: Number(o.total) })) as SandubaOrder[];
+  const text = buildSandubaContext({
     name: settings.name || 'Sanduba do Del', address: settings.address || null, phone: settings.phone || null,
-    isOpen: hoursOpen === true && !!shift, menuUrl: `${APP_URL}/cardapio`, now: new Date(), storeInfo,
+    isOpen, menuUrl: MENU_URL, now, storeInfo, deliveryPaused: paused,
     deliveryEta: settings.delivery_eta || null, pickupEta: settings.pickup_eta || null, minOrder: Number(settings.min_delivery_order) || 0,
     onlinePayment: !!settings.pix_auto_enabled,
-    cashback: loyalty.cashback_enabled ? { pct: Number(loyalty.cashback_pct) || 0, days: Number(loyalty.cashback_days) || 15 } : null,
+    cashback: loyalty.cashback_enabled ? { pct: Number(loyalty.cashback_pct) || 0, days: Number(loyalty.cashback_days) || 15, balance: Number((cashback as { balance?: number } | null)?.balance) || 0 } : null,
     zones: (zones ?? []).map((z) => ({ name: z.name, fee: Number(z.fee) })),
+    loyalty: loyalty.enabled ? { rewards: loyalty.rewards ?? [], returning_rewards: loyalty.returning_rewards ?? [], double_weekdays: loyalty.double_weekdays ?? [] } : null,
+    extras: settings.menu_extras?.items && settings.menu_extras?.products ? settings.menu_extras : null, top: (top ?? []) as string[],
     sizes: Array.isArray(settings.pizza_sizes) ? settings.pizza_sizes as PizzaSize[] : [],
     products: [...(products ?? [])].sort((a, b) => (order.get(a.category_id) ?? 99) - (order.get(b.category_id) ?? 99)).map((p) => ({
       id: p.id, name: p.name, price: Number(p.price), categoryId: p.category_id, category: nameOf.get(p.category_id) ?? null, description: p.description, exhausted: !p.available,
     })),
-  }, (orders ?? []).map((o) => ({ ...o, total: Number(o.total) })) as CustomerOrder[], APP_URL);
+  }, recent, APP_URL);
+  return { text, orders: recent, paused, closedText: isOpen ? null : sandubaClosedText(now) };
 }
 
 async function askGemini(context: string, history: StoredMessage[], text: string) {
   const key = Deno.env.get('SANDUBA_GEMINI_API_KEY') || Deno.env.get('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY não configurada.');
-  const body: any = { ...buildGeminiRequest(context, history, text), systemInstruction: { parts: [{ text: SANDUBA_PROMPT }, { text: context }] } };
+  const request = buildGeminiRequest(context, history, text);
+  const body: any = {
+    ...request, systemInstruction: { parts: [{ text: SANDUBA_PROMPT }, { text: context }] },
+    generationConfig: { ...request.generationConfig, thinkingConfig: { thinkingLevel: 'medium' } },
+  };
   if (!body.contents.length) return { reply: HANDOFF_FALLBACK, handoff: true };
-  const models = [...new Set([Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'])];
+  const models = [...new Set([Deno.env.get('SANDUBA_GEMINI_MODEL') || 'gemini-3.5-flash', Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])];
   let last = 'sem resposta';
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -119,6 +138,35 @@ async function askGemini(context: string, history: StoredMessage[], text: string
     }
   }
   throw new Error(last);
+}
+
+/** O que o robô responde (0, 1 ou 2 mensagens). Serve ao WhatsApp e ao "Testar o robô" do painel. */
+async function think(db: Db, settings: Record<string, any>, storeInfo: string, input: { phone: string; text: string; media: string | null; name: string | null; history: StoredMessage[] }, sendNow?: (text: string) => Promise<void>) {
+  const ctx = await loadContext(db, input.phone, settings, storeInfo);
+  const replies: string[] = [];
+  // Pergunta junto do primeiro "oi": as boas-vindas saem já, enquanto a IA pensa na resposta
+  let greeted = false;
+  const recentOrder = ctx.orders.some((o) => Date.now() - new Date(o.created_at).getTime() < 6 * 3_600_000);
+  // Primeira resposta da conversa: boas-vindas com o link (quem está com pedido em andamento vai direto ao assunto)
+  if (!recentOrder && !input.history.some((m) => m.direction !== 'IN') && input.media !== 'sticker') {
+    const welcome = welcomeText({ store: settings.name || 'Sanduba do Del', menuUrl: MENU_URL, name: input.name, closedText: ctx.closedText, deliveryPaused: ctx.paused });
+    if (sendNow && !input.media && !isGreetingOnly(input.text)) { greeted = true; await sendNow(welcome); } else replies.push(welcome);
+  }
+  if (input.media) {
+    const answer = mediaAnswer(input.media, ctx.closedText);
+    return { replies: answer ? [...replies, answer.reply] : replies, handoff: !!answer?.handoff, error: null };
+  }
+  if (!greeted && replies.length && isGreetingOnly(input.text)) return { replies, handoff: false, error: null };
+  try {
+    const answer = await askGemini(ctx.text, input.history, input.text);
+    const reply = answer.reply === HANDOFF_FALLBACK ? handoffText(ctx.closedText) : answer.reply;
+    return { replies: [...replies, reply], handoff: answer.handoff, error: null };
+  } catch (err) {
+    // IA fora do ar: chama a equipe uma vez, sem repetir a mesma frase a cada mensagem do cliente
+    const reply = handoffText(ctx.closedText);
+    const last = [...input.history].reverse().find((m) => m.direction !== 'IN');
+    return { replies: last?.body === reply ? replies : [...replies, reply], handoff: false, error: messageOf(err).slice(0, 1000) };
+  }
 }
 
 async function handleMessage(db: Db, payload: unknown) {
@@ -152,37 +200,48 @@ async function handleMessage(db: Db, payload: unknown) {
 
   // Webhook repetido: grava (e responde) uma vez só
   const { data: inserted } = await db.from('whatsapp_bot_messages')
-    .upsert({ phone: msg.phone, direction: 'IN', body, provider_message_id: msg.messageId }, { onConflict: 'provider_message_id', ignoreDuplicates: true }).select('id');
+    .upsert({ phone: msg.phone, direction: 'IN', body, provider_message_id: msg.messageId }, { onConflict: 'provider_message_id', ignoreDuplicates: true }).select('id, created_at');
   if (msg.messageId && !inserted?.length) return;
-  const { data: conversation } = await db.from('whatsapp_conversations').upsert({
+  await db.from('whatsapp_conversations').upsert({
     phone: msg.phone, ...(msg.senderName ? { customer_name: msg.senderName } : {}), last_message_at: now(), last_message_preview: body.slice(0, 120),
-  }, { onConflict: 'phone' }).select('bot_paused_until').maybeSingle();
+  }, { onConflict: 'phone' });
   // Fora da lista (ou robô desligado) a conversa aparece no painel, mas ninguém responde sozinho
   if (!isBotAllowedFor(msg.phone, bot)) return;
-  if (conversation?.bot_paused_until && new Date(conversation.bot_paused_until).getTime() > Date.now()) return;
 
-  const reply = async (text: string) => {
+  await new Promise((r) => setTimeout(r, WAIT_MS));
+  const received = inserted?.[0]?.created_at ?? now();
+  const [{ data: newer }, { data: conversation }, { count }, { data: past }] = await Promise.all([
+    db.from('whatsapp_bot_messages').select('id').eq('phone', msg.phone).eq('direction', 'IN').gt('created_at', received).limit(1),
+    db.from('whatsapp_conversations').select('bot_paused_until').eq('phone', msg.phone).maybeSingle(),
+    db.from('whatsapp_bot_messages').select('id', { count: 'exact', head: true }).eq('phone', msg.phone).eq('direction', 'BOT').gte('created_at', new Date(Date.now() - 3_600_000).toISOString()),
+    db.from('whatsapp_bot_messages').select('direction, body').eq('phone', msg.phone).gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).order('created_at', { ascending: false }).limit(30),
+  ]);
+  // Chegou outra mensagem enquanto esperava: quem responde é a última, com todas juntas
+  if (newer?.length) return;
+  if (conversation?.bot_paused_until && new Date(conversation.bot_paused_until).getTime() > Date.now()) return;
+  if ((count ?? 0) >= MAX_BOT_REPLIES_PER_HOUR) { await pause('LIMIT'); return; }
+
+  const history = ((past ?? []) as StoredMessage[]).reverse();
+  // Mandou só "oi" depois de uma pergunta ainda sem resposta? Vale tudo o que ele escreveu desde a última resposta
+  const lastReply = history.map((m) => m.direction !== 'IN').lastIndexOf(true);
+  const pending = history.slice(lastReply + 1).map((m) => m.body).join('\n') || msg.text;
+  const send = async (text: string) => {
     const id = await sendText(msg.phone, text);
     await db.from('whatsapp_bot_messages').insert({ phone: msg.phone, direction: 'BOT', body: text, provider_message_id: id });
   };
-  const [{ count }, { data: history }] = await Promise.all([
-    db.from('whatsapp_bot_messages').select('id', { count: 'exact', head: true }).eq('phone', msg.phone).eq('direction', 'BOT').gte('created_at', new Date(Date.now() - 3_600_000).toISOString()),
-    db.from('whatsapp_bot_messages').select('direction, body').eq('phone', msg.phone).gte('created_at', new Date(Date.now() - 24 * 3_600_000).toISOString()).order('created_at', { ascending: false }).limit(16),
+  const answer = await think(db, settings ?? {}, bot.store_info, { phone: msg.phone, text: msg.media ? '' : pending, media: msg.media, name: msg.senderName, history }, send);
+  // Enquanto a IA pensava, o cliente escreveu de novo (a próxima resposta junta tudo) ou alguém da equipe assumiu a conversa
+  const [{ data: late }, { data: current }] = await Promise.all([
+    db.from('whatsapp_bot_messages').select('id').eq('phone', msg.phone).eq('direction', 'IN').gt('created_at', received).limit(1),
+    db.from('whatsapp_conversations').select('bot_paused_until').eq('phone', msg.phone).maybeSingle(),
   ]);
-  if ((count ?? 0) >= MAX_BOT_REPLIES_PER_HOUR) { await pause('LIMIT'); return; }
-  if (msg.media) { await reply(MEDIA_REPLY); return; }
-
-  let answer: { reply: string; handoff: boolean };
-  try {
-    answer = await askGemini(await loadContext(db, msg.phone, settings ?? {}, bot.store_info), ((history ?? []) as StoredMessage[]).reverse(), msg.text);
-  } catch (err) {
-    await audit(db, 'WHATSAPP_BOT_ERRO', { error: messageOf(err).slice(0, 1000) });
-    answer = { reply: HANDOFF_FALLBACK, handoff: false };
-  }
-  await reply(answer.reply);
+  if (late?.length || (current?.bot_paused_until && new Date(current.bot_paused_until).getTime() > Date.now())) return;
+  if (answer.error) await audit(db, 'WHATSAPP_BOT_ERRO', { error: answer.error });
+  for (const text of answer.replies) await send(text);
   if (answer.handoff) await pause('HANDOFF');
+  // Faxina ocasional: conversa guardada por 30 dias
+  if (Math.random() < 0.02) await db.from('whatsapp_bot_messages').delete().lt('created_at', new Date(Date.now() - 30 * DAY_MS).toISOString());
 }
-
 async function handleEvent(db: Db, payload: any) {
   const event = String(payload?.event ?? '');
   if (event === 'connection.status') {
@@ -202,7 +261,15 @@ async function panel(db: Db, req: Request, json: (body: unknown, status?: number
   if (!caller?.is_active || !['MASTER', 'GERENTE'].includes(caller.role)) return json({ error: 'Sem permissão.' }, 403);
 
   const session = Deno.env.get('SANDUBA_DAPI_SESSION_ID') || null;
-  const { action, phone, text } = await req.json().catch(() => ({} as Record<string, unknown>));
+  const { action, phone, text, history: past } = await req.json().catch(() => ({} as Record<string, unknown>));
+  // Testar o robô pelo painel: responde de verdade, mas não grava nem envia nada. Funciona antes de ligar o WhatsApp
+  if (action === 'simulate') {
+    const question = String(text ?? '').trim().slice(0, 1000);
+    if (!question) return json({ error: 'Escreva uma mensagem.' }, 400);
+    const { data: settings } = await db.from('restaurant_settings').select('*').limit(1).maybeSingle();
+    const history = (Array.isArray(past) ? past : []).slice(-20).map((m) => ({ direction: m?.direction === 'BOT' ? 'BOT' : 'IN', body: String(m?.body ?? '').slice(0, 2000) })) as StoredMessage[];
+    return json(await think(db, settings ?? {}, resolveBotSettings(settings?.whatsapp_bot).store_info, { phone: '', text: question, media: null, name: null, history: [...history, { direction: 'IN', body: question }] }));
+  }
   if (!session) {
     const error = 'O WhatsApp do Sanduba ainda não foi ativado: abra o arquivo ATIVAR-WHATSAPP-SANDUBA.bat no computador.';
     return action === 'status' || !action ? json({ connected: false, state: 'error', error, provider: 'dapi', instance: null, number: null, profileName: null }) : json({ error });
