@@ -310,6 +310,12 @@ export function brandedCancelTicket(r, job, config) {
   r.feed(2).cut();
 }
 
+/** O banco manda o total da mesa na segunda linha do garçom (ou do nome, no consumo local): sai do topo e vai para o fim do papel. */
+function splitTotal(text) {
+  const match = /^([\s\S]*?)\n(VALOR TOTAL R\$ [\d.,]+)\s*$/.exec(String(text || ''));
+  return match ? { text: match[1].trim(), total: match[2] } : { text: String(text || ''), total: '' };
+}
+
 /** Cozinha do Sanduba: de onde é o pedido, o número e os itens com ponto e observação em destaque. Sem preço nem endereço. */
 export function brandedKitchenTicket(r, job, config, tpl = {}) {
   const payload = job.payload || {};
@@ -321,7 +327,9 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
   const wholeTable = !!job.is_reprint && /^2ª VIA DE PRODUÇÃO/i.test(note);
 
   brandTop(r, job, config);
-  const name = job.delivery?.customer_name || job.customer_name;
+  const { text: name, total: localTotal } = splitTotal(job.delivery?.customer_name || job.customer_name);
+  const { text: waiter, total: tableTotal } = splitTotal(payload.waiter);
+  const grandTotal = tableTotal || localTotal;
   // Consumo no local só tem este papel (não sai a via do cliente): vai com o mesmo topo do cupom de entrega (26/12)
   if (isLocalTableJob(job)) {
     strip(r, where);
@@ -334,7 +342,7 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
     strip(r, where);
     r.align('center').size(4).bold().line(wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`);
     if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
-    else r.bold(false).size(5).line(byCustomer ? 'Pedido pelo celular do cliente' : payload.waiter ? `Garçom: ${payload.waiter}` : '');
+    else r.bold(false).size(5).line(byCustomer ? 'Pedido pelo celular do cliente' : waiter ? `Garçom: ${waiter}` : '');
     r.size(1).align('left').divider('=');
   }
 
@@ -344,7 +352,10 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
   // Em entrega/retirada a observação do pedido é recado para o motoboy (sai no cupom do cliente)
   if (note && !wholeTable && job.origin !== 'DELIVERY' && !SYSTEM_NOTE.test(note)) r.size(5).bold().line(`OBS DO PEDIDO: ${note.toUpperCase()}`).bold(false).size(1).divider('=');
   const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  r.align('center').line(`${total} ${total === 1 ? 'item' : 'itens'}`).align('left');
+  r.align('center').line(`${total} ${total === 1 ? 'item' : 'itens'}`);
+  // Total da mesa por último e grande (pedido do dono, 29/12)
+  if (grandTotal) r.feed(1).size(4).bold().line(grandTotal).bold(false).size(1);
+  r.align('left');
   if (tpl.beep || config.beepOnOrder) r.beep();
   r.feed(2).cut();
 }

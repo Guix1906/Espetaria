@@ -33,7 +33,7 @@ const job = {
 };
 if (flags.includes('cozinha')) job.kind = 'ORDER';
 if (flags.includes('retirada')) job.payload.order_type = 'PICKUP';
-if (flags.includes('mesa')) Object.assign(job, { kind: 'ORDER', origin: 'SALAO', table_number: 7, payload: { waiter: 'Lucas' }, delivery: undefined });
+if (flags.includes('mesa')) Object.assign(job, { kind: 'ORDER', origin: 'SALAO', table_number: 7, payload: { waiter: flags.includes('total') ? 'Lucas\nVALOR TOTAL R$ 136,00' : 'Lucas' }, delivery: undefined });
 if (flags.includes('local')) Object.assign(job, { kind: 'ORDER', origin: 'SALAO', table_number: 901, payload: { waiter: 'Administrador', order_notes: 'PEDIDO DO CLIENTE (QR DA MESA)' }, delivery: undefined });
 if (flags.includes('conta')) Object.assign(job, { kind: 'BILL', origin: 'SALAO', table_number: 7, customer_name: 'Mesa 7', delivery: undefined,
   items: [...job.items.map(({ notes, doneness, ...i }) => i), { name: 'Suco no Copo', quantity: 1, unit_price: 8 }],

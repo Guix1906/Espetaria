@@ -83,6 +83,16 @@ describe('cupom da cozinha no Sanduba', () => {
   const table = (extra = {}) => ({ kind: 'ORDER', sector: 'KITCHEN', origin: 'SALAO', order_number: 12, table_number: 7, customer_name: 'Mesa 7', created_at: '2026-12-21T23:44:00Z',
     items: [{ name: 'Texas', quantity: 1, doneness: 'AO_PONTO', notes: 'sem cebola' }, { name: 'Pizza Grande: Lampião + Churrasco', quantity: 2 }], payload: { waiter: 'Lucas' }, ...extra });
 
+  it('total da mesa sai por último, e o topo fica só com o garçom', () => {
+    const mesa = text(table({ payload: { waiter: 'Lucas\nVALOR TOTAL R$ 136,00' } }));
+    expect(mesa).toContain('Garçom: Lucas');
+    expect(mesa.match(/VALOR TOTAL/g)).toHaveLength(1);
+    expect(mesa.indexOf('VALOR TOTAL R$ 136,00')).toBeGreaterThan(mesa.indexOf(' itens'));
+    const local = text(table({ table_number: 901, customer_name: 'Ana Teste\nVALOR TOTAL R$ 20,00', payload: {} }));
+    expect(local.indexOf('Ana Teste')).toBeLessThan(local.indexOf('Texas'));
+    expect(local.indexOf('VALOR TOTAL R$ 20,00')).toBeGreaterThan(local.indexOf(' itens'));
+    expect(text(table())).not.toContain('VALOR TOTAL');
+  });
   it('mesa: itens, ponto da carne e observação; sem preço', () => {
     const t = text(table());
     for (const part of ['MESA 7', 'PEDIDO 12', 'Garçom: Lucas', '1x Texas', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x Pizza Grande', '1/2 Lampião', '1/2 Churrasco', '3 itens']) expect(t).toContain(part);
