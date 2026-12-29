@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Flame, Lock, PauseCircle, PlayCircle, Plus } from 'lucide-react';
+import { Flame, Lock, PauseCircle, PlayCircle, Plus } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ActiveTab } from '../../components/layout/navigation';
@@ -9,7 +9,6 @@ import { useNavFocusStore } from '../../stores/useNavFocusStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { DeliveryOrder } from '../../types/domain';
 import { OrdersBoard } from '../orders/OrdersBoard';
-import { openAlert } from './ShiftAlerts';
 import { ShiftCloseModal } from './ShiftCloseModal';
 import { LossesPanel, TopProductsPanel } from './ShiftPanels';
 import { StockSnapshot } from './StockSnapshot';
@@ -22,13 +21,13 @@ interface MasterDashboardViewProps {
 
 /**
  * Sabor da Carne: só o quadro (pedido do dono, 27/12). Avisos ficam no topo (ShiftAlerts), números e mais pedidos em
- * Relatórios → Turno agora, bloquear/liberar em Estoque. Sanduba: avisos em cima e estoque/mais pedidos embaixo do quadro.
+ * Relatórios → Turno agora, bloquear/liberar em Estoque. Sanduba: estoque e mais pedidos embaixo do quadro; a faixa "Precisa de você agora" saiu a pedido do dono (29/12).
  */
 const boardOnly = BRAND.id !== 'pontox';
 
 /** Funcionamento da loja agora. Valores em dinheiro ficam em Financeiro e Relatórios. */
 export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavigateTab, onOpenShiftClick }) => {
-  const { d, now, currentShift } = useDashboard({ withBot: !boardOnly });
+  const { d, now, currentShift } = useDashboard();
   const { notify } = useFeedback();
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -106,27 +105,6 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
             )}
           </div>
         </div>
-      )}
-
-      {/* FAIXA COMPACTA DE ALERTAS INTELIGENTES */}
-      {!boardOnly && d.alerts.length > 0 && (
-        <section aria-label="Precisa de você agora" className="flex flex-wrap items-center gap-2 rounded-md bg-rose-50 px-3 py-2.5">
-          <span className="flex items-center gap-1.5 pr-1 text-sm font-semibold text-rose-900">
-            <AlertTriangle className="h-4 w-4 text-rose-600" aria-hidden="true" />
-            Precisa de você agora
-          </span>
-          {d.alerts.map((alert) => (
-            <button
-              key={alert.id}
-              type="button"
-              onClick={() => openAlert(alert.target, go)}
-              className={`flex min-h-[36px] max-w-full items-center gap-1.5 rounded-sm bg-surface px-3 text-left text-[13px] font-medium hover:bg-surface-muted ${alert.tone === 'danger' ? 'text-rose-800' : 'text-ink'}`}
-            >
-              <span className="truncate">{alert.text}</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-            </button>
-          ))}
-        </section>
       )}
 
       <OrdersBoard

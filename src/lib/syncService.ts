@@ -33,6 +33,26 @@ function operationalSnapshot(tables: RestaurantTable[], tabs: Tab[]): string {
   ]);
 }
 
+/** Resposta de pontox.sync_pulse (043): "quantidade:soma das versões" de cada coisa. */
+interface Pulse { shift: string | null; tables: string; tabs: string; orders: string; items: string; payments: string; delivery: string; stock: string }
+
+/** O mesmo resumo, do que está na tela deste aparelho. Igual ao do banco = nenhum aviso se perdeu. */
+export function localPulse(state: { tables: RestaurantTable[]; tabs: Tab[]; orders: Order[]; orderItems: OrderItem[]; payments: Payment[] }): Pick<Pulse, 'tables' | 'tabs' | 'orders' | 'items' | 'payments'> {
+  const sum = (rows: { version?: number | null }[]) => `${rows.length}:${rows.reduce((total, row) => total + (row.version ?? 0), 0)}`;
+  const open = state.tabs.filter((t) => t.status === 'OPEN');
+  const tabIds = new Set(open.map((t) => t.id));
+  const orders = state.orders.filter((o) => o.tab_id && tabIds.has(o.tab_id));
+  const orderIds = new Set(orders.map((o) => o.id));
+  const paid = state.payments.filter((p) => p.tab_id && tabIds.has(p.tab_id) && p.status === 'PAID');
+  return {
+    tables: sum(state.tables),
+    tabs: sum(open),
+    orders: sum(orders),
+    items: sum(state.orderItems.filter((i) => orderIds.has(i.order_id))),
+    payments: `${paid.length}:${Math.round(paid.reduce((total, p) => total + Number(p.amount), 0) * 100)}`,
+  };
+}
+
 class SyncService {
   private channel: RealtimeChannel | null = null;
   private isHydrated = false;
@@ -50,6 +70,10 @@ class SyncService {
   private connectionLostAt = 0;
   private lastRecoveryAt = 0;
   private hiddenAt = 0;
+  /** Sanduba: uma consulta só no lugar das repetidas. Sem a 043 no banco, volta para o jeito antigo sozinho. */
+  private pulseOn = false;
+  private isPulsing = false;
+  private seenPulse = { ops: '', delivery: '', stock: '' };
 
   private recordActivity(): void {
     this.lastMessageReceivedAt = Date.now();
@@ -522,6 +546,7 @@ class SyncService {
     try {
       this.channel = this.openChannel();
       this.isSubscribed = true;
+      this.pulseOn = DB_SCHEMA === 'pontox';
 
       // Aparelho voltou do modo suspenso ou recuperou a rede: ressincroniza
       const resync = (event: Event) => {
@@ -543,6 +568,7 @@ class SyncService {
       const intervalId = window.setInterval(() => {
         if (document.visibilityState === 'visible') {
           this.recoverFromConnectionLoss();
+          if (this.pulseOn) return;
           void this.pollOperationalDelta(false);
           void this.refreshStock();
         }
@@ -550,7 +576,10 @@ class SyncService {
       this.pollTimer = intervalId;
       // Pedido do cardápio: se o aviso em tempo real se perder, aparece em até 5 s (Sanduba, 21/12)
       this.deliveryTimer = window.setInterval(() => {
-        if (document.visibilityState === 'visible') void this.pollDeliveries();
+        const visible = document.visibilityState === 'visible';
+        // Computador com o programa minimizado continua conferindo: o som do pedido novo não pode depender da janela aberta
+        if (this.pulseOn && (visible || useAuthStore.getState().currentProfile?.role !== 'GARCOM')) void this.checkPulse();
+        else if (visible) void this.pollDeliveries();
       }, 5000);
 
       this.removeResyncListeners = () => {
@@ -574,23 +603,59 @@ class SyncService {
   }
 
   /**
+   * "Perdi alguma coisa?" a cada 5 s (29/12). O tempo real entrega quase tudo em menos de 1 s; se um aviso se perder, de qualquer
+   * lugar (cardápio, QR da mesa, consumo local, garçom, painel), o pedido entra aqui, mesmo com a loja cheia.
+   */
+  public async checkPulse(): Promise<void> {
+    if (!isSupabaseConfigured || this.isPulsing || this.isHydrating) return;
+    this.isPulsing = true;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session) return;
+      const { data, error } = await supabase.rpc('sync_pulse');
+      if (error || !data) {
+        if (error?.code === 'PGRST202') this.pulseOn = false;
+        else if (error?.code !== '42501') useConnectionStore.getState().markFail();
+        return;
+      }
+      useConnectionStore.getState().markOk();
+      const remote = data as Pulse;
+      // Cada resumo novo do banco vale no máximo uma busca; se ela falhar, tenta de novo no próximo
+      const ops = [remote.shift, remote.tables, remote.tabs, remote.orders, remote.items, remote.payments].join('|');
+      if (ops !== this.seenPulse.ops) {
+        const local = localPulse(useTableStore.getState());
+        const lost = (remote.shift ?? null) !== (useShiftStore.getState().currentShift?.id ?? null)
+          || (Object.keys(local) as (keyof typeof local)[]).some((key) => local[key] !== remote[key]);
+        if (!lost || await this.pollOperationalDelta(true)) this.seenPulse.ops = ops;
+      }
+      if (remote.delivery !== this.seenPulse.delivery && await this.pollDeliveries()) this.seenPulse.delivery = remote.delivery;
+      if (remote.stock !== this.seenPulse.stock && await this.refreshStock()) this.seenPulse.stock = remote.stock;
+    } catch (err) {
+      useConnectionStore.getState().markFail();
+      logger.debug({ context: 'SyncService', message: 'Falha na conferência rápida', error: err });
+    } finally {
+      this.isPulsing = false;
+    }
+  }
+
+  /**
    * Estoque do turno e disponibilidade dos produtos direto do banco (consulta leve, ~40 linhas).
    * Roda a cada 10 s e ao abrir uma mesa no celular do garçom, além do aviso em tempo real:
    * o saldo que o garçom vê nunca fica parado se um aviso se perder (pedido do dono, 14/11).
    */
-  public async refreshStock(): Promise<void> {
-    if (!isSupabaseConfigured || this.isHydrating || this.isRefreshingStock) return;
+  public async refreshStock(): Promise<boolean> {
+    if (!isSupabaseConfigured || this.isHydrating || this.isRefreshingStock) return false;
     const shiftId = useShiftStore.getState().currentShift?.id;
-    if (!shiftId) return;
+    if (!shiftId) return true;
     this.isRefreshingStock = true;
     try {
       const [{ data: stock, error: stockErr }, { data: availability, error: prodErr }] = await Promise.all([
         supabase.from('daily_prep_stock').select('*').eq('shift_id', shiftId),
         supabase.from('products').select('id,available,active'),
       ]);
-      if (stockErr || prodErr || !stock || !availability) return;
+      if (stockErr || prodErr || !stock || !availability) return false;
       // O turno pode ter mudado enquanto a consulta voltava
-      if (useShiftStore.getState().currentShift?.id !== shiftId) return;
+      if (useShiftStore.getState().currentShift?.id !== shiftId) return false;
       const byId = new Map(availability.map((p) => [p.id as string, p as { available: boolean; active: boolean }]));
       const { products } = useStockStore.getState();
       const changed = products.some((p) => {
@@ -599,31 +664,34 @@ class SyncService {
       });
       // Nada mudou: não redesenha a tela do garçom à toa
       const rowKey = (rows: DailyPrepStock[]) => rows.map((r) => `${r.id}:${r.current_quantity}:${r.is_exhausted}:${r.updated_at}`).sort().join('|');
-      if (!changed && rowKey(stock as DailyPrepStock[]) === rowKey(useStockStore.getState().dailyPrepStock)) return;
+      if (!changed && rowKey(stock as DailyPrepStock[]) === rowKey(useStockStore.getState().dailyPrepStock)) return true;
       useStockStore.setState({
         dailyPrepStock: stock as DailyPrepStock[],
         ...(changed
           ? { products: products.map((p) => { const r = byId.get(p.id); return r ? { ...p, available: r.available, active: r.active } : p; }) }
           : {}),
       });
+      return true;
     } catch (err) {
       logger.warn({ context: 'SyncService', message: 'Falha ao atualizar estoque', error: err });
+      return false;
     } finally {
       this.isRefreshingStock = false;
     }
   }
 
   /** Pedidos do cardápio: o garçom não acompanha delivery, então o celular dele não consulta. */
-  public async pollDeliveries(): Promise<void> {
-    if (!isSupabaseConfigured || this.isHydrating || this.isPollingDeliveries) return;
-    if (useAuthStore.getState().currentProfile?.role === 'GARCOM') return;
+  public async pollDeliveries(): Promise<boolean> {
+    if (!isSupabaseConfigured || this.isHydrating || this.isPollingDeliveries) return false;
+    if (useAuthStore.getState().currentProfile?.role === 'GARCOM') return true;
     // Master/Gerente usando a área do garçom: também não precisa conferir o delivery
-    if (typeof window !== 'undefined' && window.location.hash === '#/garcom') return;
+    if (typeof window !== 'undefined' && window.location.hash === '#/garcom') return true;
     this.isPollingDeliveries = true;
     try {
-      await useDeliveryStore.getState().pollDeliveryOrders();
+      return await useDeliveryStore.getState().pollDeliveryOrders();
     } catch (err) {
       logger.debug({ context: 'SyncService', message: 'Falha ao conferir pedidos do cardápio', error: err });
+      return false;
     } finally {
       this.isPollingDeliveries = false;
     }
@@ -634,11 +702,11 @@ class SyncService {
    * Garante que mesas ativadas, comandas e fechamento de turno apareçam em tempo real
    * em todos os celulares e computadores conectados sem qualquer atraso ou perda de pacotes.
    */
-  public async pollOperationalDelta(force = false): Promise<void> {
-    if (this.isPolling || this.isHydrating || !isSupabaseConfigured) return;
-    if (!force && this.isSubscribed && Date.now() - this.lastMessageReceivedAt < 15000) return;
+  public async pollOperationalDelta(force = false): Promise<boolean> {
+    if (this.isPolling || this.isHydrating || !isSupabaseConfigured) return false;
+    if (!force && this.isSubscribed && Date.now() - this.lastMessageReceivedAt < 15000) return false;
     const { data: sessionData } = await supabase.auth.getSession();
-    if (!sessionData?.session) return;
+    if (!sessionData?.session) return false;
 
     this.isPolling = true;
     try {
@@ -652,7 +720,7 @@ class SyncService {
         supabase.from('restaurant_tables').select('*').eq('active', true).order('number', { ascending: true }),
       ]);
 
-      if (shiftErr || tabsErr || tablesErr) { useConnectionStore.getState().markFail(); return; }
+      if (shiftErr || tabsErr || tablesErr) { useConnectionStore.getState().markFail(); return false; }
       useConnectionStore.getState().markOk();
 
       const localShift = useShiftStore.getState().currentShift;
@@ -669,14 +737,14 @@ class SyncService {
           orders: tableStore.orders.map((o) => (o.status !== 'CANCELLED' && o.status !== 'CLOSED' ? { ...o, status: 'CLOSED' as const, updated_at: now } : o)),
           orderItems: tableStore.orderItems.map((i) => (i.status !== 'CANCELLED' && i.status !== 'DELIVERED' ? { ...i, status: 'DELIVERED' as const, delivered_at: now, updated_at: now } : i)),
         });
-        return;
+        return true;
       } else if (activeShift && (!localShift || localShift.id !== activeShift.id)) {
         // Turno aberto em outro aparelho: carrega tudo (o estoque do dia vem junto)
         void this.hydrateAll();
-        return;
+        return true;
       }
 
-      if (!activeShift) return;
+      if (!activeShift) return true;
 
       // Normaliza comandas abertas recebidas
       const normalizedOpenTabs: Tab[] = ((openTabsData || []) as Tab[]).map((t) => ({
@@ -695,7 +763,7 @@ class SyncService {
       const justOpened = missing.filter((t) => Date.now() - new Date(t.opened_at).getTime() < 30000);
       if (missing.length > justOpened.length) {
         void this.hydrateAll();
-        return;
+        return true;
       }
 
       // Atualiza mesas conectando comanda aberta
@@ -721,9 +789,11 @@ class SyncService {
         useConnectionStore.getState().markTablesLoaded();
       }
       await this.pollOpenTabOrders(normalizedOpenTabs.map((t) => t.id));
+      return true;
     } catch (err) {
       useConnectionStore.getState().markFail();
       logger.debug({ context: 'SyncService', message: 'Aviso em pollOperationalDelta', error: err });
+      return false;
     } finally {
       this.isPolling = false;
     }
@@ -737,8 +807,12 @@ class SyncService {
     if (!tabIds.length) return;
     const remoteOrders = await selectInChunks<Order>('orders', 'tab_id', tabIds);
     const remoteItems = await selectInChunks<OrderItem>('order_items', 'order_id', remoteOrders.map((o) => o.id));
+    if (this.pulseOn) await this.pollOpenTabPayments(tabIds);
     const isNewer = (remote: { version?: number | null }, local: { version?: number | null }) => (remote.version ?? 0) > (local.version ?? 0);
     const store = useTableStore.getState();
+    // Pedido que só chegou por aqui também toca (no tempo real quem toca é o aviso do item)
+    const arrived = this.pulseOn && this.isHydrated && ['COZINHA', 'GERENTE', 'MASTER'].includes(useAuthStore.getState().currentProfile?.role)
+      && remoteItems.some((i) => i.sector === 'KITCHEN' && i.status !== 'CANCELLED' && i.status !== 'DELIVERED' && !store.orderItems.some((l) => l.id === i.id));
     remoteOrders.forEach((order) => {
       const local = store.orders.find((o) => o.id === order.id);
       if (!local) store.applyRemoteOrderChange('INSERT', order);
@@ -749,6 +823,17 @@ class SyncService {
       if (!local) store.applyRemoteOrderItemChange('INSERT', item);
       else if (isNewer(item, local)) store.applyRemoteOrderItemChange('UPDATE', item);
     });
+    if (arrived) audioService.playNewOrderSound();
+  }
+
+  /** Parte da conta recebida em outro aparelho cujo aviso se perdeu. O que este aparelho acabou de lançar fica até o banco devolver. */
+  private async pollOpenTabPayments(tabIds: string[]): Promise<void> {
+    const remote = await selectInChunks<Payment>('payments', 'tab_id', tabIds);
+    const ids = new Set(remote.map((p) => p.id));
+    const open = new Set(tabIds);
+    const kept = useTableStore.getState().payments.filter((p) => !p.tab_id || !open.has(p.tab_id)
+      || (!ids.has(p.id) && Date.now() - new Date(p.paid_at).getTime() < 60_000));
+    useTableStore.setState({ payments: [...kept, ...remote.filter((p) => p.status === 'PAID').map((p) => ({ ...p, amount: Number(p.amount) }))] });
   }
 
   public unsubscribe(): void {

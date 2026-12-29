@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Vários garçons ao mesmo tempo: rede ruim, deadlock no estoque e eventos fora de ordem não podem perder pedido nem apagar a tela. */
 
@@ -28,7 +28,7 @@ vi.mock('../supabase', () => {
 });
 
 const { callRpc, friendlyRpcError, useRemoteErrorStore } = await import('../remote');
-const { syncService } = await import('../syncService');
+const { localPulse, syncService } = await import('../syncService');
 const { useTableStore } = await import('../../stores/useTableStore');
 
 const ok = (data: unknown): Result => ({ data, error: null });
@@ -165,6 +165,68 @@ describe('consulta de segurança dos pedidos do cardápio', () => {
     await syncService.pollDeliveries();
     expect(useDeliveryStore.getState().deliveryOrders[0]!.status).toBe('OUT_FOR_DELIVERY');
   });
+});
+
+describe('conferência rápida do Sanduba (043)', () => {
+  const openTab = { id: 'tab1', status: 'OPEN', table_id: 'mesa4', shift_id: 's1', opened_at: new Date().toISOString(), people_count: 1, subtotal: 10, total: 10, version: 2 };
+  const order = { id: 'o1', tab_id: 'tab1', table_id: 'mesa4', status: 'CONFIRMED', order_number: 1, version: 1 };
+  const item = { id: 'i1', order_id: 'o1', product_name: 'Texas', quantity: 1, unit_price: 10, status: 'RECEIVED', sector: 'KITCHEN', version: 1 };
+  const pulse = { shift: 's1', tables: '1:1', tabs: '1:2', orders: '1:1', items: '1:1', payments: '0:0', delivery: '0:0', stock: 'a' };
+  const service = syncService as unknown as { pulseOn: boolean; seenPulse: { ops: string; delivery: string; stock: string } };
+  const reads = () => db.inCalls.filter((c) => c.table === 'orders').length;
+
+  beforeEach(async () => {
+    const { useShiftStore } = await import('../../stores/useShiftStore');
+    useShiftStore.setState({ currentShift: { id: 's1', status: 'ABERTO' } as never });
+    useTableStore.setState({ tables: [], tabs: [], orders: [], orderItems: [], payments: [] });
+    service.pulseOn = true;
+    service.seenPulse = { ops: '', delivery: '0:0', stock: 'a' };
+    db.inCalls = [];
+    db.rpc.mockReset();
+    db.rpc.mockResolvedValue(ok(pulse));
+    db.tables = {
+      shifts: ok({ id: 's1', status: 'ABERTO' }), tabs: ok([openTab]), orders: ok([order]), order_items: ok([item]),
+      restaurant_tables: ok([{ id: 'mesa4', number: 4, status: 'OCUPADA', version: 1 }]),
+    };
+  });
+
+  it('pedido cujo aviso se perdeu entra sozinho; com tudo igual, não busca mais nada', async () => {
+    await syncService.checkPulse();
+    expect(useTableStore.getState().getTabOrderItems('tab1').map((i) => i.id)).toEqual(['i1']);
+    expect(localPulse(useTableStore.getState())).toEqual({ tables: '1:1', tabs: '1:2', orders: '1:1', items: '1:1', payments: '0:0' });
+    const before = reads();
+    await syncService.checkPulse();
+    service.seenPulse.ops = ''; // resumo novo, mas a tela já está igual (o tempo real entregou)
+    await syncService.checkPulse();
+    expect(reads()).toBe(before);
+  });
+
+  it('item novo na mesma mesa e parte da conta paga em outro aparelho também chegam', async () => {
+    await syncService.checkPulse();
+    db.tables.order_items = ok([item, { ...item, id: 'i2' }]);
+    db.tables.payments = ok([{ id: 'p1', tab_id: 'tab1', amount: '4.50', status: 'PAID', paid_at: '2026-12-29T20:00:00Z' }]);
+    db.rpc.mockResolvedValue(ok({ ...pulse, items: '2:2', payments: '1:450' }));
+    await syncService.checkPulse();
+    expect(useTableStore.getState().getTabOrderItems('tab1')).toHaveLength(2);
+    expect(localPulse(useTableStore.getState()).payments).toBe('1:450');
+  });
+
+  it('busca que falha não conta como feita: tenta de novo na próxima', async () => {
+    db.tables.tabs = fail('', 'TypeError: Failed to fetch');
+    await syncService.checkPulse();
+    expect(useTableStore.getState().orders).toHaveLength(0);
+    db.tables.tabs = ok([openTab]);
+    await syncService.checkPulse();
+    expect(useTableStore.getState().orders).toHaveLength(1);
+  });
+
+  it('banco sem a 043 volta para o jeito antigo', async () => {
+    db.rpc.mockResolvedValue(fail('PGRST202', 'Could not find the function'));
+    await syncService.checkPulse();
+    expect(service.pulseOn).toBe(false);
+  });
+
+  afterAll(() => { service.pulseOn = false; });
 });
 
 describe('consulta de segurança com tempo real caído', () => {
