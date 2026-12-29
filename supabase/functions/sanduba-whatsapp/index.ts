@@ -17,7 +17,7 @@ import {
   buildGeminiRequest, HANDOFF_FALLBACK, isBotAllowedFor, MAX_BOT_REPLIES_PER_HOUR,
   parseDapiIncoming, parseGeminiResponse, phoneLookupValues, resolveBotSettings, type StoredMessage,
 } from '../whatsapp-bot/logic.ts';
-import { buildSandubaContext, deliveryPaused, handoffText, mediaAnswer, type PizzaSize, SANDUBA_PROMPT, sandubaClosedText, type SandubaOrder } from './logic.ts';
+import { buildSandubaContext, deliveryPaused, firstToAnswer, handoffText, mediaAnswer, menuList, menuTopic, type PizzaSize, SANDUBA_PROMPT, sandubaClosedText, type SandubaOrder, type SandubaStore } from './logic.ts';
 import { isGreetingOnly, noticeSkipReason, renderSanduba, SANDUBA_TEMPLATES, sandubaVariables, welcomeText } from './messages.ts';
 
 setDapiStore({ prefix: 'SANDUBA_', webhook: 'sanduba-whatsapp' });
@@ -25,9 +25,9 @@ setDapiStore({ prefix: 'SANDUBA_', webhook: 'sanduba-whatsapp' });
 const APP_URL = 'https://sandubadodel.pontopdv.tech';
 const MENU_URL = `${APP_URL}/cardapio`;
 const MAX_ATTEMPTS = 5;
-/** Espera antes de responder: o cliente costuma mandar várias mensagens curtas, e o robô responde todas de uma vez. */
-const WAIT_MS = 4_000;
 const DAY_MS = 24 * 3_600_000;
+/** Sem resposta neste tempo, outro modelo entra na corrida. */
+const MODEL_HEDGE_MS = 1_800;
 const MODEL_TIMEOUT_MS = 9_000;
 const STATE: Record<string, string> = { connected: 'open', disconnected: 'close', logged_out: 'close', qrcode_timeout: 'close' };
 
@@ -74,9 +74,9 @@ async function dispatch(db: Db) {
 }
 
 // ---------------------------------------------------------------- robô
-async function loadContext(db: Db, phone: string, settings: Record<string, any>, storeInfo: string) {
+function loadData(db: Db, phone: string) {
   const local = phone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
-  const [{ data: shift }, { data: hoursOpen }, { data: products }, { data: categories }, { data: zones }, { data: orders }, { data: top }, { data: cashback }] = await Promise.all([
+  return Promise.all([
     db.from('shifts').select('id').eq('status', 'ABERTO').limit(1).maybeSingle(),
     db.rpc('delivery_hours_open'),
     db.from('products').select('id, name, price, category_id, description, available').eq('active', true).order('display_order').order('name'),
@@ -87,6 +87,10 @@ async function loadContext(db: Db, phone: string, settings: Record<string, any>,
     db.rpc('get_menu_top_products'),
     db.rpc('cashback_state', { p_phone: local }),
   ]);
+}
+
+async function loadContext(data: ReturnType<typeof loadData>, settings: Record<string, any>, storeInfo: string) {
+  const [{ data: shift }, { data: hoursOpen }, { data: products }, { data: categories }, { data: zones }, { data: orders }, { data: top }, { data: cashback }] = await data;
   const order = new Map((categories ?? []).map((c, i) => [c.id as string, i]));
   const nameOf = new Map((categories ?? []).map((c) => [c.id as string, c.name as string]));
   const loyalty = settings.loyalty ?? {};
@@ -94,7 +98,7 @@ async function loadContext(db: Db, phone: string, settings: Record<string, any>,
   const isOpen = hoursOpen === true && !!shift;
   const paused = deliveryPaused(now, settings.delivery_cutoff_time, settings.updated_at);
   const recent = (orders ?? []).map((o) => ({ ...o, total: Number(o.total) })) as SandubaOrder[];
-  const text = buildSandubaContext({
+  const store: SandubaStore = {
     name: settings.name || 'Sanduba do Del', address: settings.address || null, phone: settings.phone || null,
     isOpen, menuUrl: MENU_URL, now, storeInfo, deliveryPaused: paused,
     deliveryEta: settings.delivery_eta || null, pickupEta: settings.pickup_eta || null, minOrder: Number(settings.min_delivery_order) || 0,
@@ -107,8 +111,8 @@ async function loadContext(db: Db, phone: string, settings: Record<string, any>,
     products: [...(products ?? [])].sort((a, b) => (order.get(a.category_id) ?? 99) - (order.get(b.category_id) ?? 99)).map((p) => ({
       id: p.id, name: p.name, price: Number(p.price), categoryId: p.category_id, category: nameOf.get(p.category_id) ?? null, description: p.description, exhausted: !p.available,
     })),
-  }, recent, APP_URL);
-  return { text, orders: recent, paused, closedText: isOpen ? null : sandubaClosedText(now) };
+  };
+  return { store, text: buildSandubaContext(store, recent, APP_URL), orders: recent, paused, closedText: isOpen ? null : sandubaClosedText(now) };
 }
 
 async function askGemini(context: string, history: StoredMessage[], text: string) {
@@ -117,51 +121,59 @@ async function askGemini(context: string, history: StoredMessage[], text: string
   const request = buildGeminiRequest(context, history, text);
   const body: any = {
     ...request, systemInstruction: { parts: [{ text: SANDUBA_PROMPT }, { text: context }] },
-    generationConfig: { ...request.generationConfig, thinkingConfig: { thinkingLevel: 'medium' } },
   };
   if (!body.contents.length) return { reply: HANDOFF_FALLBACK, handoff: true, trace: [] as string[] };
-  // Medido em 29/12: o flash-lite responde em 1 a 3 s; o gemini-3.5-flash passou de 9 s em todas. Se um falhar, vai o próximo
+  // Medido em 29/12: o flash-lite responde em 1 a 3 s com pouco raciocínio (4 a 7 s com mais); o gemini-3.5-flash costuma travar, fica por último
   const models = [...new Set([Deno.env.get('SANDUBA_GEMINI_MODEL') || Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'])];
   const trace: string[] = [];
-  for (const model of models) {
+  const ask = async (model: string) => {
     for (const thinking of [true, false]) {
       const started = Date.now();
       const note = (result: string) => trace.push(`${model} ${((Date.now() - started) / 1000).toFixed(1)}s ${result}`);
       const { thinkingConfig, ...plain } = body.generationConfig;
+      let res: Response, data: any;
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify(thinking ? body : { ...body, generationConfig: plain }), signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
         });
-        const data = await res.json().catch(() => null);
-        note(res.ok ? 'ok' : `${res.status}: ${String(data?.error?.message ?? '').slice(0, 160)}`);
-        if (res.ok) { console.log(`[ia] ${trace.join(' | ')}`); return { ...parseGeminiResponse(data), trace }; }
-        // Modelo que não aceita o ajuste de raciocínio: tenta de novo sem ele
-        if (res.status === 400 && thinkingConfig && thinking) continue;
-      } catch (err) { note(messageOf(err)); }
-      break;
+        data = await res.json().catch(() => null);
+      } catch (err) { note(messageOf(err)); throw err; }
+      note(res.ok ? 'ok' : `${res.status}: ${String(data?.error?.message ?? '').slice(0, 160)}`);
+      if (res.ok) return parseGeminiResponse(data);
+      // Modelo que não aceita o ajuste de raciocínio: tenta de novo sem ele
+      if (!(res.status === 400 && thinkingConfig && thinking)) break;
     }
-  }
-  throw new Error(trace.join(' | '));
+    throw new Error('falhou');
+  };
+  try {
+    const answer = await firstToAnswer(models.map((model) => () => ask(model)), MODEL_HEDGE_MS);
+    console.log(`[ia] ${trace.join(' | ')}`);
+    return { ...answer, trace };
+  } catch { throw new Error(trace.join(' | ')); }
 }
 
 /** O que o robô responde (0, 1 ou 2 mensagens). Serve ao WhatsApp e ao "Testar o robô" do painel. */
-async function think(db: Db, settings: Record<string, any>, storeInfo: string, input: { phone: string; text: string; media: string | null; name: string | null; history: StoredMessage[] }, sendNow?: (text: string) => Promise<void>) {
-  const ctx = await loadContext(db, input.phone, settings, storeInfo);
+async function think(db: Db, settings: Record<string, any>, storeInfo: string, input: { phone: string; text: string; media: string | null; name: string | null; history: StoredMessage[] }, sendWelcome?: (text: string) => Promise<void>, data = loadData(db, input.phone)) {
+  const ctx = await loadContext(data, settings, storeInfo);
   const replies: string[] = [];
-  // Pergunta junto do primeiro "oi": as boas-vindas saem já, enquanto a IA pensa na resposta
+  // No WhatsApp as boas-vindas saem na hora; se veio pergunta junto, a IA responde em seguida
   let greeted = false;
   const recentOrder = ctx.orders.some((o) => Date.now() - new Date(o.created_at).getTime() < 6 * 3_600_000);
   // Primeira resposta da conversa: boas-vindas com o link (quem está com pedido em andamento vai direto ao assunto)
   if (!recentOrder && !input.history.some((m) => m.direction !== 'IN') && input.media !== 'sticker') {
     const welcome = welcomeText({ store: settings.name || 'Sanduba do Del', menuUrl: MENU_URL, name: input.name, closedText: ctx.closedText, deliveryPaused: ctx.paused });
-    if (sendNow && !input.media && !isGreetingOnly(input.text)) { greeted = true; await sendNow(welcome); } else replies.push(welcome);
+    if (sendWelcome) { greeted = true; await sendWelcome(welcome); } else replies.push(welcome);
   }
   if (input.media) {
     const answer = mediaAnswer(input.media, ctx.closedText);
     return { replies: answer ? [...replies, answer.reply] : replies, handoff: !!answer?.handoff, error: null, trace: [] as string[] };
   }
-  if (!greeted && replies.length && isGreetingOnly(input.text)) return { replies, handoff: false, error: null, trace: [] as string[] };
+  if ((greeted || replies.length) && isGreetingOnly(input.text)) return { replies, handoff: false, error: null, trace: [] as string[] };
+  // Pediu um tipo inteiro ("quais as pizzas?"): lista completa do cadastro, na hora
+  const topic = menuTopic(input.text);
+  const list = topic && menuList(topic, ctx.store);
+  if (list) return { replies: [...replies, list], handoff: false, error: null, trace: [] as string[] };
   try {
     const answer = await askGemini(ctx.text, input.history, input.text);
     const reply = answer.reply === HANDOFF_FALLBACK ? handoffText(ctx.closedText) : answer.reply;
@@ -177,7 +189,10 @@ async function think(db: Db, settings: Record<string, any>, storeInfo: string, i
 async function handleMessage(db: Db, payload: unknown) {
   const msg = parseDapiIncoming(payload);
   if (msg.kind === 'ignore') return;
+  const arrived = Date.now();
   const now = () => new Date().toISOString();
+  const data = msg.kind === 'customer' ? loadData(db, msg.phone) : null;
+  data?.catch(() => undefined);
   const { data: settings } = await db.from('restaurant_settings').select('*').limit(1).maybeSingle();
   const bot = resolveBotSettings(settings?.whatsapp_bot);
   const pause = (reason: string) => db.from('whatsapp_conversations')
@@ -207,22 +222,16 @@ async function handleMessage(db: Db, payload: unknown) {
   const { data: inserted } = await db.from('whatsapp_bot_messages')
     .upsert({ phone: msg.phone, direction: 'IN', body, provider_message_id: msg.messageId }, { onConflict: 'provider_message_id', ignoreDuplicates: true }).select('id, created_at');
   if (msg.messageId && !inserted?.length) return;
-  await db.from('whatsapp_conversations').upsert({
-    phone: msg.phone, ...(msg.senderName ? { customer_name: msg.senderName } : {}), last_message_at: now(), last_message_preview: body.slice(0, 120),
-  }, { onConflict: 'phone' });
-  // Fora da lista (ou robô desligado) a conversa aparece no painel, mas ninguém responde sozinho
-  if (!isBotAllowedFor(msg.phone, bot)) return;
-
-  await new Promise((r) => setTimeout(r, WAIT_MS));
   const received = inserted?.[0]?.created_at ?? now();
-  const [{ data: newer }, { data: conversation }, { count }, { data: past }] = await Promise.all([
-    db.from('whatsapp_bot_messages').select('id').eq('phone', msg.phone).eq('direction', 'IN').gt('created_at', received).limit(1),
-    db.from('whatsapp_conversations').select('bot_paused_until').eq('phone', msg.phone).maybeSingle(),
+  const [{ data: conversation }, { count }, { data: past }] = await Promise.all([
+    db.from('whatsapp_conversations').upsert({
+      phone: msg.phone, ...(msg.senderName ? { customer_name: msg.senderName } : {}), last_message_at: now(), last_message_preview: body.slice(0, 120),
+    }, { onConflict: 'phone' }).select('bot_paused_until').maybeSingle(),
     db.from('whatsapp_bot_messages').select('id', { count: 'exact', head: true }).eq('phone', msg.phone).eq('direction', 'BOT').gte('created_at', new Date(Date.now() - 3_600_000).toISOString()),
     db.from('whatsapp_bot_messages').select('direction, body').eq('phone', msg.phone).gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).order('created_at', { ascending: false }).limit(30),
   ]);
-  // Chegou outra mensagem enquanto esperava: quem responde é a última, com todas juntas
-  if (newer?.length) return;
+  // Fora da lista (ou robô desligado) a conversa aparece no painel, mas ninguém responde sozinho
+  if (!isBotAllowedFor(msg.phone, bot)) return;
   if (conversation?.bot_paused_until && new Date(conversation.bot_paused_until).getTime() > Date.now()) return;
   if ((count ?? 0) >= MAX_BOT_REPLIES_PER_HOUR) { await pause('LIMIT'); return; }
 
@@ -234,7 +243,14 @@ async function handleMessage(db: Db, payload: unknown) {
     const id = await sendText(msg.phone, text);
     await db.from('whatsapp_bot_messages').insert({ phone: msg.phone, direction: 'BOT', body: text, provider_message_id: id });
   };
-  const answer = await think(db, settings ?? {}, bot.store_info, { phone: msg.phone, text: msg.media ? '' : pending, media: msg.media, name: msg.senderName, history }, send);
+  const answer = await think(db, settings ?? {}, bot.store_info, { phone: msg.phone, text: msg.media ? '' : pending, media: msg.media, name: msg.senderName, history }, async (text) => {
+    // Duas mensagens quase juntas: só a primeira que gravar esta marca manda as boas-vindas
+    const mark = `boas-vindas:${msg.phone}:${new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10)}`;
+    const { data: mine } = await db.from('whatsapp_bot_messages').upsert({ phone: msg.phone, direction: 'BOT', body: text, provider_message_id: mark }, { onConflict: 'provider_message_id', ignoreDuplicates: true }).select('id');
+    if (!mine?.length) return;
+    try { await sendText(msg.phone, text); } catch (err) { await db.from('whatsapp_bot_messages').delete().eq('provider_message_id', mark); throw err; }
+    console.log(`[tempo] boas-vindas ${Date.now() - arrived} ms`);
+  }, data ?? undefined);
   // Enquanto a IA pensava, o cliente escreveu de novo (a próxima resposta junta tudo) ou alguém da equipe assumiu a conversa
   const [{ data: late }, { data: current }] = await Promise.all([
     db.from('whatsapp_bot_messages').select('id').eq('phone', msg.phone).eq('direction', 'IN').gt('created_at', received).limit(1),
@@ -243,6 +259,7 @@ async function handleMessage(db: Db, payload: unknown) {
   if (late?.length || (current?.bot_paused_until && new Date(current.bot_paused_until).getTime() > Date.now())) return;
   if (answer.error) await audit(db, 'WHATSAPP_BOT_ERRO', { error: answer.error });
   for (const text of answer.replies) await send(text);
+  if (answer.replies.length) console.log(`[tempo] resposta ${Date.now() - arrived} ms`);
   if (answer.handoff) await pause('HANDOFF');
   // Faxina ocasional: conversa guardada por 30 dias
   if (Math.random() < 0.02) await db.from('whatsapp_bot_messages').delete().lt('created_at', new Date(Date.now() - 30 * DAY_MS).toISOString());

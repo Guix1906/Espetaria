@@ -102,6 +102,54 @@ describe('robô: situações', () => {
     expect(logic.mediaAnswer('location', null).reply).toContain('sua localização');
     expect(logic.mediaAnswer('sticker', null)).toBeNull();
   });
+  it('resumo das pizzas: faixa por tamanho e grupo, sem esgotada', () => {
+    const pizza = (id: string, name: string, category: string, categoryId: string, price: number, exhausted = false) => ({ id, name, category, categoryId, price, description: null, exhausted });
+    const sizes = [{ id: 'f', label: 'Fatia', active: true, prices: null }, { id: 'g', label: 'Grande', active: true, prices: { p1: 80, c1: 70, c2: 60 } }, { id: 'x', label: 'Antigo', active: false, prices: { p1: 1 } }];
+    const text = logic.pizzaSummary([pizza('p1', 'Lampião', 'Pizzas Premium', 'c1', 25), pizza('p2', 'Churrasco', 'Pizzas Premium', 'c1', 25), pizza('p3', 'Calabresa', 'Pizzas Tradicionais', 'c2', 20), pizza('p4', 'Moema', 'Pizzas Tradicionais', 'c2', 5, true), pizza('b', 'Texas', 'Hambúrgueres', 'c3', 32)], sizes).join('\n');
+    expect(text).toContain('Todos os sabores: Fatia de R$ 20,00 a R$ 25,00; Grande de R$ 60,00 a R$ 80,00.');
+    expect(text).toContain('Pizzas Premium (Lampião, Churrasco): Fatia R$ 25,00; Grande de R$ 70,00 a R$ 80,00.');
+    expect(text).toContain('Pizzas Tradicionais (Calabresa): Fatia R$ 20,00; Grande R$ 60,00.');
+    expect(text).not.toMatch(/Moema|Texas|Antigo/);
+  });
+  it('pedido de um tipo inteiro vira lista completa; detalhe a mais vai para a IA', () => {
+    const topic = (t: string) => logic.menuTopic(t)?.source ?? null;
+    for (const t of ['Quais valores das pizzas', 'tem pizza?', 'boa noite, quais as pizza de vcs']) expect(topic(t), t).toContain('pizza');
+    for (const t of ['qual valor da esfirra', 'quais esfihas vcs tem']) expect(topic(t), t).toContain('esfirra');
+    for (const t of ['quais hamburguer vcs tem', 'me passa os lanches', 'valor dos hambúrgueres']) expect(topic(t), t).toContain('hamb');
+    expect(topic('tem cachorro quente?')).toContain('hot');
+    for (const t of ['pizza sem carne', 'quanto é a pizza grande', 'pizza e esfirra', 'meu pedido de pizza atrasou', 'oi', 'tem pizza de camarão?', 'pizza até 50 reais']) expect(topic(t), t).toBeNull();
+  });
+  it('lista do cadastro não esquece item e respeita o esgotado', () => {
+    const item = (id: string, name: string, category: string, price: number, description: string | null = null, exhausted = false) => ({ id, name, category, categoryId: 'c', price, description, exhausted });
+    const base = { sizes: [], menuUrl: 'https://loja/cardapio', isOpen: true };
+    const many = Array.from({ length: 29 }, (_, i) => item(`h${i}`, `Lanche ${i}`, i < 9 ? 'Hambúrgueres' : 'Hambúrgueres Especiais', 30 + i, 'Pão de batata, carne de 180 g, queijo coalho, cheddar, bacon, salada e molho especial da casa.'));
+    const long = logic.menuList(/^hamb/i, { ...base, products: many });
+    expect(long.match(/^• /gm)).toHaveLength(29);
+    expect(long).toContain('*Hambúrgueres Especiais*');
+    expect(long).not.toContain('Pão de batata');
+    const short = logic.menuList(/^esfirra/i, { ...base, products: [item('e1', 'Esfirra de Carne', 'Esfirras', 10, 'Massa aberta com mussarela e carne. (Delivery: mínimo de 3 un.)'), item('e2', 'Esfirra Mista', 'Esfirras', 10, null, true)] });
+    expect(short).toContain('• *Esfirra de Carne*: R$ 10,00. Massa aberta com mussarela e carne.');
+    expect(short).toContain('Na entrega, o pedido mínimo é de 3 unidades.');
+    const mixed = logic.menuList(/^hamb/i, { ...base, products: [...many, item('m', 'Mini Burguer', 'Hambúrgueres', 6, 'Mini. (mínimo de 3 un.)')] });
+    expect(mixed).toContain('Pedido mínimo de 3 unidades: Mini Burguer.');
+    expect(short).not.toMatch(/Mista|\(Delivery/);
+    expect(logic.menuList(/^massa/i, { ...base, products: many })).toBeNull();
+    const pizza = logic.menuList(/^pizza/i, { ...base, sizes: [{ id: 'g', label: 'Grande', active: true, prices: { p1: 80, p2: 60 } }], products: [item('p1', 'Lampião', 'Pizzas Premium', 25), item('p2', 'Calabresa', 'Pizzas Tradicionais', 20)] });
+    expect(pizza).toContain('• Grande: de R$ 60,00 a R$ 80,00');
+    expect(pizza).toContain('*Pizzas Premium*\nLampião');
+    expect(pizza).toContain('*Pizzas Tradicionais*\nCalabresa');
+  });
+  it('modelo lento ou fora do ar não segura a resposta', async () => {
+    const after = (ms: number, value: string, ok = true) => () => new Promise<string>((res, rej) => setTimeout(() => (ok ? res(value) : rej(new Error(value))), ms));
+    const started: string[] = [];
+    const spy = (name: string, task: () => Promise<string>) => () => { started.push(name); return task(); };
+    // Rápido: o segundo nem começa
+    expect(await logic.firstToAnswer([spy('a', after(5, 'a')), spy('b', after(5, 'b'))], 60)).toBe('a');
+    expect(started).toEqual(['a']);
+    expect(await logic.firstToAnswer([after(300, 'a'), after(5, 'b')], 20)).toBe('b');
+    expect(await logic.firstToAnswer([after(5, '503', false), after(5, 'b')], 5_000)).toBe('b');
+    await expect(logic.firstToAnswer([after(5, 'x', false), after(5, 'y', false)], 20)).rejects.toThrow();
+  });
   it('entrega encerrada pelo painel vale só no dia', () => {
     const now = new Date('2026-12-29T22:00:00-03:00');
     expect(logic.deliveryPaused(now, '21:30', '2026-12-29T21:30:00-03:00')).toBe(true);
