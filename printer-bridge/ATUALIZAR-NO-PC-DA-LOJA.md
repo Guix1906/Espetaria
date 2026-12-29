@@ -1,8 +1,9 @@
 # Instalar a atualização automática no PC da loja (instruções para o Claude Code)
 
 Objetivo: o programa de impressão deste PC passa a se atualizar sozinho pelo GitHub
-(https://github.com/Guix1906/Espetaria, pasta `printer-bridge`, branch `main`). Fazer UMA vez.
-Depois disso, toda mudança enviada ao GitHub chega aqui em até 3 minutos, sem ninguém mexer.
+(https://github.com/Guix1906/Espetaria, pasta `printer-bridge`, um ramo por loja). Fazer UMA vez.
+Depois disso, toda mudança enviada para ESTA loja (`tools/enviar-atualizacao.mjs`) chega aqui em até 3 minutos, sem ninguém mexer.
+A loja vem do `DB_SCHEMA` no `.env`: `public` (ou sem a linha) = Sabor da Carne, `pontox` = Sanduba do Del.
 
 ## Regras
 - NUNCA apagar, sobrescrever ou mostrar o `.env` (tem a chave do Supabase e os IPs das impressoras).
@@ -16,7 +17,7 @@ Depois disso, toda mudança enviada ao GitHub chega aqui em até 3 minutos, sem 
    - `node src/index.js` = roda SEM atualização automática; precisa passar a usar o `runner.js`.
 2. Baixar a versão nova do GitHub (clone ou ZIP numa pasta à parte) e copiar por cima da pasta atual:
    `runner.js`, `updater.js`, `package.json`, `package-lock.json`, os `.bat`, `iniciar-oculto.vbs` e a pasta `src/` inteira.
-   (O `runner.js` e o `updater.js` NÃO se atualizam sozinhos; só o `src/`. Por isso esta cópia manual.)
+   (Programas de antes de 24/12 não atualizam o `runner.js` e o `updater.js` sozinhos. Por isso esta cópia manual.)
 3. Apagar o `version.json` antigo (ele marca a versão; sem ele, o programa confere tudo de novo na 1ª abertura).
 4. `npm install --omit=dev` dentro da pasta. Opcional: `npm install` + `npx vitest run` (deve passar tudo).
 5. Parar o programa antigo (só os processos `node` dele) e iniciar pelo supervisor:
@@ -30,9 +31,9 @@ Depois disso, toda mudança enviada ao GitHub chega aqui em até 3 minutos, sem 
 8. Explicar ao dono (Guilherme) em português simples o que foi feito.
 
 ## Como funciona depois
-- A cada 3 minutos o `runner.js` olha o último commit de `printer-bridge` no GitHub.
+- A cada 3 minutos o `runner.js` olha o último commit de `printer-bridge` no ramo da loja (o `main` não mexe em nenhum PC).
 - Se mudou: baixa tudo antes de gravar, guarda a versão atual em `src.anterior`, troca, espera o cupom em impressão
   terminar e reinicia o programa.
 - Se a versão nova cair em menos de 90 segundos, volta sozinho para `src.anterior` e não tenta essa versão de novo
   (fica em `version.json` como `bad`).
-- Mudanças em `runner.js`/`updater.js` ainda exigem copiar à mão.
+- `runner.js`/`updater.js` também se atualizam sozinhos, mas não voltam sozinhos se vierem com defeito.

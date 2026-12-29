@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { depsChanged, pickSourceFiles, sameCode } from '../../updater.js';
+import { parse } from 'dotenv';
+import { CHANNELS, channelFor, depsChanged, pickSourceFiles, sameCode } from '../../updater.js';
+import { STORES, isOpenHour } from '../../tools/enviar-atualizacao.mjs';
+import { loadConfig } from '../config.js';
 
 describe('atualização automática', () => {
   it('baixa só os .js diretos de src (sem testes nem pastas)', () => {
@@ -21,5 +24,40 @@ describe('atualização automática', () => {
     const a = { version: '1', dependencies: { dotenv: '^16' } };
     expect(depsChanged(a, { version: '2', dependencies: { dotenv: '^16' } })).toBe(false);
     expect(depsChanged(a, { dependencies: { dotenv: '^17' } })).toBe(true);
+  });
+});
+
+describe('cada loja recebe só a atualização dela', () => {
+  const sabor = 'impressora-sabor-da-carne';
+  const sanduba = 'impressora-sanduba-do-del';
+
+  it('escolhe o ramo pela loja do .env', () => {
+    expect(channelFor('PORT=4021\r\nDB_SCHEMA=pontox\r\n', undefined)).toBe(sanduba);
+    expect(channelFor('DB_SCHEMA=public', undefined)).toBe(sabor);
+    expect(channelFor('# DB_SCHEMA=pontox\nPORT=4021', undefined)).toBe(sabor); // PC antigo, sem a linha
+    expect(channelFor('PORT=4021', 'pontox')).toBe(sanduba); // variável do Windows vale mais, como no dotenv
+  });
+
+  it('sem .env ou com loja desconhecida não se atualiza', () => {
+    expect(channelFor(null, undefined)).toBeNull();
+    expect(channelFor('DB_SCHEMA=outra', undefined)).toBeNull();
+    expect(channelFor('DB_SCHEMA=constructor', undefined)).toBeNull();
+  });
+
+  it('entende o .env igual ao programa de impressão', () => {
+    const casos = ['DB_SCHEMA="pontox"', "DB_SCHEMA='pontox'", 'DB_SCHEMA = pontox  # Sanduba', 'export DB_SCHEMA=pontox',
+      '\uFEFFPORT=4021\r\nDB_SCHEMA=pontox', 'DB_SCHEMA=', 'DB_SCHEMA=public\nDB_SCHEMA=pontox', 'X_DB_SCHEMA=pontox', ''];
+    for (const text of casos) expect(channelFor(text, undefined), text).toBe(CHANNELS[loadConfig(parse(text)).dbSchema]);
+  });
+
+  it('nenhum PC ouve o main e o comando de envio usa os mesmos ramos', () => {
+    expect(Object.values(CHANNELS)).toEqual([sabor, sanduba]);
+    expect(STORES.sabor.channel).toBe(sabor);
+    expect(STORES.sanduba.channel).toBe(sanduba);
+  });
+
+  it('o envio é recusado com a loja aberta (17h às 3h)', () => {
+    expect([9, 16, 3].map(isOpenHour)).toEqual([false, false, false]);
+    expect([17, 21, 0, 2].map(isOpenHour)).toEqual([true, true, true, true]);
   });
 });

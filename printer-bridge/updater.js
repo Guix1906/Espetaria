@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GITHUB_REPO = 'Guix1906/Espetaria';
-const COMMITS_API = `https://api.github.com/repos/${GITHUB_REPO}/commits?path=printer-bridge&sha=main&per_page=1`;
+/**
+ * Cada loja recebe só a atualização dela (29/12): um ramo do GitHub para cada uma, escolhido pelo DB_SCHEMA do .env.
+ * Enviar código ao `main` não mexe em nenhum PC; quem envia é tools/enviar-atualizacao.mjs.
+ */
+export const CHANNELS = { public: 'impressora-sabor-da-carne', pontox: 'impressora-sanduba-do-del' };
+const COMMITS_API = (channel) => `https://api.github.com/repos/${GITHUB_REPO}/commits?path=printer-bridge&sha=${channel}&per_page=1`;
 const RAW = (sha, file) => `https://raw.githubusercontent.com/${GITHUB_REPO}/${sha}/printer-bridge/${file}`;
 const CONTENTS_API = (sha) => `https://api.github.com/repos/${GITHUB_REPO}/contents/printer-bridge/src?ref=${sha}`;
 const VERSION_FILE = path.join(__dirname, 'version.json');
@@ -34,6 +39,25 @@ export function sameCode(a, b) {
 }
 
 const log = (...args) => console.log(new Date().toLocaleTimeString('pt-BR'), '[updater]', ...args);
+
+/**
+ * Ramo da loja deste PC, com a mesma regra do config.js (sem DB_SCHEMA = Sabor da Carne).
+ * Sem .env ou com loja desconhecida: null, e o programa não se atualiza (nunca chuta a loja).
+ * Lê o .env à mão para o supervisor não depender de node_modules. Exportado para teste.
+ */
+export function channelFor(envText, fromSystem = process.env.DB_SCHEMA) {
+  let schema = fromSystem;
+  if (schema === undefined) {
+    if (envText == null) return null;
+    schema = '';
+    for (const line of envText.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/)) {
+      const found = line.match(/^\s*(?:export\s+)?DB_SCHEMA\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#]*))/);
+      if (found) schema = found[1] ?? found[2] ?? found[3];
+    }
+  }
+  const store = schema.trim() || 'public';
+  return Object.hasOwn(CHANNELS, store) ? CHANNELS[store] : null;
+}
 
 async function readVersion() {
   try {
@@ -76,7 +100,12 @@ export function depsChanged(localPkg, remotePkg) {
  */
 export async function checkForUpdates() {
   try {
-    const res = await fetch(COMMITS_API, options());
+    const channel = channelFor(await fs.readFile(path.join(__dirname, '.env'), 'utf8').catch(() => null));
+    if (!channel) {
+      log('Loja não identificada no .env (DB_SCHEMA). Sem atualização; a impressão continua com a versão atual.');
+      return false;
+    }
+    const res = await fetch(COMMITS_API(channel), options());
     if (!res.ok) {
       log(`Não foi possível checar atualizações no GitHub (HTTP ${res.status}).`);
       return false;
@@ -89,7 +118,7 @@ export async function checkForUpdates() {
     if (version.sha === remoteSha) return false;
     if (version.bad === remoteSha) return false; // essa versão já falhou aqui; espera a próxima
 
-    log(`Nova versão no GitHub (${remoteSha.slice(0, 7)}). Baixando...`);
+    log(`Nova versão em ${channel} (${remoteSha.slice(0, 7)}). Baixando...`);
     const names = pickSourceFiles(JSON.parse(await fetchText(CONTENTS_API(remoteSha))));
     if (!names.includes('index.js') || !names.includes('worker.js')) throw new Error('lista de arquivos incompleta');
 
