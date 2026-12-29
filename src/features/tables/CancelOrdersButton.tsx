@@ -10,9 +10,6 @@ import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { RestaurantTable, Tab } from '../../types/domain';
 
-/** "Deixar a mesa aberta" depende da cancel_tab_items (supabase/pontox/034). Ligar só depois de aplicar a 034 no banco. */
-const CAN_KEEP_OPEN: boolean = false;
-
 /**
  * "Cancelar pedidos" na tela da mesa (Sanduba, 28/12, pedido do dono): todos os itens de uma vez, sem excluir um por um.
  * Só proprietário e gerente, no computador (o celular do garçom não altera o que já foi lançado).
@@ -33,7 +30,7 @@ export function CancelOrdersButton({ table, tab, onDone }: { table: RestaurantTa
       choices: [
         { value: 'free', label: isLocalTable(table) ? 'Cancelar tudo e encerrar' : 'Cancelar tudo e liberar a mesa' },
         // Com pagamento lançado, a conta ficaria com dinheiro e sem item
-        ...(paid > 0 || !CAN_KEEP_OPEN ? [] : [{ value: 'keep', label: 'Cancelar tudo e deixar a mesa aberta' }]),
+        ...(paid > 0 ? [] : [{ value: 'keep', label: 'Cancelar tudo e deixar a mesa aberta' }]),
         { value: 'no', label: 'Não cancelar' },
       ],
     });

@@ -1,4 +1,3 @@
--- AINDA NÃO APLICADA (28/12). Depois de aplicar, ligar CAN_KEEP_OPEN em src/features/tables/CancelOrdersButton.tsx.
 -- 034 (28/12, pedido do dono, SÓ no Sanduba): "Cancelar pedidos" cancela todos os itens da mesa de uma vez.
 --  * Liberando a mesa: usa a void_tab_atomic que já existia.
 --  * Deixando a mesa aberta (o cliente vai pedir de novo): cancel_tab_items, abaixo.
