@@ -1,5 +1,6 @@
 import { takeMenuPreload } from '../lib/menuPreload';
 import { create } from 'zustand';
+import { BRAND } from '../lib/brand';
 import { Category, DailyPrepStock, DeliveryOrder, DeliveryOrderItem, DeliveryOrderType, DeliveryStatus, DeliveryPaymentMethod, Product, WhatsAppMessage } from '../types/domain';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { callRpc } from '../lib/remote';
@@ -285,11 +286,13 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   applyRemoteDeliveryOrder: async (row) => {
     const id = row.id as string;
     const existing = get().deliveryOrders.find((o) => o.id === id);
-    let items = existing?.items?.length ? existing.items : ((row.items as DeliveryOrderItem[] | undefined) ?? []);
+    // Sanduba: o pedido pode ter sido editado (042), então versão nova traz os itens de novo
+    const edited = BRAND.id === 'pontox' && !!existing && ((row.version as number | undefined) ?? 0) > (existing.version ?? 0);
+    let items = existing?.items?.length && !edited ? existing.items : ((row.items as DeliveryOrderItem[] | undefined) ?? []);
     if (items.length === 0) {
       // INSERT chega antes dos itens estarem visíveis? Busca na hora.
       const { data } = await supabase.from('delivery_order_items').select('*').eq('delivery_order_id', id);
-      items = (data || []) as DeliveryOrderItem[];
+      items = data?.length ? (data as DeliveryOrderItem[]) : existing?.items ?? [];
     }
     const order = normalizeOrder(row, items);
     const isNew = !existing;

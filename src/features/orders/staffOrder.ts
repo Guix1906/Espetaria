@@ -1,6 +1,8 @@
 /** Pedido lançado no painel pela atendente (cliente que pediu pelo WhatsApp). Regras puras e testadas. */
+import { extrasFromName, splitExtras } from '../../lib/extras';
+import { isPizzaItemName, pizzaChoiceFromName } from '../../lib/pizza';
 import type { CartItem } from '../../stores/useCartStore';
-import type { DeliveryPaymentMethod } from '../../types/domain';
+import type { DeliveryOrder, DeliveryPaymentMethod, MenuExtras, PizzaSize, Product } from '../../types/domain';
 
 export type StaffOrderType = 'DELIVERY' | 'PICKUP' | 'LOCAL';
 /** PIX_LINK: o cliente paga pelo link e só então vai para a cozinha. PIX_OK: comprovante já conferido. */
@@ -104,12 +106,68 @@ export function staffOrderPayload(form: StaffOrderForm, items: CartItem[], key: 
   };
 }
 
+/** Só enquanto está em produção (mesma regra do banco, 042). */
+export const isEditableOrder = (order: Pick<DeliveryOrder, 'status'>) => ['PENDING', 'CONFIRMED', 'PREPARING'].includes(order.status);
+
+/** Pedido que já entrou → formulário para editar. */
+export function editForm(order: DeliveryOrder): StaffOrderForm {
+  const change = order.cash_change_for;
+  return {
+    type: order.order_type === 'PICKUP' ? 'PICKUP' : 'DELIVERY',
+    phone: maskPhoneInput(order.phone), name: order.customer_name,
+    street: order.address_street ?? '', number: order.address_number ?? '', neighborhood: order.address_neighborhood ?? '',
+    complement: order.address_complement ?? '', reference: order.address_reference ?? '', notes: order.notes ?? '',
+    // Pago não muda de forma: o valor aqui só libera o botão
+    payment: order.paid_at ? 'PIX_OK' : order.payment_method === 'DINHEIRO' || order.payment_method === 'CARTAO_ENTREGA' ? order.payment_method : null,
+    changeFor: change ? String(change).replace('.', ',') : '',
+  };
+}
+
+/** Itens do pedido no formato da sacola, com o nome e o preço combinados. O id é o do item no banco. */
+export function editCart(order: DeliveryOrder, products: Product[], sizes?: PizzaSize[] | null, menuExtras?: MenuExtras | null): CartItem[] {
+  return order.items.map((i) => {
+    const base = products.find((p) => p.id === i.product_id);
+    const pizza = isPizzaItemName(i.product_name) ? pizzaChoiceFromName(i.product_name, products, sizes) : null;
+    const extras = pizza ? null : extrasFromName(i.product_name, menuExtras);
+    return {
+      id: i.id, quantity: i.quantity, doneness: i.doneness ?? null, notes: i.notes ?? null,
+      product: { ...(base ?? ({ id: i.product_id, active: false } as Product)), name: i.product_name, price: i.unit_price, ...(pizza ? { pizza } : {}), ...(extras?.length ? { extras } : {}) },
+    };
+  });
+}
+
+/** Produto, tamanho ou adicional que saiu do cardápio: dá para mudar a quantidade ou tirar, mas não reabrir as opções. */
+export const canReopen = (item: CartItem) =>
+  item.product.active && (!isPizzaItemName(item.product.name) || !!item.product.pizza) && (!splitExtras(item.product.name).extras.length || !!item.product.extras?.length);
+
+/** Pedido pago não muda de valor (o banco também recusa). */
+export function paidProblem(order: DeliveryOrder, total: number): string | null {
+  const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`;
+  return order.paid_at && Math.abs(order.total - total) > 0.004
+    ? `Este pedido já está pago (${brl(order.total)}) e ficaria em ${brl(total)}. Para acrescentar, lance outro pedido; para diminuir, cancele, devolva o valor e lance de novo.`
+    : null;
+}
+
+/** Corpo da RPC edit_delivery_order: item igual ao do pedido vai com o id (mantém o preço combinado); o resto entra como novo. */
+export function editOrderPayload(order: DeliveryOrder, form: StaffOrderForm, items: CartItem[]) {
+  const { idempotency_key: _key, items: lines, ...rest } = staffOrderPayload(form, items, '');
+  return {
+    ...rest,
+    items: lines.map((line, index) => {
+      const item = items[index]!;
+      const old = order.items.find((i) => i.id === item.id);
+      return old && old.product_id === item.product.id && old.product_name === item.product.name ? { id: old.id, ...line } : line;
+    }),
+  };
+}
+
 export interface StaffOrderResult { id?: string; order_number: number; total: number; awaiting_payment: boolean; duplicate: boolean }
 
 /** Mensagem pronta para a atendente mandar ao cliente. */
-export function customerMessage(form: StaffOrderForm, result: StaffOrderResult, link: string | null): string {
+export function customerMessage(form: StaffOrderForm, result: StaffOrderResult, link: string | null, edited = false): string {
   const first = form.name.trim().split(/\s+/)[0] ?? '';
   const total = `R$ ${result.total.toFixed(2).replace('.', ',')}`;
+  if (edited) return `Olá, ${first}! Seu pedido #${result.order_number} no Sanduba do Del foi alterado como combinado. O total agora é ${total}.${link ? ` Acompanhe por aqui: ${link}` : ''}`;
   const head = `Olá, ${first}! Seu pedido #${result.order_number} no Sanduba do Del ficou em ${total}.`;
   if (result.awaiting_payment) return `${head} Para confirmar, pague por aqui: ${link}`;
   if (!link) return `${head} Já está em preparo.`;

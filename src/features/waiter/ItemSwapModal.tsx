@@ -205,7 +205,7 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedCategory('ALL')}
-                    className={`h-8 px-3 rounded-lg text-sm font-bold border whitespace-nowrap transition ${selectedCategory === 'ALL' ? 'bg-brand-50 text-brand-800 border-brand-600' : 'bg-surface text-ink border-line'}`}
+                    className={`h-8 shrink-0 px-3 rounded-lg text-sm font-bold border whitespace-nowrap transition ${selectedCategory === 'ALL' ? 'bg-brand-50 text-brand-800 border-brand-600' : 'bg-surface text-ink border-line'}`}
                   >
                     Todos
                   </button>
@@ -214,7 +214,7 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
                       key={c.id}
                       type="button"
                       onClick={() => setSelectedCategory(c.id)}
-                      className={`h-8 px-3 rounded-lg text-sm font-bold border whitespace-nowrap transition ${selectedCategory === c.id ? 'bg-brand-50 text-brand-800 border-brand-600' : 'bg-surface text-ink border-line'}`}
+                      className={`h-8 shrink-0 px-3 rounded-lg text-sm font-bold border whitespace-nowrap transition ${selectedCategory === c.id ? 'bg-brand-50 text-brand-800 border-brand-600' : 'bg-surface text-ink border-line'}`}
                     >
                       {c.name}
                     </button>

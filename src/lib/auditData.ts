@@ -72,7 +72,7 @@ const ACTION_KIND: Record<string, AuditKind> = {
 const ROUTINE = new Set(['ABRIR_COMANDA', 'CRIAR_PEDIDO', 'REGISTRAR_PAGAMENTO', 'FECHAR_COMANDA', 'DELIVERY_PAGO', 'DELIVERY_PIX_AUTOMATICO']);
 
 const ACTION_TEXT: Record<string, string> = {
-  CANCELAR_PEDIDOS_MESA: 'Todos os pedidos da mesa cancelados', FECHAMENTO_TURNO: 'Turno fechado', ABERTURA_TURNO: 'Turno aberto', CRIAR_COLABORADOR: 'Colaborador criado', CUPONS_EXCLUIDOS: 'Cupons excluídos', PRODUTO_CRIADO: 'Produto criado',
+  EDITAR_DELIVERY: 'Pedido de entrega ou retirada editado', REIMPRIMIR_DELIVERY: 'Cupom de entrega ou retirada reimpresso', CANCELAR_PEDIDOS_MESA: 'Todos os pedidos da mesa cancelados', FECHAMENTO_TURNO: 'Turno fechado', ABERTURA_TURNO: 'Turno aberto', CRIAR_COLABORADOR: 'Colaborador criado', CUPONS_EXCLUIDOS: 'Cupons excluídos', PRODUTO_CRIADO: 'Produto criado',
   PRODUTO_EDITADO: 'Produto editado', PRODUTO_DESATIVADO: 'Produto desativado', CRIAR_MESA: 'Mesa criada',
   EDITAR_MESA: 'Mesa editada', DESATIVAR_MESA: 'Mesa desativada', FINANCE_PAGO: 'Conta marcada como paga',
   FINANCE_REMOVIDO: 'Lançamento removido', UPSERT_DELIVERY_ZONE: 'Bairro salvo', DEACTIVATE_DELIVERY_ZONE: 'Bairro desativado',

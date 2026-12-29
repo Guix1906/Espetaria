@@ -8,6 +8,7 @@ import {
   CreditCard,
   X,
   ArrowLeftRight,
+  Pencil,
   Plus,
 } from 'lucide-react';
 import React from 'react';
@@ -66,6 +67,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
   const canSettle = canCloseTabs(currentProfile.role);
   const [printing, setPrinting] = React.useState(false);
   const [reprintingProduction, setReprintingProduction] = React.useState(false);
+  const [editing, setEditing] = React.useState(false);
   const [receiving, setReceiving] = React.useState(false);
   const [receiveBusy, setReceiveBusy] = React.useState(false);
   const [receiveError, setReceiveError] = React.useState<string | null>(null);
@@ -154,7 +156,7 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
     const ok = await usePrintStore.getState().reprintTableProduction(table.id);
     setReprintingProduction(false);
     notify(
-      ok ? 'Pedidos da mesa reenviados para a Churrasqueira e Cozinha (2ª Via).' : 'Não foi possível reenviar os pedidos.',
+      ok ? (BRAND.id === 'pontox' ? 'Pedido da mesa enviado para a impressora da cozinha (2ª via).' : 'Pedidos da mesa reenviados para a Churrasqueira e Cozinha (2ª Via).') : 'Não foi possível reenviar os pedidos.',
       ok ? 'success' : 'error'
     );
   };
@@ -218,6 +220,13 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
               ? <button type="button" disabled={printing} onClick={() => void reprintBill()} className={small}><Printer className="h-5 w-5 shrink-0" aria-hidden="true" />{printing ? 'Enviando...' : 'Imprimir de novo'}</button>
               : <button type="button" onClick={onRequestBill} title="A conta sai na impressora da cozinha" className={small}><Printer className="h-5 w-5 shrink-0" aria-hidden="true" />Pedir a conta</button>}
           </div>
+          {/* Só no computador: mudar o que já foi lançado e a 2ª via da cozinha (29/12, pedido do dono) */}
+          {!locked && items.some((i) => i.status !== 'CANCELLED') && (
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setEditing(true)} className={small}><Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />Editar pedido</button>
+              <button type="button" disabled={reprintingProduction} onClick={() => void reprintProduction()} className={small}><Printer className="h-5 w-5 shrink-0" aria-hidden="true" />{reprintingProduction ? 'Enviando...' : 'Reimprimir pedido'}</button>
+            </div>
+          )}
           {onTransferTable && (
             <button type="button" onClick={() => { (onAddItems ?? onClose)(); onTransferTable(); }} className="btn-ghost min-h-[44px] w-full text-base">
               <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />Trocar de mesa
@@ -226,6 +235,24 @@ export const WaiterViewTab: React.FC<WaiterViewTabProps> = ({
           {!locked && <CancelOrdersButton table={table} tab={currentTab} onDone={(freed) => (freed ? onFinished ?? onClose : onAddItems ?? onClose)()} />}
         </>}
       >
+        {editing && (
+          <Dialog label={`Editar pedido — ${tableLabel(table)}`} onClose={() => setEditing(false)} placement="sheet">
+            <div className="dialog-panel flex max-h-[92dvh] w-full max-w-3xl flex-col bg-surface">
+              <header className="flex items-start justify-between gap-3 border-b border-line px-4 pb-3 pt-4 sm:px-6">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-bold text-ink">Editar pedido — {tableLabel(table)}</h2>
+                  <p className="text-base text-ink-secondary">Troque, tire ou peça mais um. A cozinha recebe o papel da mudança.</p>
+                </div>
+                <button type="button" onClick={() => setEditing(false)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-line-strong text-ink active:bg-surface-muted" aria-label="Fechar"><X className="h-6 w-6" aria-hidden="true" /></button>
+              </header>
+              <div className="flex-1 overflow-y-auto p-4 sm:px-6"><TabItemsPanel table={table} compact /></div>
+              <footer className="grid grid-cols-2 gap-2 border-t border-line p-4 sm:px-6">
+                <button type="button" onClick={() => { setEditing(false); (onAddItems ?? onClose)(); }} className={small}><Plus className="h-5 w-5 shrink-0" aria-hidden="true" />Adicionar itens</button>
+                <button type="button" onClick={() => setEditing(false)} className="btn-primary min-h-[48px] text-base">Pronto</button>
+              </footer>
+            </div>
+          </Dialog>
+        )}
         {receiving && (
           <WaiterReceivePaymentSheet
             table={table}

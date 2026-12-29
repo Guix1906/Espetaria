@@ -13,7 +13,9 @@ import {
   Navigation,
   PackageCheck,
   PauseCircle,
+  Pencil,
   PlayCircle,
+  Printer,
   QrCode,
   Send,
   ShoppingBag,
@@ -24,7 +26,8 @@ import {
 import { BRAND } from '../../lib/brand';
 import { isDeliveryManuallyClosed } from '../../lib/storeHours';
 import { etaMaxMinutes } from '../../lib/eta';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { lazyNamed } from '../../lib/lazyWithReload';
 import { DriverPayoutsView } from './DriverPayoutsView';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -142,6 +145,8 @@ function WhatsAppStatus({ messages, onRetry }: { messages: WhatsAppMessage[]; on
 }
 
 import { useCancelDeliveryOrder } from './useCancelDeliveryOrder';
+import { useReprintDelivery } from '../orders/useReprintDelivery';
+import { isEditableOrder } from '../orders/staffOrder';
 import { useAdvanceDelivery } from './useAdvanceDelivery';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { BoardColumn } from '../orders/BoardColumn';
@@ -150,6 +155,8 @@ import { DriverLinkButton } from '../courier/DriverLinkButton';
 import { byReadyTime, isReadyColumn, orderStage, sendLabel } from '../orders/orderBoard';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { KDSElapsedTimer, LEVEL_STRIP, useNow } from '../kds/KDSElapsedTimer';
+
+const StaffOrderDialog = lazyNamed(() => import('../orders/StaffOrderDialog'), 'StaffOrderDialog');
 
 export const DeliveryManagementView: React.FC = () => {
   const { notify } = useFeedback();
@@ -231,6 +238,8 @@ export const DeliveryManagementView: React.FC = () => {
   const handleAdvanceStatus = useAdvanceDelivery();
 
   const { cancel: handleCancelOrder } = useCancelDeliveryOrder();
+  const { reprint, busy: reprinting } = useReprintDelivery();
+  const [editing, setEditing] = useState<DeliveryOrder | null>(null);
 
   // Mesmo texto das mensagens automáticas (Configurações → WhatsApp), aberto no WhatsApp da loja
   const sendWhatsAppUpdate = (order: DeliveryOrder) => {
@@ -377,6 +386,12 @@ export const DeliveryManagementView: React.FC = () => {
           )}
         </div>
 
+          {BRAND.id === 'pontox' && canCancel && order.status !== 'AWAITING_PAYMENT' && order.status !== 'CANCELLED' && (
+            <div className="grid grid-cols-2 gap-2">
+              {isEditableOrder(order) && <button type="button" onClick={() => setEditing(order)} className="btn-secondary min-h-[44px] px-2 text-[15px]"><Pencil className="h-4 w-4" aria-hidden="true" />Editar pedido</button>}
+              <button type="button" disabled={reprinting} onClick={() => void reprint(order)} className={`btn-secondary min-h-[44px] px-2 text-[15px] ${isEditableOrder(order) ? '' : 'col-span-2'}`}><Printer className="h-4 w-4" aria-hidden="true" />Reimprimir</button>
+            </div>
+          )}
           <div className="flex gap-2">
             <button type="button" onClick={() => sendWhatsAppUpdate(order)} className="btn-secondary min-h-[44px] flex-1 px-3.5" aria-label="Enviar atualização de status no WhatsApp do cliente">
               <MessageCircle className="h-4 w-4 text-ink-muted" aria-hidden="true" />WhatsApp
@@ -429,6 +444,7 @@ export const DeliveryManagementView: React.FC = () => {
 
   return (
     <div className="page-layout !max-w-none !space-y-3 lg:!p-4">
+      {editing && <Suspense fallback={null}><StaffOrderDialog edit={editing} onClose={() => setEditing(null)} /></Suspense>}
 
       <PageHeader
         eyebrow="Pedidos e entregas"

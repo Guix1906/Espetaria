@@ -1,16 +1,25 @@
-import { Bike, MapPin, Phone, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Bike, MapPin, Pencil, Phone, Printer, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Suspense, useState } from 'react';
 import { Dialog } from '../../components/ui/Dialog';
 import { StatusTag } from '../../components/ui/StatusTag';
 import { deliveryPaymentLabel, isPickupOrder, localOrderLabel } from '../../lib/deliveryStatus';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
 import type { DeliveryOrder } from '../../types/domain';
 import { useCancelDeliveryOrder } from '../delivery/useCancelDeliveryOrder';
-import { maskPhoneInput } from './staffOrder';
+import { lazyNamed } from '../../lib/lazyWithReload';
+import { isEditableOrder, maskPhoneInput } from './staffOrder';
+import { useReprintDelivery } from './useReprintDelivery';
 
-/** Visão geral do Sanduba (28/12, pedido do dono): tocar no pedido de entrega ou retirada mostra tudo e deixa cancelar dali. */
+const StaffOrderDialog = lazyNamed(() => import('./StaffOrderDialog'), 'StaffOrderDialog');
+
+/** Visão geral do Sanduba (28/12, pedido do dono): tocar no pedido de entrega ou retirada mostra tudo e deixa cancelar, reimprimir e editar dali (29/12). */
 export function DeliveryOrderDialog({ order, onClose, onDelivery }: { order: DeliveryOrder; onClose: () => void; onDelivery?: () => void }) {
   const { canCancel, isCancellable, cancel } = useCancelDeliveryOrder();
+  const { reprint, busy } = useReprintDelivery();
+  const [editing, setEditing] = useState(false);
   const pickup = isPickupOrder(order);
+  // Se o pedido sair da produção com a edição aberta, ela continua na tela e o banco explica ao salvar
+  if (editing) return <Suspense fallback={null}><StaffOrderDialog edit={order} onClose={() => setEditing(false)} /></Suspense>;
   const Icon = pickup ? ShoppingBag : Bike;
   return (
     <Dialog label={`Pedido ${order.order_number}`} onClose={onClose} placement="sheet">
@@ -43,6 +52,12 @@ export function DeliveryOrderDialog({ order, onClose, onDelivery }: { order: Del
         <footer className="space-y-2 border-t-2 border-ink px-4 pt-3 sm:px-6" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
           <p className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-base text-ink-secondary">{deliveryPaymentLabel(order.payment_method, order.order_type)}<StatusTag kind={order.paid_at ? 'ready' : 'reserved'}>{order.paid_at ? 'Pago' : 'A receber'}</StatusTag></span>
             <strong className="font-mono text-2xl font-bold tabular-nums text-ink">{formatBRL(order.total)}</strong></p>
+          {canCancel && order.status !== 'AWAITING_PAYMENT' && (
+            <div className="grid grid-cols-2 gap-2">
+              {isEditableOrder(order) && <button type="button" onClick={() => setEditing(true)} className="btn-secondary min-h-[48px] px-2 text-base"><Pencil className="h-4 w-4" aria-hidden="true" />Editar pedido</button>}
+              <button type="button" disabled={busy} onClick={() => void reprint(order)} className={`btn-secondary min-h-[48px] px-2 text-base ${isEditableOrder(order) ? '' : 'col-span-2'}`}><Printer className="h-4 w-4" aria-hidden="true" />{busy ? 'Enviando...' : 'Reimprimir'}</button>
+            </div>
+          )}
           {canCancel && isCancellable(order) && <button type="button" onClick={() => void cancel(order).then((ok) => { if (ok) onClose(); })} className="btn-danger-soft min-h-[48px] w-full text-base"><Trash2 className="h-4 w-4" aria-hidden="true" />Cancelar pedido</button>}
           {onDelivery && <button type="button" onClick={onDelivery} className="btn-ghost min-h-[44px] w-full text-base">Ver na aba Delivery</button>}
         </footer>
