@@ -1,4 +1,4 @@
-import { Navigation } from 'lucide-react';
+import { Map as MapIcon, Navigation } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BRAND } from '../../lib/brand';
 import { useLivePolling } from '../../lib/useLivePolling';
@@ -11,6 +11,7 @@ import { SHOP, toLatLng, toPoint, type CityGraph, type Point } from './cityGraph
 import { testRide, tripOrder } from './courierTrip';
 import { driverCall, saveDriverName, savedDriverName, usePositionSender, type DriverDelivery } from './courierApi';
 import { distanceText } from './courierMotion';
+import { directionsUrl } from './place';
 
 type Gps = 'off' | 'waiting' | 'on' | 'denied' | 'failed';
 
@@ -151,11 +152,12 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
           )}
           <div className="cm-foot">
             <div className="cm-address"><span className="cm-tag">Pedido {going.order_number}, {going.customer}{left && ` · ${info!.approximate ? 'cerca de ' : ''}${left.value} ${left.unit}`}</span>{address(going)}</div>
+            <a href={directionsUrl({ dest, street: going.street, number: going.number, neighborhood: going.neighborhood })} target="_blank" rel="noreferrer" className="sd-ghost mt-3"><MapIcon className="sd-ic mr-2" aria-hidden="true" />Abrir no Google Maps</a>
+            <button type="button" disabled={busy !== null} onClick={() => void act(going.id, 'driver_finish')} className="sd-gold mt-3">{busy === going.id ? 'Salvando...' : 'Entreguei'}</button>
             {gps === 'denied' && <p className="sd-err" role="alert">Abra os ajustes do navegador, permita a localização para este site e recarregue a página.</p>}
             {!awake && gps !== 'denied' && <p className="cm-hint">Não deixe a tela apagar: com ela apagada o cliente para de ver a moto.</p>}
             {problem && <p className="sd-err" role="alert">{problem}</p>}
-            <p className="cm-hint">{dest ? 'Ao sair da porta, a próxima entrega entra sozinha. Só toque em "Entreguei" se ela não trocar.' : 'O cliente não marcou a casa no mapa. Toque em "Entreguei" quando terminar.'}</p>
-            <button type="button" disabled={busy !== null} onClick={() => void act(going.id, 'driver_finish')} className="sd-gold mt-3">{busy === going.id ? 'Salvando...' : 'Entreguei'}</button>
+            <p className="cm-hint">{dest ? 'Ao sair da porta, a próxima entrega entra sozinha. Só toque em "Entreguei" se ela não trocar.' : 'O cliente não marcou a casa no mapa. Pare na porta e toque em "Entreguei" quando terminar: na próxima vez a casa já aparece marcada.'} Com o Google Maps aberto, o cliente para de ver a moto até você voltar para esta tela.</p>
           </div>
         </>
       ) : (

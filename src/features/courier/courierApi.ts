@@ -6,6 +6,8 @@ import type { LatLng } from './cityGraph';
 /** Funções do banco em supabase/pontox/025_motoboy_no_mapa.sql (só Sanduba do Del). */
 export interface Courier {
   dest: LatLng | null;
+  /** A loja já tem a casa. Pedido feito só pelo número (endereço salvo): sem o ponto aqui, por privacidade. */
+  marked: boolean;
   state: 'NONE' | 'WAITING' | 'GOING' | 'DONE';
   driver: string;
   /** Na fila: quantas entregas ele faz antes desta. */
@@ -22,7 +24,7 @@ export function toCourier(data: unknown, now: number): Courier | null {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
   return {
-    dest: point(d.dest_lat, d.dest_lng), state: (d.state as Courier['state']) ?? 'NONE', driver: String(d.driver ?? ''), before: Number(d.before ?? 0),
+    dest: point(d.dest_lat, d.dest_lng), marked: d.marked === true || point(d.dest_lat, d.dest_lng) !== null, state: (d.state as Courier['state']) ?? 'NONE', driver: String(d.driver ?? ''), before: Number(d.before ?? 0),
     position: point(d.lat, d.lng), seenAt: now - Number(d.age ?? 0) * 1000,
   };
 }

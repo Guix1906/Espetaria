@@ -131,9 +131,9 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
       {order.payment_method === 'PIX' && !order.paid_at && !done && <div className="sd-pad pt-3"><DeliveryPixPanel order={order} compact /></div>}
       {canMark && (
         <div className="sd-pad">
-          <button type="button" onClick={() => setPicking(true)} className={`sd-pin is-brief ${courier?.dest ? 'is-on' : ''}`}>
-            <span aria-hidden="true">{courier?.dest ? <Check className="sd-ic" /> : <MapPin className="sd-ic" />}</span>
-            <span>{courier?.dest ? 'Casa marcada no mapa' : 'Marcar minha casa no mapa'}</span>
+          <button type="button" onClick={() => setPicking(true)} className={`sd-pin is-brief ${courier?.marked ? 'is-on' : ''}`}>
+            <span aria-hidden="true">{courier?.marked ? <Check className="sd-ic" /> : <MapPin className="sd-ic" />}</span>
+            <span>{courier?.marked ? 'Casa marcada no mapa' : 'Marcar minha casa no mapa'}</span>
           </button>
         </div>
       )}

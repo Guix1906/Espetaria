@@ -5,7 +5,8 @@ import { Stepper } from '../../components/ui/Stepper';
 import { Button } from '../../components/ui/Button';
 import { DEFAULT_DELIVERY_ETA, DEFAULT_PICKUP_ETA } from '../../lib/eta';
 import { Banknote, Check, ChevronDown, ChevronLeft, CreditCard, Minus, Plus, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazyNamed } from '../../lib/lazyWithReload';
 import { comboBlockedByBase } from '../../lib/comboStock';
 import { DINE_IN_NOTE } from '../../lib/deliveryStatus';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
@@ -41,6 +42,8 @@ import type { ExtraChoice } from '../../types/domain';
 import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
 import { SandubaProductView } from './sanduba/SandubaSheets';
 import './sanduba/sanduba.css';
+
+const HousePicker = lazyNamed(() => import('../courier/HousePicker'), 'HousePicker');
 
 /*
  * Cardápio digital do cliente (/cardapio). Celular: telas por etapa
@@ -145,7 +148,7 @@ function useIsDesktop() {
 }
 
 /** reference e courierNote (recado para o entregador) só existem na finalização do Sanduba. */
-interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string; pin?: LatLng | null }
+interface Customer { name: string; phone: string; neighborhood: string; street: string; number: string; complement: string; reference: string; courierNote: string; pin?: LatLng | null; /** Escolheu "Enviar sem marcar" neste endereço: não pergunta de novo. */ noPin?: boolean }
 const NO_CUSTOMER: Customer = { name: '', phone: '', neighborhood: '', street: '', number: '', complement: '', reference: '', courierNote: '' };
 function loadCustomer(): Customer {
   try { return { ...NO_CUSTOMER, ...JSON.parse(localStorage.getItem(SAVED_KEY) || '{}') }; }
@@ -572,7 +575,7 @@ export function PublicMenuApp() {
   const saveCustomer = (patch: Partial<Customer>) => setCustomer((c) => {
     const n = { ...c, ...patch };
     // Mudou o endereço: a casa marcada no mapa era a outra
-    if (!('pin' in patch) && (['street', 'number', 'neighborhood'] as const).some((k) => k in patch && patch[k] !== c[k])) n.pin = null;
+    if (!('pin' in patch) && (['street', 'number', 'neighborhood'] as const).some((k) => k in patch && patch[k] !== c[k])) { n.pin = null; n.noPin = false; }
      try { localStorage.setItem(SAVED_KEY, JSON.stringify(n)); } catch { /* sem armazenamento */ } return n; });
 
   const minOrder = BRAND.id === 'pontox' ? Number(settings.min_delivery_order ?? 0) : 0;
@@ -597,13 +600,26 @@ export function PublicMenuApp() {
     return null;
   };
 
-  const send = async () => {
+  // Sanduba (28/12, pedido do dono): endereço novo, o mapa pergunta "É aqui a entrega?" uma vez, já na posição do cliente
+  const [askingPlace, setAskingPlace] = useState(false);
+  const askPlace = async () => {
+    setSending(true);
+    // Internet ruim ou mapa fora do ar não pode segurar o pedido
+    const opened = await Promise.race([import('../courier/HousePicker').then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 8000))]);
+    setSending(false);
+    if (opened) setAskingPlace(true); else void send(null);
+  };
+
+  /** `place`: resposta do mapa (ponto, ou null = enviar sem marcar); sem ela, vale o que já está no aparelho. */
+  const send = async (place?: LatLng | null) => {
     if (sending) return;
     setFormError(null);
     const err = validateDelivery() || validatePayment();
     if (err) { setFormError(err); return; }
     if (deliveryPaused && orderMode === 'DELIVERY') { setOrderMode('PICKUP'); setFormError('A entrega está pausada agora. Escolha retirada ou consumir no local.'); return; }
     if (!currentShift || !isOpen) { setFormError('A loja está fechada no momento. Aguarde a abertura para enviar o pedido.'); return; }
+    const pin = place === undefined ? customer.pin : place;
+    if (SANDUBA && !isPickup && !usingSaved && place === undefined && !pin && !customer.noPin) { void askPlace(); return; }
     setSending(true);
     try {
       if (isDineIn && dineInTables) {
@@ -644,7 +660,7 @@ export function PublicMenuApp() {
         cashback: cashbackUsed || undefined,
       });
       // A casa marcada vai depois do pedido: se falhar, o pedido já está feito e dá para marcar no acompanhamento
-      if (SANDUBA && !isPickup && !usingSaved && customer.pin) void saveDestination(placed.id, customer.pin);
+      if (SANDUBA && !isPickup && !usingSaved && pin) void saveDestination(placed.id, pin);
       setWantsCashback(false);
       go('sent', true);
     } catch (e) {
@@ -1252,6 +1268,13 @@ export function PublicMenuApp() {
   return (
     <div className={`menu-dark min-h-screen bg-surface font-sans text-ink ${SANDUBA ? 'sdel' : ''}`}>
       {screen}
+      {askingPlace && (
+        <Suspense fallback={null}>
+          <HousePicker initial={null} street={customer.street} onClose={() => setAskingPlace(false)}
+            onConfirm={(pin) => { saveCustomer({ pin }); setAskingPlace(false); void send(pin); }}
+            onSkip={() => { saveCustomer({ noPin: true }); setAskingPlace(false); void send(null); }} />
+        </Suspense>
+      )}
       {/* Erro ao adicionar: fica à vista em qualquer ponto da rolagem */}
       {menuError && step === 'menu' && <div className="fixed inset-x-4 bottom-[88px] z-40 mx-auto max-w-md lg:bottom-6"><Alert>{menuError}</Alert></div>}
       {editingItem?.product.pizza && (

@@ -10,6 +10,7 @@ export interface Snap { edge: number; t: number; point: Point; distance: number 
 
 /** Rua Antônio Coelho, em frente à loja. */
 export const SHOP: LatLng = { lat: -4.5692568, lng: -45.1307268 };
+export const CITY = 'Lago da Pedra, MA';
 const LAT_M = 111320;
 const LNG_M = LAT_M * Math.cos((SHOP.lat * Math.PI) / 180);
 export const toPoint = (p: LatLng): Point => [(p.lng - SHOP.lng) * LNG_M, -(p.lat - SHOP.lat) * LAT_M];
@@ -101,6 +102,18 @@ export class CityGraph {
     points.push(from.point); names.push(A.name);
     points.reverse(); names.reverse();
     return makePath(points, names);
+  }
+
+  /** Metros do ponto até a rua com este nome (qualquer trecho dela); null = rua fora do mapa. */
+  streetGap(name: string, p: Point): number | null {
+    const wanted = plain(name);
+    const ids = wanted.length < 3 ? undefined : this.streets.get(wanted);
+    if (!ids) return null;
+    return Math.min(...ids.map((id) => {
+      const e = this.edges[id]!, a = this.nodes[e.a]!, b = this.nodes[e.b]!;
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (e.len * e.len)));
+      return gap(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }));
   }
 
   /** Meio da rua com este nome (cliente que não marcou a casa): serve só para uma distância aproximada. */
