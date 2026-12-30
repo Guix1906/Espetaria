@@ -1,3 +1,4 @@
+import { DrawnReceipt } from './drawn.js';
 import { Receipt } from './escpos.js';
 import { resolveTemplates } from './templates.js';
 
@@ -105,9 +106,24 @@ function flavorLines(r, item, { size, upper = true } = {}) {
   if (size) r.size(before);
 }
 
-/** Monta o cupom completo a partir de um registro da tabela print_queue. */
+/**
+ * Monta o cupom completo a partir de um registro da tabela print_queue. No Sanduba o texto sai em Roboto Mono (drawn.js);
+ * se o desenho falhar, sai com a letra da impressora: pedido nunca fica sem papel.
+ */
 export function buildTicket(job, config) {
-  const r = new Receipt(config.paperColumns);
+  if (config.logo && config.drawnText) {
+    try {
+      const receipt = composeTicket(new DrawnReceipt(config.paperColumns), job, config);
+      receipt.toBuffer();
+      return receipt;
+    } catch (err) {
+      console.warn('[cupom] Não deu para desenhar com a Roboto Mono; saindo com a letra da impressora:', err.message);
+    }
+  }
+  return composeTicket(new Receipt(config.paperColumns), job, config);
+}
+
+function composeTicket(r, job, config) {
   const sectorTitle = SECTOR_TITLES[job.sector] || job.sector;
   const payload = job.payload || {};
 

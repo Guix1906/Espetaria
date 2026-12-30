@@ -74,6 +74,8 @@ export function loadConfig(env = process.env) {
     restaurantName: env.RESTAURANT_NAME || 'ESPETARIA SABOR DA CARNE',
     // Logo no topo do cupom (arquivo de tools/make-logo.mjs), ex.: LOGO_FILE=assets/logo-sanduba.bin
     logo: loadLogo(env.LOGO_FILE),
+    // Texto em Roboto Mono (drawn.js), só com LOGO_FILE; TICKET_FONT=impressora volta para a letra da impressora
+    drawnText: (env.TICKET_FONT || '').trim().toLowerCase() !== 'impressora',
     restaurantTagline: env.RESTAURANT_TAGLINE || '',
     // Cupons já impressos aqui (ledger.js): sobrevive a queda de internet e de energia
     ledgerFile: path.join(BRIDGE_DIR, `cupons-impressos-${dbSchema}.json`),

@@ -160,10 +160,10 @@ describe('peças do cupom do Sanduba', () => {
     await expect(PrintWorker.prototype.brandExtras.call({ config: { logo: null } }, order())).resolves.toEqual({});
   });
 
-  it('letra um pouco menor (23/12): liga a letra B e sempre volta para a normal', () => {
+  it('letra reserva, da impressora (23/12): liga a letra B e sempre volta para a normal', () => {
     const letterB = (receipt) => { const b = receipt.toBuffer(); return [...b.keys()].filter((i) => b[i] === 0x1b && b[i + 1] === 0x4d && b[i + 2] <= 1).map((i) => b[i + 2]); };
     for (const job of [order(), summary(), { ...order(), kind: 'BILL', origin: 'SALAO', table_number: 7, payload: { total: 40, subtotal: 40 } }]) {
-      const receipt = buildTicket(job, sanduba);
+      const receipt = buildTicket(job, { ...sanduba, drawnText: false });
       expect(receipt.styled.some((l) => l.size === 2 || l.size === 3)).toBe(false);
       // DELIVERY é a única faixa em letra tripla
       expect(receipt.styled.filter((l) => l.size === 6).map((l) => l.text.trim())).toEqual(job.kind === 'BILL' ? [] : ['DELIVERY']);

@@ -44,7 +44,14 @@ const receipt = buildTicket(job, cfg);
 const W = 576, CW = 12, CHH = 24, MARGIN = 16;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const svgParts = []; const images = []; let y = MARGIN;
-for (const l of receipt.styled) {
+// Cupom desenhado (Roboto Mono): os próprios pontos que vão para a impressora
+for (const part of receipt.parts || []) {
+  if (part.qr) { images.push({ input: await QR.toBuffer(part.qr, { width: 215, margin: 0 }), top: Math.round(y), left: Math.round((W - 215) / 2) }); y += 223; continue; }
+  const px = Buffer.alloc(W * part.rows.length, 255);
+  part.rows.forEach((row, yy) => { for (let x = 0; x < W; x++) if (row[x >> 3] & (0x80 >> (x & 7))) px[yy * W + x] = 0; });
+  images.push({ input: await sharp(px, { raw: { width: W, height: part.rows.length, channels: 1 } }).png().toBuffer(), top: Math.round(y), left: 0 }); y += part.rows.length;
+}
+for (const l of receipt.parts ? [] : receipt.styled) {
   if (l.qr) { const s = 200; images.push({ input: await QR.toBuffer(l.qr, { width: s, margin: 0 }), top: Math.round(y), left: (W - s) / 2 }); y += s + 8; continue; }
   if (l.image) {
     const bpr = l.image.readUInt16LE(0), h = l.image.readUInt16LE(2), w = bpr * 8;
