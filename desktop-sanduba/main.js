@@ -5,16 +5,19 @@ const fs = require('fs');
 const path = require('path');
 const { autoUpdater } = require('electron-updater');
 const { canInstallNow, cleanCustomer, whatsAppWebLink } = require('./customer');
+const { READ_PAGE, createKeeper } = require('./whatsapp-keeper');
 
 const APP_HOST = 'sandubadodel.pontopdv.tech';
 const APP_URL = `https://${APP_HOST}`;
 const WHATSAPP_URL = 'https://web.whatsapp.com/';
 const TOPBAR_HEIGHT = 68; // igual a --app-topbar-height em src/index.css para data-brand="pontox"
+const WHATSAPP_CHECK_MS = 5000;
 const WHATSAPP_PERMISSIONS = new Set(['notifications', 'media', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);
 
 let win;
 let systemView;
 let whatsappView;
+let whatsappKeeper;
 let whatsappVisible = false;
 let panelTimer;
 
@@ -53,13 +56,47 @@ function layout() {
 function setWhatsAppVisible(visible) {
   const next = visible === true;
   whatsappVisible = next;
-  if (next && !whatsappView.webContents.getURL()) {
-    whatsappView.webContents.loadURL(WHATSAPP_URL).catch(() => undefined);
+  if (next) {
+    void whatsappKeeper.retry(); // ainda não abriu, não carregou ou caiu: tenta agora
+    layout();
   }
   whatsappView.setVisible(next);
   systemView.webContents.send('ponto:whatsapp-visibility', next);
   if (next) whatsappView.webContents.focus();
   else systemView.webContents.focus();
+}
+
+/** A página do WhatsApp como o vigia enxerga: carregada, fora do ar ou travada. */
+function whatsAppPage(contents) {
+  const within = (promise, ms, fallback) =>
+    Promise.race([promise.catch(() => fallback), new Promise((done) => setTimeout(() => done(fallback), ms))]);
+  return {
+    async state() {
+      if (contents.isCrashed()) return 'crashed';
+      const url = contents.getURL();
+      // Carregando agora: em internet lenta, tentar de novo só interromperia
+      if (!isHost(url, 'whatsapp.com')) return contents.isLoadingMainFrame() ? 'silent' : url ? 'failed' : 'idle';
+      return within(contents.executeJavaScript(READ_PAGE), 4000, 'silent');
+    },
+    load() {
+      contents.loadURL(WHATSAPP_URL).catch(() => undefined);
+    },
+  };
+}
+
+/** Abre o WhatsApp junto com o programa e o traz de volta sozinho se não carregar, cair ou o computador voltar da suspensão. */
+function keepWhatsAppAlive() {
+  const { webContents } = whatsappView;
+  whatsappKeeper = createKeeper(whatsAppPage(webContents));
+  webContents.on('did-fail-load', (_event, code, _text, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 || !isHost(url, 'whatsapp.com')) return; // -3: trocada por outra página, não é falha
+    webContents.loadFile(path.join(__dirname, 'whatsapp-espera.html')).catch(() => undefined);
+  });
+  webContents.on('render-process-gone', () => setTimeout(() => void whatsappKeeper.check(), 1100));
+  powerMonitor.on('resume', () => setTimeout(() => void whatsappKeeper.check(), 3000));
+  setInterval(() => void whatsappKeeper.check(), WHATSAPP_CHECK_MS);
+  // Primeiro o sistema; depois o WhatsApp, por trás, para a aba já abrir com as conversas
+  systemView.webContents.once('did-stop-loading', () => setTimeout(() => void whatsappKeeper.retry(), 2000));
 }
 
 /** "Avisar no WhatsApp" do pedido: abre a conversa aqui dentro, com o texto pronto, em vez do navegador. */
@@ -122,10 +159,12 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      backgroundThrottling: false, // atrás da aba Sistema continua recebendo as mensagens
     },
   });
   lockNavigation(whatsappView.webContents, 'whatsapp.com');
   whatsappView.setVisible(false);
+  keepWhatsAppAlive();
 
   win.contentView.addChildView(systemView);
   win.contentView.addChildView(whatsappView);

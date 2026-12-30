@@ -56,3 +56,63 @@ describe('pedido aberto pela conversa', () => {
     expect(readDraft('estragado')).toBeNull();
   });
 });
+
+describe('WhatsApp do programa não fica com a aba vazia', () => {
+  const setup = async () => {
+    const mod = (await import(/* @vite-ignore */ '../../../desktop-sanduba/whatsapp-keeper.js' as string)) as { default: unknown };
+    const { createKeeper } = mod.default as { createKeeper: (page: { state: () => Promise<string>; load: () => void }, now: () => number) => { check: () => Promise<void>; retry: () => Promise<void> } };
+    const t = { state: 'idle', now: 0, loads: 0 };
+    const keeper = createKeeper({ state: async () => t.state, load: () => { t.loads += 1; } }, () => t.now);
+    const pass = async (seconds: number) => { for (let i = 0; i < seconds; i += 5) { t.now += 5000; await keeper.check(); } };
+    return { t, keeper, pass };
+  };
+
+  it('não carregou ou caiu: tenta de novo sozinho, cada vez com mais calma', async () => {
+    for (const state of ['failed', 'crashed']) {
+      const { t, keeper, pass } = await setup();
+      t.state = state;
+      await keeper.check();
+      await pass(10);
+      expect(t.loads).toBeGreaterThanOrEqual(1);
+      await pass(600);
+      expect(t.loads).toBeGreaterThan(15); // nunca desiste
+      expect(t.loads).toBeLessThan(40); // sem martelar
+    }
+  });
+
+  it('clicar na aba tenta na hora se estiver fora do ar, e não mexe se estiver funcionando', async () => {
+    const { t, keeper } = await setup();
+    await keeper.retry();
+    expect(t.loads).toBe(1);
+    t.state = 'crashed';
+    await keeper.retry();
+    expect(t.loads).toBe(2);
+    t.state = 'chats';
+    await keeper.retry();
+    expect(t.loads).toBe(2);
+  });
+
+  it('conversas, QR Code e telas desconhecidas nunca são recarregadas', async () => {
+    for (const state of ['chats', 'login', 'other', 'idle']) {
+      const { t, pass } = await setup();
+      t.state = state;
+      await pass(3600);
+      expect(t.loads).toBe(0);
+    }
+  });
+
+  it('baixando as conversas tem 3 minutos; tela em branco, 30 segundos', async () => {
+    const slow = await setup();
+    slow.t.state = 'loading';
+    await slow.pass(170);
+    expect(slow.t.loads).toBe(0);
+    await slow.pass(30);
+    expect(slow.t.loads).toBe(1);
+    const blank = await setup();
+    blank.t.state = 'blank';
+    await blank.pass(25);
+    expect(blank.t.loads).toBe(0);
+    await blank.pass(15);
+    expect(blank.t.loads).toBe(1);
+  });
+});
