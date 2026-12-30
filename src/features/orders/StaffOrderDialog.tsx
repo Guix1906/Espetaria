@@ -36,7 +36,9 @@ const PANEL_CART = 'pedido-pelo-painel';
 const KEY = 'ponto_pedido_painel_chave';
 const DRAFT = 'ponto_pedido_painel_rascunho';
 const EMPTY: CartItem[] = [];
-const FIELD = 'mt-1 h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base text-ink sm:text-sm';
+// No computador tudo cabe na tela sem rolar (30/12, pedido do dono): só a lista de itens rola, e quando o pedido é grande
+const FIELD = 'mt-1 h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base text-ink sm:text-sm lg:mt-0.5 lg:h-[38px] lg:!min-h-0 lg:px-2.5';
+const LABEL = 'block min-w-0 text-sm text-ink-secondary lg:text-[13px] lg:leading-tight';
 const TYPES: { id: StaffOrderType; label: string; icon: LucideIcon }[] = [
   { id: 'DELIVERY', label: 'Entrega', icon: Bike },
   { id: 'PICKUP', label: 'Retirada', icon: ShoppingBag },
@@ -181,6 +183,8 @@ export function StaffOrderDialog({
     return () => { alive = false; window.clearTimeout(timer); };
   }, [phone]);
 
+  /** A lista fica por cima do endereço: some quando a atendente sai do nome e do telefone. */
+  const leaveSuggestions = (to: EventTarget | null) => { if (!(to instanceof Element && to.closest('[data-cliente]'))) setLookFor(''); };
   /** Escolheu na lista: vale o que está guardado, sem procurar de novo. */
   const pickCustomer = (c: FoundCustomer) => {
     pickedPhone.current = c.phone;
@@ -297,17 +301,19 @@ export function StaffOrderDialog({
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
 
   const input = (key: 'name' | 'street' | 'number' | 'complement' | 'reference', label: string, className = '', placeholder = '') => (
-    <label className={`block text-sm text-ink-secondary ${className}`}>{label}
+    <label className={`${LABEL} ${className}`}>{label}
       <input className={FIELD} value={form[key]} placeholder={placeholder} autoComplete="off" onChange={(e) => { set({ [key]: e.target.value }); if (key === 'name') setLookFor(e.target.value); }} />
     </label>
   );
 
+  const launchButton = <button type="button" onClick={() => void send()} disabled={sending || !shiftOpen} className="btn-primary min-h-[52px] w-full text-base lg:min-h-[48px]">{sending ? (original ? 'Salvando...' : 'Lançando...') : original ? 'Salvar alteração' : comanda ? `Lançar na ${local ? `conta de ${target.split(' ')[0]}` : target}` : form.payment === 'PIX_LINK' && form.type !== 'LOCAL' ? 'Lançar e gerar o link' : 'Lançar pedido'}</button>;
+
   return (
     <Dialog label={comanda ? `Lançar itens: ${target}` : original ? `Editar pedido ${original.order_number}` : 'Novo pedido'} onClose={() => void close()}>
       <div data-pedido-painel={done ? undefined : ''} className="dialog-panel flex h-full w-full max-w-[1180px] flex-col !overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-          <div className="min-w-0"><h2 className="font-semibold text-ink">{comanda ? `Lançar itens · ${target}` : original ? `Editar pedido #${original.order_number}` : 'Novo pedido'}</h2><p className="truncate text-sm text-ink-muted">{comanda ? [local ? 'Consumo local' : customer, 'Soma na conta que já está aberta'].filter(Boolean).join(' · ') : original ? 'Ao salvar, sai na impressora o cupom corrigido.' : 'Para lançar o que o cliente pediu pelo WhatsApp ou telefone.'}</p></div>
-          <button type="button" onClick={() => void close()} className="btn-ghost h-11 w-11 shrink-0 px-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 lg:py-1.5">
+          <div className="min-w-0 lg:flex lg:items-baseline lg:gap-3"><h2 className="font-semibold text-ink lg:shrink-0">{comanda ? `Lançar itens · ${target}` : original ? `Editar pedido #${original.order_number}` : 'Novo pedido'}</h2><p className="truncate text-sm text-ink-muted">{comanda ? [local ? 'Consumo local' : customer, 'Soma na conta que já está aberta'].filter(Boolean).join(' · ') : original ? 'Ao salvar, sai na impressora o cupom corrigido.' : 'Para lançar o que o cliente pediu pelo WhatsApp ou telefone.'}</p></div>
+          <button type="button" onClick={() => void close()} className="btn-ghost h-11 w-11 shrink-0 px-0 lg:h-9 lg:!min-h-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
 
         {done ? (
@@ -335,13 +341,13 @@ export function StaffOrderDialog({
             </div>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_430px] lg:overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_480px] xl:grid-cols-[minmax(0,1fr)_540px] lg:overflow-hidden">
             {/* Cardápio */}
             <section aria-label="Cardápio" className="flex min-h-0 flex-col border-b border-line p-4 lg:border-b-0 lg:border-r">
               <label className="relative block">
                 <span className="sr-only">Buscar item</span>
                 <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-ink-muted" aria-hidden="true" />
-                <input type="search" className={`${FIELD} !mt-0 pl-9`} placeholder="Buscar item" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <input type="search" className={`${FIELD} !mt-0 !pl-9`} placeholder="Buscar item" value={query} onChange={(e) => setQuery(e.target.value)} />
               </label>
               <div className="mt-3 flex shrink-0 gap-1.5 overflow-x-auto pb-1.5 lg:flex-wrap lg:overflow-visible" aria-label="Categorias">
                 {categories.map((c) => (
@@ -370,63 +376,67 @@ export function StaffOrderDialog({
             </section>
 
             {/* Pedido */}
-            <section aria-label="Dados do pedido" className="flex min-h-0 flex-col bg-surface-soft">
-              <div className="flex min-h-0 flex-1 flex-col gap-5 p-4 lg:overflow-y-auto [&>*]:shrink-0">
+            <section aria-label="Dados do pedido" onFocus={(e) => leaveSuggestions(e.target)} className="flex min-h-0 flex-col bg-surface-soft">
+              <div className="flex min-h-0 flex-1 flex-col gap-5 p-4 lg:gap-2.5 lg:overflow-y-auto lg:px-4 lg:py-3 [&>*]:shrink-0">
                 {!comanda && <div className={`grid gap-2 ${original ? 'grid-cols-2' : 'grid-cols-3'}`} role="group" aria-label="Tipo do pedido">
                   {TYPES.filter((t) => !original || t.id !== 'LOCAL').map(({ id, label, icon: Icon }) => (
-                    <button key={id} type="button" aria-pressed={form.type === id} onClick={() => set({ type: id })} className="choice min-h-[60px] flex-col px-1 text-center leading-tight"><Icon className="h-5 w-5" aria-hidden="true" />{label}</button>
+                    <button key={id} type="button" aria-pressed={form.type === id} onClick={() => set({ type: id })} className="choice min-h-[60px] flex-col px-1 text-center leading-tight lg:!min-h-[38px] lg:flex-row"><Icon className="h-5 w-5 lg:h-4 lg:w-4" aria-hidden="true" />{label}</button>
                   ))}
                 </div>}
 
-                <div className="space-y-3">
-                  {!comanda && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="block text-sm text-ink-secondary">WhatsApp
+                <div className="relative space-y-3 lg:space-y-2">
+                  {!comanda && <div data-cliente="" className="space-y-3 lg:space-y-0" onBlur={(e) => leaveSuggestions(e.relatedTarget)}>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-2">
+                    <label className={LABEL}>WhatsApp
                       <input className={FIELD} type="tel" inputMode="tel" autoComplete="off" placeholder="(99) 90000-0000" value={maskPhoneInput(form.phone)} onChange={(e) => { set({ phone: e.target.value }); setLookFor(e.target.value); }} />
                     </label>
                     {input('name', 'Nome')}
+                  </div>
+                  {!original && <CustomerSuggestions query={lookFor} form={form} onPick={pickCustomer} onDismiss={() => setLookFor('')} />}
                   </div>}
-                  {!comanda && !original && <CustomerSuggestions query={lookFor} form={form} onPick={pickCustomer} />}
                   {initialCustomer && !customerPhone && !phone && <p role="status" className="text-sm text-amber-900">O WhatsApp não mostrou o número deste contato. Digite aqui.</p>}
-                  {known && <p role="status" className="text-sm font-semibold text-emerald-800">{known}</p>}
+                  {known && <p role="status" className="text-sm font-semibold text-emerald-800 lg:text-[13px] lg:leading-tight">{known}</p>}
                   {!comanda && form.type === 'DELIVERY' && (
-                    <>
-                      <label className="block text-sm text-ink-secondary">Bairro
+                    <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3 lg:grid-cols-[168px_minmax(0,1fr)_76px] lg:gap-2">
+                      <label className={`${LABEL} col-span-2 lg:col-span-1`}>Bairro
                         <select className={FIELD} value={form.neighborhood} onChange={(e) => set({ neighborhood: e.target.value })}>
                           <option value="">Escolha</option>
                           {agreedZone && !zones.some((z) => z.name === agreedZone) && <option value={agreedZone}>{agreedZone} · {formatBRL(original!.delivery_fee)}</option>}
                           {zones.map((z) => <option key={z.name} value={z.name}>{z.name} · {formatBRL(z.name === agreedZone ? original!.delivery_fee : z.fee)}</option>)}
                         </select>
                       </label>
-                      <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">{input('street', 'Rua')}{input('number', 'Número')}</div>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{input('complement', 'Complemento (opcional)')}{input('reference', 'Referência (opcional)')}</div>
-                    </>
+                      {input('street', 'Rua')}{input('number', 'Número')}
+                    </div>
                   )}
-                  <label className="block text-sm text-ink-secondary">{comanda ? 'Observação para a cozinha (opcional)' : form.type === 'DELIVERY' ? 'Recado para o entregador (opcional)' : form.type === 'PICKUP' ? 'Recado do pedido (opcional)' : 'Observação para a cozinha (opcional)'}
-                    <input className={FIELD} value={form.notes} maxLength={300} autoComplete="off" onChange={(e) => set({ notes: e.target.value })} />
+                  <div className={`grid grid-cols-1 gap-3 lg:gap-2 ${!comanda && form.type === 'DELIVERY' ? 'sm:grid-cols-2 lg:grid-cols-3' : ''}`}>
+                  {!comanda && form.type === 'DELIVERY' && <>{input('complement', 'Complemento', '', 'Opcional')}{input('reference', 'Referência', '', 'Opcional')}</>}
+                  <label className={`${LABEL} ${!comanda && form.type === 'DELIVERY' ? 'sm:col-span-2 lg:col-span-1' : ''}`}>{comanda ? 'Observação para a cozinha (opcional)' : form.type === 'DELIVERY' ? 'Recado ao entregador' : form.type === 'PICKUP' ? 'Recado do pedido (opcional)' : 'Observação para a cozinha (opcional)'}
+                    <input className={FIELD} value={form.notes} maxLength={300} autoComplete="off" placeholder={!comanda && form.type === 'DELIVERY' ? 'Opcional' : undefined} onChange={(e) => set({ notes: e.target.value })} />
                   </label>
+                  </div>
                 </div>
 
-                <div className={original || comanda ? 'order-first' : undefined}>
-                  <div className="mb-2 flex items-center justify-between"><h3 className="!text-base font-semibold text-ink">{comanda ? 'Itens novos' : 'Itens'}</h3>
-                    {cart.length > 0 && !original && !sent && <button type="button" className="text-sm font-semibold text-rose-700 hover:underline" onClick={() => clearCart(CART)}>Limpar</button>}</div>
-                  {cart.length === 0 ? <p className="rounded-md border border-dashed border-line-strong px-3 py-5 text-center text-sm text-ink-muted">Toque nos itens do cardápio.</p> : (
-                    <ul className="divide-y divide-line rounded-md border border-line bg-surface">
+                <div className={`lg:flex lg:min-h-[92px] lg:flex-1 lg:!shrink lg:flex-col ${original || comanda ? 'order-first' : ''}`}>
+                  <div className="mb-2 flex lg:mb-1 lg:shrink-0 items-center justify-between"><h3 className="!text-base font-semibold text-ink">{comanda ? 'Itens novos' : 'Itens'}</h3>
+                    {cart.length > 0 && !original && !sent && <button type="button" className="text-sm font-semibold text-rose-700 hover:underline lg:!min-h-0" onClick={() => clearCart(CART)}>Limpar</button>}</div>
+                  {cart.length === 0 ? <p className="rounded-md border border-dashed border-line-strong px-3 py-5 text-center text-sm text-ink-muted lg:py-3">Toque nos itens do cardápio.</p> : (
+                    <ul aria-label="Itens do pedido" className="divide-y divide-line rounded-md border border-line bg-surface lg:min-h-0 lg:overflow-y-auto">
                       {cart.map((i) => (
-                        <li key={i.id} className="px-3 py-2.5">
-                          <div className="flex items-start justify-between gap-3">
-                            <p className="min-w-0 text-[15px] font-semibold leading-snug text-ink">{i.product.name}
-                              {(i.doneness || i.notes) && <span className="block text-sm font-normal text-ink-secondary">{[i.doneness && formatDoneness(i.doneness), i.notes].filter(Boolean).join(' · ')}</span>}</p>
+                        <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2.5 lg:flex-nowrap lg:gap-2 lg:px-2 lg:py-1">
+                          <div className="flex w-full items-start justify-between gap-3 lg:order-2 lg:w-auto lg:min-w-0 lg:flex-1 lg:items-center lg:gap-2">
+                            <p className="min-w-0 text-[15px] font-semibold leading-snug text-ink lg:text-sm lg:leading-tight">{i.product.name}
+                              {(i.doneness || i.notes) && <span className="block text-sm font-normal text-ink-secondary lg:text-[13px]">{[i.doneness && formatDoneness(i.doneness), i.notes].filter(Boolean).join(' · ')}</span>}</p>
                             <span className="shrink-0 font-mono text-sm text-ink">{formatBRL(i.product.price * i.quantity)}</span>
                           </div>
-                          <div className="mt-1.5 flex items-center justify-between">
-                            <div className="flex items-center rounded-md border border-line-strong">
-                              <button type="button" className="flex h-9 w-10 items-center justify-center" onClick={() => updateQuantity(CART, i.id, -1)} aria-label={`Tirar 1 ${i.product.name}`}><Minus className="h-4 w-4" /></button>
-                              <output className="min-w-[1.75rem] text-center font-mono text-sm font-bold">{i.quantity}</output>
-                              <button type="button" className="flex h-9 w-10 items-center justify-center" onClick={() => tryCart(() => updateQuantity(CART, i.id, 1))} aria-label={`Mais 1 ${i.product.name}`}><Plus className="h-4 w-4" /></button>
+                          <div className="contents">
+                            <div className="flex shrink-0 items-center rounded-md border border-line-strong lg:order-1">
+                              <button type="button" className="flex h-9 w-10 items-center justify-center lg:h-8 lg:!min-h-0 lg:w-7 lg:!min-w-0" onClick={() => updateQuantity(CART, i.id, -1)} aria-label={`Tirar 1 ${i.product.name}`}><Minus className="h-4 w-4" /></button>
+                              <output className="min-w-[1.75rem] text-center lg:min-w-[1.25rem] font-mono text-sm font-bold">{i.quantity}</output>
+                              <button type="button" className="flex h-9 w-10 items-center justify-center lg:h-8 lg:!min-h-0 lg:w-7 lg:!min-w-0" onClick={() => tryCart(() => updateQuantity(CART, i.id, 1))} aria-label={`Mais 1 ${i.product.name}`}><Plus className="h-4 w-4" /></button>
                             </div>
-                            <div className="flex">
-                              {(!original || canReopen(i)) && <button type="button" className="flex h-9 items-center gap-1 px-2 text-sm font-semibold text-ink-secondary" onClick={() => setPicking({ product: i.product, item: i })}><Pencil className="h-3.5 w-3.5" aria-hidden="true" />Alterar</button>}
-                              <button type="button" className="flex h-9 w-9 items-center justify-center text-ink-muted" onClick={() => removeItem(CART, i.id)} aria-label={`Remover ${i.product.name}`}><Trash2 className="h-4 w-4" /></button>
+                            <div className="flex shrink-0 lg:order-3">
+                              {(!original || canReopen(i)) && <button type="button" className="flex h-9 items-center gap-1 px-2 text-sm font-semibold text-ink-secondary lg:h-8 lg:!min-h-0 lg:!min-w-0" title="Alterar" aria-label={`Alterar ${i.product.name}`} onClick={() => setPicking({ product: i.product, item: i })}><Pencil className="h-3.5 w-3.5 lg:h-4 lg:w-4" aria-hidden="true" /><span className="lg:hidden">Alterar</span></button>}
+                              <button type="button" className="flex h-9 w-9 items-center justify-center text-ink-muted lg:h-8 lg:!min-h-0 lg:w-8 lg:!min-w-0" onClick={() => removeItem(CART, i.id)} aria-label={`Remover ${i.product.name}`}><Trash2 className="h-4 w-4" /></button>
                             </div>
                           </div>
                         </li>
@@ -439,36 +449,38 @@ export function StaffOrderDialog({
                   <div>
                     <h3 className="mb-2 flex items-baseline justify-between !text-base font-semibold text-ink"><span>Já na conta</span><span className="font-mono text-sm">{formatBRL(alreadyTotal)}</span></h3>
                     {already.length ? (
-                      <ul className="space-y-1 rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">
+                      <ul className="space-y-1 rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary lg:max-h-[30vh] lg:overflow-y-auto">
                         {already.map((l) => <li key={l.key} className="flex justify-between gap-3"><span className="min-w-0">{l.quantity}× {l.name}</span><span className="shrink-0 font-mono">{formatBRL(l.total)}</span></li>)}
                       </ul>
                     ) : <p className="rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">Ainda sem pedido.{comanda.onRelease && !cart.length && <> Abriu por engano? <button type="button" onClick={comanda.onRelease} className="font-semibold text-rose-700 underline">Liberar a mesa</button></>}</p>}
                   </div>
                 ) : original?.paid_at ? <p className="rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">Já está pago ({formatBRL(original.total)}). Dá para trocar itens, desde que o total continue o mesmo.</p>
                   : form.type === 'LOCAL' ? <p className="rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">Abre uma comanda no nome do cliente. O pagamento é no caixa.</p> : (
-                  <div>
-                    <h3 className="mb-2 !text-base font-semibold text-ink">Pagamento</h3>
-                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Forma de pagamento">
+                  <div className="relative">
+                    <h3 className="mb-2 flex items-center justify-between gap-3 !text-base font-semibold text-ink lg:mb-1 lg:min-h-[32px]">Pagamento{form.payment !== 'DINHEIRO' && <span className="hidden text-[13px] font-normal text-ink-muted lg:inline">{payments.find((p) => p.id === form.payment)?.hint}</span>}</h3>
+                    <div className={`grid grid-cols-2 gap-2 ${payments.length > 3 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`} role="group" aria-label="Forma de pagamento">
                       {payments.map((p) => (
-                        <button key={p.id} type="button" aria-pressed={form.payment === p.id} onClick={() => set({ payment: p.id })} className="choice min-h-[56px] flex-col !items-start !gap-0 px-3 py-2 text-left">
-                          {p.label}<span className="text-xs font-normal text-ink-muted">{p.hint}</span></button>
+                        <button key={p.id} type="button" aria-pressed={form.payment === p.id} onClick={() => set({ payment: p.id })} title={p.hint} className="choice min-h-[56px] flex-col !items-start !gap-0 px-3 py-2 text-left lg:!min-h-[38px] lg:!items-center lg:px-1 lg:py-1 lg:text-center lg:!text-[13px] lg:leading-tight">
+                          {p.label}<span className="text-xs font-normal text-ink-muted lg:hidden">{p.hint}</span></button>
                       ))}
                     </div>
-                    {form.payment === 'DINHEIRO' && <label className="mt-3 block text-sm text-ink-secondary">Troco para (opcional)
-                      <input className={FIELD} inputMode="decimal" placeholder="Ex.: 50" value={form.changeFor} onChange={(e) => set({ changeFor: e.target.value.replace(/[^\d,.]/g, '') })} /></label>}
-                    {cashbackAvailable > 0 && <label className="mt-3 flex cursor-pointer items-center gap-2.5 rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
+                    {form.payment === 'DINHEIRO' && <label className="mt-3 block text-sm text-ink-secondary lg:absolute lg:right-0 lg:top-0 lg:mt-0 lg:flex lg:items-center lg:gap-2"><span className="lg:shrink-0">Troco para (opcional)</span>
+                      <input className={`${FIELD} lg:!mt-0 lg:!h-8 lg:!w-24`} inputMode="decimal" placeholder="Ex.: 50" value={form.changeFor} onChange={(e) => set({ changeFor: e.target.value.replace(/[^\d,.]/g, '') })} /></label>}
+                    {cashbackAvailable > 0 && <label className="mt-3 flex cursor-pointer items-center gap-2.5 rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900 lg:mt-2 lg:py-1.5">
                       <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={useCashback} onChange={(e) => setUseCashback(e.target.checked)} />Usar o cashback do cliente: {formatBRL(cashbackAvailable)} de desconto</label>}
                   </div>
                 )}
               </div>
 
-              <div className="space-y-2 border-t border-line bg-surface p-4">
+              <div className="space-y-2 border-t border-line bg-surface p-4 lg:space-y-1.5 lg:py-2.5">
                 {comanda && <p className="flex justify-between text-sm text-ink-muted"><span>Já na conta {formatBRL(alreadyTotal)} + agora {formatBRL(subtotal)}</span></p>}
                 {!comanda && (fee > 0 || totals.cashback > 0) && <p className="flex justify-between text-sm text-ink-muted"><span>Itens {formatBRL(totals.subtotal)}{fee > 0 && ` + entrega ${formatBRL(fee)}`}{totals.cashback > 0 && ` − cashback ${formatBRL(totals.cashback)}`}</span></p>}
-                <p className="flex items-baseline justify-between"><span className="font-semibold text-ink">{comanda ? 'A conta fica em' : 'Total'}</span><span className="font-mono text-2xl font-bold text-ink">{formatBRL(comanda ? alreadyTotal + subtotal : totals.total)}</span></p>
                 {!shiftOpen && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{original ? 'Abra o turno para editar pedidos.' : 'Abra o turno para lançar pedidos.'}</p>}
                 {error && <p ref={errorRef} role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
-                <button type="button" onClick={() => void send()} disabled={sending || !shiftOpen} className="btn-primary min-h-[52px] w-full text-base">{sending ? (original ? 'Salvando...' : 'Lançando...') : original ? 'Salvar alteração' : comanda ? `Lançar na ${local ? `conta de ${target.split(' ')[0]}` : target}` : form.payment === 'PIX_LINK' && form.type !== 'LOCAL' ? 'Lançar e gerar o link' : 'Lançar pedido'}</button>
+                <div className="space-y-2 lg:flex lg:items-center lg:gap-4 lg:space-y-0">
+                <p className="flex items-baseline justify-between lg:shrink-0 lg:flex-col lg:justify-start"><span className="font-semibold text-ink lg:text-[13px] lg:leading-tight">{comanda ? 'A conta fica em' : 'Total'}</span><span className="font-mono text-2xl font-bold text-ink">{formatBRL(comanda ? alreadyTotal + subtotal : totals.total)}</span></p>
+                {launchButton}
+                </div>
               </div>
             </section>
           </div>
