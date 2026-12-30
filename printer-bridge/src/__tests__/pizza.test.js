@@ -26,7 +26,8 @@ describe('pizza no cupom', () => {
     'cancelamento': [{ ...base, kind: 'CANCEL', origin: 'SALAO', table_number: 4 }, cfg],
   };
   it.each(Object.entries(jobs))('%s: tamanho e um sabor por linha', (_label, [job, config]) => {
-    const text = buildTicket(job, config).toText().toUpperCase();
+    // Letra larga do Sanduba (30/12): sabor comprido desce de linha, com o mesmo recuo
+    const text = buildTicket(job, config).toText().toUpperCase().replace(/ \/\n +NORDESTINA/, ' / NORDESTINA');
     // No Sanduba o tamanho sai sem a contagem: as frações logo abaixo já dizem
     for (const expected of [config.logo ? 'PIZZA FAMÍLIA' : 'PIZZA FAMÍLIA (3 SABORES)', '   1/3 MARIA BONITA', '   1/3 LAMPIÃO', '   1/3 CARNE DE SOL / NORDESTINA', 'PIZZA FATIA 25 CM', '   SABOR: CHURRASCO', 'PIZZA DE BANANA']) {
       expect(text).toContain(expected);

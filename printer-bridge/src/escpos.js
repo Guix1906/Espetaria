@@ -41,15 +41,15 @@ export function encodeCp850(text) {
 }
 
 /**
- * Tamanhos de letra: pontos de largura e altura, e o byte do GS !. 4 e 5 usam a letra B da impressora (9 x 17)
- * dobrada: um degrau (~25%) abaixo de 2 e 3, que a letra A não tem.
+ * Tamanhos de letra: pontos de largura e altura, e o byte do GS !. 4 e 5 são só do Sanduba (pedido do dono, 30/12:
+ * nada espremido): 4 = letra A dobrada, 5 = letra B (9 x 17) dobrada. Não voltar a esticar só a altura neles.
  */
 export const SIZES = {
   1: { w: 12, h: 24, gs: 0x00 },
   2: { w: 24, h: 48, gs: 0x11 },
   3: { w: 12, h: 48, gs: 0x01 },
-  4: { w: 18, h: 34, gs: 0x11, fontB: true },
-  5: { w: 9, h: 34, gs: 0x01, fontB: true },
+  4: { w: 24, h: 48, gs: 0x11, tidy: true },
+  5: { w: 18, h: 34, gs: 0x11, fontB: true, tidy: true },
   // Letra tripla: só para o DELIVERY do Sanduba (29/12)
   6: { w: 36, h: 72, gs: 0x22 },
 };
@@ -79,7 +79,7 @@ export class Receipt {
     return this;
   }
 
-  /** size: 1 normal, 2 dupla altura+largura, 3 só altura dupla; 4 e 5 = iguais a 2 e 3, um pouco menores */
+  /** size: 1 normal, 2 dupla altura+largura, 3 só altura dupla; 4 grande e 5 média do Sanduba */
   size(n = 1) {
     const wasB = Boolean(SIZES[this.currentSize]?.fontB);
     const { gs = 0x00, fontB = false } = SIZES[n] || {};
@@ -103,7 +103,8 @@ export class Receipt {
 
   line(text = '') {
     const width = this.fits();
-    for (const chunk of wrap(String(text), width)) {
+    const split = SIZES[this.currentSize]?.tidy ? wrapTidy : wrap;
+    for (const chunk of split(String(text), width)) {
       this.bytes.push(...encodeCp850(chunk), 0x0a);
       this.textLines.push(this.formatForText(chunk, width));
       // Para a prévia em imagem (tools): como a linha sai no papel
@@ -251,6 +252,18 @@ export class Receipt {
   toText() {
     return this.textLines.join('\n');
   }
+}
+
+const NBSP = String.fromCharCode(0xa0);
+/** Como o wrap, mas sem separar "R$ 9,00", "350 ml" e "1/3 Sabor", e mantendo o recuo nas linhas seguintes. */
+export function wrapTidy(text, width) {
+  if (text.length <= width) return [text];
+  const lead = ' '.repeat(Math.min(text.length - text.trimStart().length, Math.floor(width / 3)));
+  const body = text.trim()
+    .replace(/(R\$) (?=\d)/g, `$1${NBSP}`)
+    .replace(/(\d\/\d) /g, `$1${NBSP}`)
+    .replace(/(\d) (?=(?:ml|l|g|kg|cm|un)(?![\p{L}\d]))/giu, `$1${NBSP}`);
+  return wrap(body, width - lead.length).map((line) => lead + line.replaceAll(NBSP, ' '));
 }
 
 /** Quebra texto em linhas respeitando palavras. */

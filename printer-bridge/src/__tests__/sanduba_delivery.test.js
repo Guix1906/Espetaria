@@ -46,7 +46,7 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('dinheiro: mostra quanto cobrar e o troco', () => {
     const t = text(summary({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 50 }));
     expect(t).toContain('COBRAR R$ 44,00');
-    expect(t).toContain('Troco para R$ 50,00: levar R$ 6,00');
+    expect(t).toMatch(/Troco para R\$ 50,00: levar\s+R\$ 6,00/);
     expect(t).not.toContain('NÃO COBRAR');
   });
 

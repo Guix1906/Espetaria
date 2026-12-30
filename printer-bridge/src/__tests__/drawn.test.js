@@ -4,7 +4,7 @@ import { DrawnReceipt, MAX_BLOCK, drawable } from '../drawn.js';
 import { buildTicket } from '../tickets.js';
 import { pickSourceFiles } from '../../updater.js';
 
-const sanduba = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48' }), templates: null, deliveryEta: '40–55 min', city: 'LAGO DA PEDRA - MA' };
+const sanduba = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', RESTAURANT_NAME: 'Sanduba do Del', PAPER_COLUMNS: '48', TICKET_FONT: 'roboto' }), templates: null, deliveryEta: '40–55 min', city: 'LAGO DA PEDRA - MA' };
 const items = [{ name: 'Texas (+ Bacon, 2x Ovo)', quantity: 1, unit_price: 44, doneness: 'AO_PONTO', notes: 'sem cebola' }, { name: 'Pizza Família: Maria Bonita + Lampião + Churrasco', quantity: 1, unit_price: 95 }];
 const delivery = { customer_name: 'Cliente Teste', phone: '99900000000', address_street: 'Rua A', address_number: '98', address_neighborhood: 'Centro', notes: 'Campainha quebrada', payment_method: 'DINHEIRO', cash_change_for: 200, subtotal: 139, delivery_fee: 5, total: 144, created_at: '2026-12-29T23:12:00Z' };
 const base = { sector: 'KITCHEN', order_number: 1248, created_at: '2026-12-29T23:12:00Z', items };
@@ -40,7 +40,7 @@ function readPaper(buffer) {
   return out;
 }
 
-describe('cupom do Sanduba desenhado em Roboto Mono (29/12)', () => {
+describe('cupom do Sanduba desenhado em Roboto Mono (29/12; desligado desde 30/12)', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each(Object.entries(jobs))('%s: só comandos válidos, dentro do papel, com um corte', (name, job) => {
@@ -85,9 +85,11 @@ describe('cupom do Sanduba desenhado em Roboto Mono (29/12)', () => {
     expect(receipt.toText()).toContain('PEDIDO 1248');
   });
 
-  it('TICKET_FONT=impressora volta para a letra antiga; Sabor da Carne nunca é desenhada', () => {
-    const old = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', TICKET_FONT: 'impressora' }), templates: null };
-    expect(buildTicket(jobs.mesa, old)).not.toBeInstanceOf(DrawnReceipt);
+  it('sem pedir a Roboto, sai a letra da impressora; Sabor da Carne nunca é desenhada', () => {
+    for (const font of [undefined, '', 'impressora']) {
+      const normal = { ...loadConfig({ LOGO_FILE: 'assets/logo-sanduba.bin', TICKET_FONT: font }), templates: null };
+      expect(buildTicket(jobs.mesa, normal)).not.toBeInstanceOf(DrawnReceipt);
+    }
     const sabor = { ...loadConfig({ RESTAURANT_NAME: 'Espetaria Sabor da Carne' }), templates: null };
     for (const job of Object.values(jobs)) expect(buildTicket(job, sabor)).not.toBeInstanceOf(DrawnReceipt);
   });
