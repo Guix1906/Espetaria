@@ -95,7 +95,8 @@ const HELP: [string, string][] = [
   ['Pedido novo', 'Assim que o cliente pede, ele aparece em Entregas, em "Em preparo", e o celular avisa. Deixe esta página aberta para ouvir.'],
   ['Pedido pronto', 'Quando a loja libera, ele sobe para "Prontas para sair", já marcado.'],
   ['Hora de sair', 'Confira a sacola e toque em "Sair". Pode levar vários de uma vez: a ordem começa pela casa mais perto.'],
-  ['O cliente te vê', 'A partir daí, a sua moto anda no mapa do celular do cliente. Cada um só vê na vez dele.'],
+  ['Siga a rota', 'O mapa abre com o caminho pelas ruas e avisa a próxima virada. Se você entrar em outra rua, ele refaz o caminho sozinho.'],
+  ['O cliente te vê','A partir daí, a sua moto anda no mapa do celular do cliente. Cada um só vê na vez dele.'],
   ['Tela acesa', 'Deixe esta página aberta e a tela ligada. Se apagar ou abrir outro aplicativo, a moto para no mapa e volta quando você voltar.'],
   ['Terminou', 'Ao sair da porta, a próxima entrega entra sozinha. Se não trocar, toque em "Entreguei". Quem fecha a venda é a loja.'],
 ];

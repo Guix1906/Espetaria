@@ -4,8 +4,9 @@ import { BRAND } from '../../lib/brand';
 import { createCityMap } from './cityMap';
 import { SHOP, toLatLng, toPoint, type LatLng, type Point } from './cityGraph';
 import { CourierMotion } from './courierMotion';
+import { guideFor, type Guide } from './routeGuide';
 
-export interface CourierInfo { /** Metros pelas ruas; null = sem casa para medir. */ remaining: number | null; /** Casa não marcada: medido até o meio da rua. */ approximate: boolean; street: string }
+export interface CourierInfo { /** Metros pelas ruas; null = sem casa para medir. */ remaining: number | null; /** Casa não marcada: medido até o meio da rua. */ approximate: boolean; street: string; /** Próxima virada (só na tela do motoboy). */ guide: Guide | null }
 type View = 'auto' | 'near' | 'free';
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
   streetHint?: string;
   onInfo: (info: CourierInfo) => void;
   onFail?: () => void;
-  /** Tela do motoboy: começa seguindo a moto. */
+  /** Tela do motoboy: avisa a próxima virada e a moto anda colada no GPS. Abre na rota inteira, como o mapa do cliente. */
   follow?: boolean;
   /** Sem posição ainda, mas acabou de sair: a moto fica parada na loja, no lugar da logo (pedido do dono, 27/12). */
   atShop?: boolean;
@@ -32,7 +33,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Mapa com a moto andando de verdade: desliza entre uma leitura do GPS e outra e enquadra sozinho a moto e a casa. */
 export function CourierMap({ position, seenAt, home, streetHint, onInfo, onFail, follow = false, atShop = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View>(follow ? 'near' : 'auto');
+  const [view, setView] = useState<View>('auto');
   const [ready, setReady] = useState(false);
   const waiting = !position;
   const live = useRef({ view, onInfo, onFail, approximate: false, jump: true, waiting, atShop, touching: false });
@@ -45,7 +46,7 @@ export function CourierMap({ position, seenAt, home, streetHint, onInfo, onFail,
     let alive = true, frame = 0, dispose = () => {};
     void createCityMap(box.current!).then(({ map, graph, M }) => {
       if (!alive) { map.remove(); return; }
-      const ride = new CourierMotion(graph);
+      const ride = new CourierMotion(graph, follow ? 2 : undefined);
       motion.current = ride;
       const marker = (el: HTMLElement, anchor: 'center' | 'bottom', offset: [number, number] = [0, 0]) => new M.Marker({ element: el, anchor, offset, subpixelPositioning: true }).setLngLat([SHOP.lng, SHOP.lat]);
       const shop = marker(element('cm-shop', `<img alt="${BRAND.name}" src="${BRAND.logo}">`), 'center');
@@ -62,6 +63,9 @@ export function CourierMap({ position, seenAt, home, streetHint, onInfo, onFail,
       // Enquadramento "ver o caminho": o mapa fica parado e só a moto anda (leve); ele se ajeita quando o trecho muda bastante
       let kept: { lng: number; lat: number; zoom: number } | null = null;
       let before = performance.now(), drawn = 0, told = 0, shown: boolean | null = null, spriteAt = -1, routeNames = '', lineKey = '';
+      // A virada só é recalculada quando a rota muda (leitura nova do GPS), não a cada quadro
+      let guideKey: unknown[] = [], guide: Guide | null = null;
+      const guideOf = (route: CourierMotion['route'], approximate: boolean) => { if (guideKey[0] !== route || guideKey[1] !== approximate) { guideKey = [route, approximate]; guide = guideFor(route, approximate); } return guide; };
       const loop = (now: number) => {
         frame = requestAnimationFrame(loop);
         // Tela de 90 ou 120 Hz: 60 quadros por segundo bastam
@@ -113,7 +117,8 @@ export function CourierMap({ position, seenAt, home, streetHint, onInfo, onFail,
         live.current.jump = false;
         if (now - told > 300) {
           told = now;
-          live.current.onInfo({ remaining: ride.remaining, approximate: live.current.approximate, street: ride.street });
+          // Motoboy: o que falta conta da leitura de agora, igual à virada; cliente: conta de onde a moto aparece
+          live.current.onInfo({ remaining: follow ? ride.route?.length ?? null : ride.remaining, approximate: live.current.approximate, street: ride.street, guide: follow ? guideOf(ride.route, live.current.approximate) : null });
           // Nome das ruas do caminho fica ao lado da linha vermelha, não em cima dela
           const list = ride.streets, key = list.join('|');
           if (key !== routeNames) { routeNames = key; const on = ['in', ['get', 'n'], ['literal', list]]; map.setFilter('nomes', ['all', ['has', 'n'], ['!', on]] as never); map.setFilter('nomesRota', ['all', ['has', 'n'], on] as never); }

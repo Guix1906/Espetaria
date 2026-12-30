@@ -129,3 +129,16 @@
 .cm-nav i { position: absolute; top: 8px; left: calc(50% + 8px); display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--sd-gold); color: var(--sd-ink); font-size: 13px; font-style: normal; font-weight: 800; }
 @media (max-height: 620px) and (max-width: 819px) { .sdel .cm-stage .cm-view:not(:disabled) { padding: 0 13px; } }
 @media (max-width: 350px) { .cm-tiles dd { font-size: 29px; } .cm-tiles .cm-range { font-size: 17px; } .cm-order { display: none; } }
+/* rota do entregador (30/12): próxima virada em cima do mapa, falta e previsão embaixo */
+.cm-turn { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 10px 16px; border-radius: 18px; background: var(--sd-wine); color: var(--sd-ivory); box-shadow: 0 3px 14px rgb(43 7 13 / .38); }
+.cm-turn svg { width: 38px; height: 38px; flex: none; color: var(--sd-gold); stroke-width: 2.6; }
+.cm-turn div { display: grid; min-width: 0; }
+.cm-turn b { font-size: 22px; font-weight: 800; line-height: 1.15; color: var(--sd-gold); }
+.cm-turn span { font-size: 17px; font-weight: 700; line-height: 1.25; }
+.cm-driver .cm-credit { top: auto; bottom: 88px; }
+.cm-gps { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; color: var(--sd-soft); }
+.cm-foot > .cm-gps:first-child { margin-bottom: 0; }
+.cm-gps i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: #2fbf66; }
+.cm-gps.is-off i { background: #f08a3c; }
+.cm-driver .cm-panel { padding: 16px 20px max(18px, env(safe-area-inset-bottom)); }
+.cm-driver .cm-panel .cm-tiles { margin: 10px 0 16px; }

@@ -11,10 +11,11 @@ import { SHOP, toLatLng, toPoint, type CityGraph, type Point } from './cityGraph
 import { testRide, tripOrder } from './courierTrip';
 import { driverCall, saveDriverName, savedDriverName, usePositionSender, type DriverDelivery } from './courierApi';
 import { saveDriverKey } from './courierInstall';
-import { distanceText } from './courierMotion';
+import { distanceText, minutesFor } from './courierMotion';
 import { InstallHint } from './InstallHint';
 import { alertNewOrder, newIds, unlockSound } from './driverAlert';
 import { bagText, type DoneDelivery } from './driverMoney';
+import { RouteCard } from './RouteCard';
 import { BagItems, ChargeTag, DeliveryActions, DoneTab, GpsStep, HelpTab, useGpsReady } from './DriverParts';
 
 type Gps = 'off' | 'waiting' | 'on' | 'denied' | 'failed';
@@ -170,12 +171,16 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
         <>
           {!mapFailed && (
             <div className="cm-stage">
-              {position ? <CourierMap follow position={position} home={dest} streetHint={going.street} onInfo={setInfo} onFail={() => setMapFailed(true)} /> : <p className="cm-wait" role="status">{gps === 'denied' ? 'Libere a localização para aparecer no mapa.' : 'Procurando o GPS...'}</p>}
-              <div className="cm-top"><span className={`cm-live ${gps !== 'on' || offline || stale ? 'is-off' : ''}`} role="status"><i aria-hidden="true" />{status}</span></div>
+              {/* A rota aparece no toque em "Sair", contada da loja; o GPS assume quando responder (pedido do dono, 30/12) */}
+              <CourierMap follow position={position} home={dest} streetHint={going.street} onInfo={setInfo} onFail={() => setMapFailed(true)} />
+              <div className="cm-top"><RouteCard info={info} live={!!position} denied={gps === 'denied'} /></div>
             </div>
           )}
-          <div className="cm-foot">
-            <div className="cm-address"><span className="cm-tag">Pedido {going.order_number}, {going.customer}{left && ` · ${info!.approximate ? 'cerca de ' : ''}${left.value} ${left.unit}`}</span>{address(going)}</div>
+          <div className={`cm-foot ${mapFailed ? '' : 'cm-panel'}`}>
+            {mapFailed && <p className="sd-err" role="alert">O mapa não abriu neste celular. Use o botão Caminho para ir pelo Google Maps.</p>}
+            <p className={`cm-gps ${gps !== 'on' || offline || stale ? 'is-off' : ''}`} role="status"><i aria-hidden="true" />{status}</p>
+            {left && <dl className="cm-tiles"><div><dt>Falta</dt><dd>{info!.approximate && '~'}{left.value} <small>{left.unit}</small></dd></div><div><dt>Chega em</dt><dd>{info!.approximate && '~'}{minutesFor(info!.remaining!)} <small>min</small></dd></div></dl>}
+            <div className="cm-address"><span className="cm-tag">Pedido {going.order_number}, {going.customer}</span>{address(going)}</div>
             <ChargeTag d={going} />
             <DeliveryActions d={going} />
             <BagItems d={going} />

@@ -40,7 +40,8 @@ export class CourierMotion {
   /** Vira true quando a moto é posta direto num lugar novo (primeira leitura ou volta depois de muito tempo sem sinal). */
   jumped = false;
 
-  constructor(private graph: CityGraph) {}
+  /** `buffer`: a tela do motoboy recebe o próprio GPS sem atraso e pode andar mais colada nele. */
+  constructor(private graph: CityGraph, private buffer = BUFFER) {}
 
   setHome(point: Point | null) {
     this.home = point && { snap: this.graph.snap(point, 200), point };
@@ -103,7 +104,7 @@ export class CourierMotion {
     if (!this.lead) return;
     const left = this.lead.length - this.s;
     // Ritmo constante; só ajusta de leve para manter a folga, e freia macio quando o caminho acaba
-    const ahead = this.cruise > 0.5 ? left / this.cruise : 0, trim = Math.max(0.75, Math.min(1.5, 1 + (ahead - BUFFER) * 0.07));
+    const ahead = this.cruise > 0.5 ? left / this.cruise : 0, trim = Math.max(0.75, Math.min(1.5, 1 + (ahead - this.buffer) * 0.07));
     const want = Math.min(this.cruise > 0.5 ? this.cruise * (ahead > 16 ? ahead / 8 : trim) : left / 4, left / 0.9);
     this.speed += (want - this.speed) * (1 - Math.exp(-dt * (want < this.speed ? 2.6 : 1.1)));
     this.s = Math.min(this.lead.length, this.s + Math.max(0, this.speed) * dt);
@@ -131,6 +132,8 @@ export class CourierMotion {
     const { point, index } = along(this.lead, this.s);
     return [point, ...this.lead.points.slice(index + 1), ...(this.rest?.points.slice(1) ?? [])];
   }
+  /** Caminho da última leitura do GPS até a casa (refeito a cada leitura): é dele que sai o "vire à direita". */
+  get route(): Path | null { return this.rest; }
   /** Metros até a casa pelas ruas; null = sem casa para medir. */
   get remaining(): number | null { return this.lead && this.rest ? this.lead.length - this.s + this.rest.length : null; }
 }
