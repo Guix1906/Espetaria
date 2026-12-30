@@ -35,6 +35,11 @@ export function drawable(text) {
 const SMALLER = [6, 2, 4, 5, 1];
 const INDENT = 9; // pontos por espaço no começo da linha
 const PAD = 8; // folga lateral do texto em fundo preto
+/**
+ * Maior bloco de imagem, em bytes: o mesmo da logo (23 x 128), que sempre saiu na impressora do Sanduba. Em 29/12 os
+ * primeiros cupons foram em blocos de até 9 KB e o papel não saiu, com o Windows dizendo que imprimiu.
+ */
+export const MAX_BLOCK = 23 * 128;
 
 export class DrawnReceipt extends Receipt {
   constructor(columns = 48) {
@@ -185,17 +190,26 @@ export class DrawnReceipt extends Receipt {
     return this;
   }
 
-  /** Manda o que já foi desenhado, em faixas de até 128 linhas, cortadas onde não há letra (a impressora pode parar entre elas). */
+  /**
+   * Manda o que já foi desenhado em blocos pequenos (MAX_BLOCK), só até onde há tinta, e cortados de preferência
+   * onde não há letra, porque a impressora pode parar entre eles.
+   */
   flush() {
     if (!this.rows.length) return this;
-    const { rows, rowBytes } = this;
-    const blank = (row) => row.every((b) => b === 0);
+    const { rows } = this;
+    const inked = rows.map((row) => { let n = row.length; while (n > 0 && row[n - 1] === 0) n--; return n; });
     this.bytes.push(0x1b, 0x61, 0);
     for (let y = 0; y < rows.length;) {
-      let end = Math.min(rows.length, y + 128);
-      if (end < rows.length) for (let cut = end; cut > y + 40; cut--) if (blank(rows[cut - 1])) { end = cut; break; }
-      this.bytes.push(0x1d, 0x76, 0x30, 0, rowBytes & 0xff, rowBytes >> 8, (end - y) & 0xff, (end - y) >> 8);
-      for (; y < end; y++) for (const b of rows[y]) this.bytes.push(b);
+      let end = y; let width = 1;
+      while (end < rows.length && end - y < 128) {
+        const next = Math.max(width, inked[end]);
+        if (next * (end - y + 1) > MAX_BLOCK) break;
+        width = next; end++;
+      }
+      if (end < rows.length) for (let cut = end; cut > y + 8; cut--) if (inked[cut - 1] === 0) { end = cut; break; }
+      width = Math.max(1, ...inked.slice(y, end));
+      this.bytes.push(0x1d, 0x76, 0x30, 0, width & 0xff, width >> 8, (end - y) & 0xff, (end - y) >> 8);
+      for (; y < end; y++) for (let i = 0; i < width; i++) this.bytes.push(rows[y][i]);
     }
     this.parts.push({ rows });
     this.rows = [];

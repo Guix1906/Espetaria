@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../config.js';
-import { DrawnReceipt, drawable } from '../drawn.js';
+import { DrawnReceipt, MAX_BLOCK, drawable } from '../drawn.js';
 import { buildTicket } from '../tickets.js';
 import { pickSourceFiles } from '../../updater.js';
 
@@ -20,7 +20,7 @@ const jobs = {
 
 /** Lê os comandos como a impressora leria; qualquer byte fora de comando seria lixo impresso no papel. */
 function readPaper(buffer) {
-  const out = { bands: [], rows: 0, qr: 0, cuts: 0 };
+  const out = { bands: [], lines: [], rows: 0, qr: 0, cuts: 0 };
   for (let i = 0; i < buffer.length;) {
     const [a, b] = [buffer[i], buffer[i + 1]];
     if (a === 0x1b && b === 0x40) i += 2;
@@ -28,7 +28,9 @@ function readPaper(buffer) {
     else if (a === 0x1b && b === 0x28 && buffer[i + 2] === 0x41) i += 9;
     else if (a === 0x1d && b === 0x76 && buffer[i + 2] === 0x30) {
       const width = buffer.readUInt16LE(i + 4); const height = buffer.readUInt16LE(i + 6);
-      out.bands.push({ width, height }); out.rows += height; i += 8 + width * height;
+      out.bands.push({ width, height }); out.rows += height;
+      for (let y = 0; y < height; y++) out.lines.push(Buffer.concat([buffer.subarray(i + 8 + y * width, i + 8 + (y + 1) * width), Buffer.alloc(72 - width)]));
+      i += 8 + width * height;
     } else if (a === 0x1d && b === 0x28 && buffer[i + 2] === 0x6b) { if (buffer[i + 6] === 0x51) out.qr++; i += 5 + buffer.readUInt16LE(i + 3); }
     else if (a === 0x1d && b === 0x56) { out.cuts++; i += 4; }
     else if (a === 0x0a) i += 1;
@@ -47,7 +49,9 @@ describe('cupom do Sanduba desenhado em Roboto Mono (29/12)', () => {
     const paper = readPaper(receipt.toBuffer());
     expect(paper.cuts).toBe(1);
     expect(paper.qr).toBe(name === 'entrega' ? 1 : 0);
-    for (const band of paper.bands) { expect(band.width).toBe(72); expect(band.height).toBeLessThanOrEqual(128); }
+    // Blocos do tamanho da logo, que essa impressora aceita; juntos, dão exatamente o desenho
+    for (const band of paper.bands) { expect(band.width).toBeLessThanOrEqual(72); expect(band.height).toBeLessThanOrEqual(128); expect(band.width * band.height).toBeLessThanOrEqual(MAX_BLOCK); }
+    expect(Buffer.concat(paper.lines).equals(Buffer.concat(receipt.parts.flatMap((part) => part.rows ?? [])))).toBe(true);
     expect(paper.rows).toBeGreaterThan(300);
     expect(paper.rows).toBeLessThan(2400);
     // Pedir os bytes de novo (repetição da impressão) dá o mesmo papel
@@ -61,7 +65,7 @@ describe('cupom do Sanduba desenhado em Roboto Mono (29/12)', () => {
 
   it('papel de 58 mm: a faixa DELIVERY diminui e nada passa da largura', () => {
     const paper = readPaper(buildTicket(jobs.entrega, { ...sanduba, paperColumns: 32 }).toBuffer());
-    expect(paper.bands.every((band) => band.width === 48)).toBe(true);
+    expect(paper.bands.every((band) => band.width <= 48)).toBe(true);
   });
 
   it('emoji, acento avulso e palavra enorme não quebram o cupom', () => {
