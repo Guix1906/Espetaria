@@ -279,14 +279,16 @@ export function hasDrink(job) {
 /**
  * CUPONS DO SANDUBA, versão definitiva (pedido do dono, 30/12): UMA letra só, a normal da impressora, em todos os cupons.
  * Nada de r.size() daqui até brandedBillTicket: letras de tamanhos diferentes saíam coladas umas nas outras no papel.
- * Única exceção: a faixa do topo dos nomes em BIG_BAND, com uma linha vazia antes para não encostar em nada.
+ * Única exceção: a faixa do topo (topBand), que diz de onde é o pedido.
  * O destaque vem só de negrito, faixa preta e linha separando. Todos têm a mesma ordem: faixa (de onde é o pedido),
  * número e hora, quem pediu, itens, valores.
  */
 const strip = (r, text) => r.banner(text, { size: 1 });
-/** Nomes que saem no dobro do tamanho, para reconhecer o papel de longe (DELIVERY: pedido do dono, 30/12). */
-const BIG_BAND = /^DELIVERY$/;
-const topBand = (r, text) => (BIG_BAND.test(text) && text.length <= r.fits(4) ? r.feed(1).banner(text, { size: 4 }) : strip(r, text));
+/**
+ * Faixa do topo em tamanho médio, para quem enxerga mal (pedido do dono, 30/12: "nem tão grande, nem pequeno"). O tamanho 5
+ * tem a altura exata de uma linha da impressora (34 pontos), e a linha vazia antes separa da logo: não encosta em nada.
+ */
+const topBand = (r, text) => (text.length <= r.fits(5) ? r.feed(1).banner(text, { size: 5 }) : strip(r, text));
 /** Texto com quebra que não parte "R$ 9,00" nem "350 ml" e mantém o recuo. */
 function say(r, text) {
   for (const line of wrapTidy(String(text ?? ''), r.fits())) r.line(line);
@@ -394,7 +396,7 @@ function splitTotal(text) {
 /** Cancelamento: de onde é, o que não preparar e o motivo. */
 export function brandedCancelTicket(r, job, config) {
   brandTop(r, job, config);
-  topBand(r, `CANCELADO - ${placeOf(job).replace(' NA LOJA', '').replace('CONSUMO ', '')}`);
+  topBand(r, `CANCELADO - ${placeOf(job)}`);
   orderLine(r, `PEDIDO ${job.order_number}`, job.created_at);
   const name = job.delivery?.customer_name || job.customer_name;
   if (job.origin === 'DELIVERY' || isLocalTableJob(job)) field(r, 'CLIENTE', name, { bold: true });
