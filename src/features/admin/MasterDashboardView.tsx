@@ -10,7 +10,7 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { DeliveryOrder } from '../../types/domain';
 import { OrdersBoard } from '../orders/OrdersBoard';
 import { ShiftCloseModal } from './ShiftCloseModal';
-import { LossesPanel, TopProductsPanel } from './ShiftPanels';
+import { LossesPanel } from './ShiftPanels';
 import { StockSnapshot } from './StockSnapshot';
 import { useDashboard } from './useDashboard';
 
@@ -21,7 +21,7 @@ interface MasterDashboardViewProps {
 
 /**
  * Sabor da Carne: só o quadro (pedido do dono, 27/12). Avisos ficam no topo (ShiftAlerts), números e mais pedidos em
- * Relatórios → Turno agora, bloquear/liberar em Estoque. Sanduba: estoque e mais pedidos embaixo do quadro; a faixa "Precisa de você agora" saiu a pedido do dono (29/12).
+ * Relatórios → Turno agora, bloquear/liberar em Estoque. Sanduba: o quadro vai até o fim da tela; estoque e perdas só aparecem embaixo quando existem. "Precisa de você agora" e "Mais pedidos no turno" saíram a pedido do dono (29/12).
  */
 const boardOnly = BRAND.id !== 'pontox';
 
@@ -81,7 +81,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
   ) : null;
 
   return (
-    <div className="page-layout !max-w-none !space-y-2 !p-2.5 !pt-2">
+    <div className={`page-layout !max-w-none !space-y-2 !p-2.5 !pt-2 ${boardOnly ? '' : 'lg:-mb-8'}`}>
       {/* Cabeçalho (layout "Visão Geral Header v3"): no computador as ações sobem para a barra do topo;
           em tela menor ficam aqui, quebrando linha quando faltar espaço */}
       <h1 className="sr-only">Visão geral</h1>
@@ -117,7 +117,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
       />
 
       {!boardOnly && (
-        <div className="!mt-4 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="!mt-4 grid items-start gap-4 empty:hidden md:grid-cols-2 xl:grid-cols-3">
           {/* ESTOQUE DO TURNO / MISE EN PLACE */}
           {currentShift ? (
             <StockSnapshot onOpenStock={onNavigateTab ? () => onNavigateTab('stock') : undefined} />
@@ -147,23 +147,8 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
             </div>
           )}
 
-          <TopProductsPanel products={d.topProducts} />
           <LossesPanel losses={d.losses} />
         </div>
-      )}
-
-      {!boardOnly && onNavigateTab && (
-        <p className="text-xs text-ink-muted">
-          Faturamento, formas de pagamento e resumo do turno ficam em{' '}
-          <button type="button" className="font-semibold text-brand-700 underline underline-offset-2" onClick={() => go('finance')}>
-            Financeiro
-          </button>
-          . Turnos anteriores ficam em{' '}
-          <button type="button" className="font-semibold text-brand-700 underline underline-offset-2" onClick={() => go('reports')}>
-            Relatórios → Turnos
-          </button>
-          .
-        </p>
       )}
 
       <ShiftCloseModal isOpen={isCloseModalOpen} onClose={() => setIsCloseModalOpen(false)} />

@@ -11,7 +11,7 @@ const { FeedbackProvider } = await import('../../../components/ui/FeedbackProvid
 const { useTableStore } = await import('../../../stores/useTableStore');
 const { useStaffNames } = await import('../../../lib/staffNames');
 const { computeDashboard } = await import('../../admin/dashboardMetrics');
-const { OrdersBoard } = await import('../OrdersBoard');
+const { OrdersBoard, fillHeight } = await import('../OrdersBoard');
 const { byTableNeed, servedByBill, withAdditions } = await import('../orderBoard');
 
 const now = Date.now();
@@ -123,6 +123,12 @@ describe('coluna Mesas do quadro', () => {
     };
     expect(ids('pontox')).not.toContain('ready');
     expect(ids('sabor')).toContain('ready');
+  });
+
+  it('Sanduba: as colunas vão até o fim da tela, e em janela baixa não encolhem demais', () => {
+    expect(fillHeight(1080, 205)).toBe(865);
+    expect(fillHeight(768, 204.6)).toBe(553);
+    expect(fillHeight(500, 205)).toBe(416);
   });
 
   it('Sabor da Carne não muda: cada mesa em uma coluna só', () => {

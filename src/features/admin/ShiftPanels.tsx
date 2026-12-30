@@ -1,7 +1,7 @@
 import { PackageCheck, PieChart } from 'lucide-react';
 import type { DashboardData } from './dashboardMetrics';
 
-/** Mais pedidos e perdas do turno: Visão geral do Sanduba e Relatórios → Turno agora da Sabor da Carne. */
+/** Mais pedidos e perdas do turno: Relatórios → Turno agora da Sabor da Carne (as perdas também na Visão geral do Sanduba). */
 export function TopProductsPanel({ products }: { products: DashboardData['topProducts'] }) {
   const top = [...products].sort((a, b) => b.qty - a.qty).slice(0, 8);
   if (top.length === 0) return null;

@@ -1,5 +1,5 @@
 import { ArrowRight, Bike, ChefHat, ChevronRight, Clock3, MapPin, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { StatusTag } from '../../components/ui/StatusTag';
@@ -34,6 +34,30 @@ const hour = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: 
 
 /** Os quadros vão até o fim da tela: desconta só a barra do topo (e a linha da busca em tela menor). */
 const HEIGHT = 'lg:h-[calc(100vh_-_var(--app-topbar-height)_-_8.75rem)] 2xl:h-[calc(100vh_-_var(--app-topbar-height)_-_5.5rem)]';
+
+/**
+ * Sanduba (29/12, pedido do dono): as três colunas vão até embaixo em qualquer monitor. Mede onde o quadro começa em vez
+ * de descontar uma altura fixa, porque o que fica em cima muda (aviso, busca na outra linha, turno fechado).
+ */
+const BOTTOM_GAP = 10;
+const MIN_HEIGHT = 416;
+export const fillHeight = (screenHeight: number, top: number) => Math.max(MIN_HEIGHT, Math.floor(screenHeight - top - BOTTOM_GAP));
+function useFillHeight(on: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number>();
+  const measure = () => {
+    const el = ref.current;
+    if (!on || !el) return;
+    setHeight(window.matchMedia('(min-width: 1024px)').matches ? fillHeight(window.innerHeight, el.getBoundingClientRect().top + window.scrollY) : undefined);
+  };
+  // A cada desenho da tela (pedido novo, relógio) e quando a janela muda de tamanho
+  useEffect(measure);
+  useEffect(() => {
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  return { ref, style: height ? { height, gridTemplateRows: 'minmax(0, 1fr)' } : undefined };
+}
 
 interface CardProps {
   tone: BoardTone;
@@ -120,6 +144,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const canClose = canCloseTabs(useAuthStore((s) => s.currentProfile.role));
   // Sanduba (28/12, pedidos do dono): um cartão por mesa na produção (o que pedir depois entra nele) e a coluna Mesas resumida, com toda mesa aberta
   const sanduba = BRAND.id === 'pontox';
+  const board = useFillHeight(sanduba);
+  const columnHeight = board.style ? 'lg:h-full' : HEIGHT;
   const openTabIds = new Set(openTabs.map((t) => t.id));
   const { names, me } = useStaffNameMap(sanduba ? [...openTabs.map((t) => t.payment_received_by), ...orders.filter((o) => openTabIds.has(o.tab_id)).map((o) => o.created_by)] : []);
   const loaded = useDeliveryStore((s) => s.ordersLoaded);
@@ -296,14 +322,14 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
         )}
       </div>
       {openedOrder && <DeliveryOrderDialog order={openedOrder} onClose={() => setOpened(null)} onDelivery={goDelivery(openedOrder)} />}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <BoardColumn height={HEIGHT} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
+      <div ref={board.ref} style={board.style} className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <BoardColumn height={columnHeight} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
           {production.map((p) => p.card())}
         </BoardColumn>
-        <BoardColumn height={HEIGHT} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
+        <BoardColumn height={columnHeight} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
           {ready.map((o) => orderCard(o, 'ready'))}
         </BoardColumn>
-        <BoardColumn height={HEIGHT} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={sanduba ? summaryRows.length : tableRows.length} empty={term ? 'Nada encontrado aqui.' : sanduba ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
+        <BoardColumn height={columnHeight} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={sanduba ? summaryRows.length : tableRows.length} empty={term ? 'Nada encontrado aqui.' : sanduba ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
           {sanduba ? summaryRows.map(tableSummary) : tableRows.map((r) => tabCard(r, 'neutral'))}
         </BoardColumn>
       </div>
