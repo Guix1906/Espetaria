@@ -3,6 +3,22 @@ import { appStorage } from './storage';
 
 let isReloading = false;
 
+/** Sanduba (29/12, pedido do dono): versão nova entra em segundos. A Sabor da Carne segue no ritmo dela. */
+const IS_FAST = BRAND.id === 'pontox';
+export const checkEveryMs = (fast: boolean) => (fast ? 3000 : 20000);
+
+/** Último campo em que alguém digitou, enquanto o cursor segue nele ou em outro campo do formulário. */
+let typedIn: EventTarget | null = null;
+/**
+ * Alguém escrevendo neste campo? No modo rápido, cursor parado num campo sem nada digitado não conta: a busca
+ * ficava com o cursor depois de usada e segurava a versão nova por 3 minutos.
+ */
+export function isFieldInUse(el: Element | null, typed: EventTarget | null, fast: boolean): boolean {
+  if (!isField(el)) return false;
+  return !fast || Boolean((typed as HTMLInputElement | null)?.value);
+}
+const isField = (el: unknown) => /^(INPUT|TEXTAREA)$/.test((el as Element | null)?.tagName ?? '');
+
 /** Momento ruim para recarregar: janela aberta, digitando, garçom montando pedido ou pedido ainda saindo do aparelho. */
 export function isUserInteracting(): boolean {
   if (typeof document === 'undefined') return false;
@@ -12,9 +28,7 @@ export function isUserInteracting(): boolean {
   // Modal ou gaveta aberta (diálogo na tela)
   const hasModal = Boolean(document.querySelector('dialog[open], [role="dialog"], .dialog-panel'));
   // Usuário digitando em formulário ou observação de pedido
-  const activeEl = document.activeElement;
-  const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
-  return Boolean(hasModal || isTyping);
+  return hasModal || isFieldInUse(document.activeElement, typedIn, IS_FAST);
 }
 
 const MAX_WAIT_MS = 3 * 60000;
@@ -104,7 +118,7 @@ export function initAutoUpdate() {
   const STUCK_MS = 40000;
   /** 4G fraco: enquanto a versão nova ainda está baixando, espera mais antes do plano B. */
   const SLOW_DOWNLOAD_MS = 2 * 60000;
-  const CHECK_MS = 20000;
+  let checking = false;
   /** Versão nova já vista em /version.json (o service worker não diz qual é). */
   let target = '';
 
@@ -212,20 +226,32 @@ export function initAutoUpdate() {
     }
   };
 
-  const checkForUpdates = async () => {
-    if (!navigator.onLine || isReloading) return;
+  const fetchNewWorker = async () => {
+    if (!registrationRef || registrationRef.installing) return;
+    try {
+      await registrationRef.update();
+    } catch {}
+  };
 
-    // 1. Notifica o Service Worker para buscar sw.js novo
-    if (registrationRef) {
-      try {
-        await registrationRef.update();
-      } catch {}
+  const checkForUpdates = async () => {
+    if (!navigator.onLine || isReloading || checking) return;
+    checking = true;
+    try {
+      await compareVersions();
+    } finally {
+      checking = false;
     }
+  };
+
+  const compareVersions = async () => {
+    // 1. Notifica o Service Worker para buscar sw.js novo (no modo rápido, só quando há versão nova: ver abaixo)
+    if (!IS_FAST) await fetchNewWorker();
 
     // 2. Compara com a versão publicada (/version.json)
     const build = currentBuildTime ? await remoteBuild() : null;
     if (!build || build === currentBuildTime) return;
     target = build;
+    if (IS_FAST) await fetchNewWorker();
     // Com a versão antiga guardada no aparelho, recarregar agora só traria ela de volta (21/12: a tela ficava
     // presa). A troca acontece quando a nova termina de baixar (controllerchange); se não acontecer, plano B.
     if (stuckOnOldVersion(build, registrationRef?.installing ? SLOW_DOWNLOAD_MS : STUCK_MS)) triggerReload(true);
@@ -233,7 +259,9 @@ export function initAutoUpdate() {
   };
 
   // Checa o tempo todo com o app aberto (arquivo minúsculo)
-  setInterval(checkForUpdates, CHECK_MS);
+  setInterval(() => void checkForUpdates(), checkEveryMs(IS_FAST));
+  document.addEventListener('input', (event) => { typedIn = event.target; }, true);
+  document.addEventListener('focusout', (event) => { if (!isField(event.relatedTarget)) typedIn = null; }, true);
 
   // Checa imediatamente ao desbloquear o celular / voltar para a aba
   document.addEventListener('visibilitychange', () => {

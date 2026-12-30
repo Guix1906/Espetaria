@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { isUserInteracting, nextAttempt } = await import('../pwaUpdate');
+const { checkEveryMs, isFieldInUse, isUserInteracting, nextAttempt } = await import('../pwaUpdate');
 const { appStorage } = await import('../storage');
 
 const screen = (found: string[], active: string | null = null) => vi.stubGlobal('document', {
@@ -21,6 +21,26 @@ describe('atualização automática espera a hora certa', () => {
     screen([]);
     appStorage.setItem('ponto_pedidos_a_enviar', '[{"id":"o1"}]');
     expect(isUserInteracting()).toBe(true);
+  });
+});
+
+describe('Sanduba: versão nova entra em segundos', () => {
+  const field = (value: string, tagName = 'INPUT') => ({ tagName, value }) as unknown as Element;
+  it('confere a cada 3 s; a Sabor da Carne segue em 20 s', () => {
+    expect(checkEveryMs(true)).toBe(3000);
+    expect(checkEveryMs(false)).toBe(20000);
+  });
+  it('cursor parado num campo não segura a troca; quem está escrevendo segura', () => {
+    const search = field(''); const note = field('sem cebola', 'TEXTAREA');
+    expect(isFieldInUse(search, null, true)).toBe(false);
+    expect(isFieldInUse(note, null, true)).toBe(false);
+    expect(isFieldInUse(note, note, true)).toBe(true);
+    expect(isFieldInUse(search, note, true)).toBe(true); // digitou num campo e passou para o próximo
+    expect(isFieldInUse(search, search, true)).toBe(false);
+    expect(isFieldInUse(field('', 'BUTTON'), note, true)).toBe(false);
+  });
+  it('na Sabor da Carne qualquer campo com o cursor continua segurando', () => {
+    expect(isFieldInUse(field(''), null, false)).toBe(true);
   });
 });
 
