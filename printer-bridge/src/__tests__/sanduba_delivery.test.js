@@ -19,42 +19,42 @@ const widest = (receipt) => Math.max(...receipt.styled.map((l) => (l.text || '')
 describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('traz tudo na ordem em que o motoboy usa', () => {
     const t = text(summary({ address_complement: 'Casa azul', notes: 'Campainha quebrada' }));
-    const parts = ['[ LOGO ]', 'DELIVERY', 'PEDIDO 1002', 'Entregar entre 21:24 e 21:39', 'Pedido feito em', 'CLIENTE', 'Cliente Teste', '(99) 9 0000-0000', 'ENDEREÇO', 'Rua A, 98', 'Bairro: Centro',
-      'Complemento: Casa azul', 'Referência: ao lado da praça', 'OBS: Campainha quebrada', 'JÁ PAGO - NÃO COBRAR', 'ITENS DO PEDIDO', '1x Quarteirola', '34,00', 'OBS: SEM CEBOLA', '1x Jesus 350 ml', 'LEVAR BEBIDA',
-      'Produtos', 'Entrega', 'TOTAL', 'R$ 44,00', 'Pago com', 'PIX', '[ QR CODE ]'];
+    const parts = ['[ LOGO ]', 'DELIVERY', 'PEDIDO 1002', '21/12 20:44', 'ENTREGAR', 'entre 21:24 e 21:39', 'CLIENTE', 'Cliente Teste', '(99) 9 0000-0000', 'ENDEREÇO', 'Rua A, 98', 'BAIRRO', 'Centro',
+      'COMPLEMENTO', 'Casa azul', 'REFERÊNCIA', 'ao lado da praça', 'RECADO: Campainha quebrada', 'ITENS DO PEDIDO', '1x QUARTEIROLA', '34,00', 'OBS: SEM CEBOLA', '1x JESUS 350 ML', 'QUANTIDADE DE ITENS', 'LEVAR BEBIDA',
+      'Produtos', 'Entrega', 'TOTAL', 'R$ 44,00', 'Pago com', 'PIX', 'JÁ PAGO - NÃO COBRAR', '[ QR CODE ]'];
     let at = -1;
     for (const part of parts) { const next = t.indexOf(part, at + 1); expect(next, part).toBeGreaterThan(at); at = next; }
   });
 
   it('cupom único: ponto, adicionais, sabores e observação tão destacados quanto no papel da cozinha', () => {
     const list = [{ name: 'Texas (+ Bacon)', quantity: 1, unit_price: 36, doneness: 'AO_PONTO', notes: 'NOVO - sem cebola' }, { name: 'Pizza Grande: Lampião + Churrasco', quantity: 1, unit_price: 80 }];
-    const details = (job) => buildTicket({ ...job, items: list }, sanduba).styled.filter((l) => /BACON|PONTO:|OBS:|Lampião|Churrasco/.test(l.text || '')).map((l) => [l.text.trim(), l.size, l.bold, l.invert]);
+    const details = (job) => buildTicket({ ...job, items: list }, sanduba).styled.filter((l) => /Bacon|PONTO:|OBS:|Lampião|Churrasco/.test(l.text || '')).map((l) => [l.text.trim(), l.size, l.bold, l.invert]);
     expect(details(summary())).toHaveLength(5);
     expect(details(summary())).toEqual(details(order()));
-    expect(text({ ...summary(), items: list })).toMatch(/1x Texas\s+36,00/);
+    expect(text({ ...summary(), items: list })).toMatch(/1x TEXAS +36,00/);
   });
 
   it('adicionais: um por linha, sem sujar o nome do lanche', () => {
     const withExtras = [{ name: 'Texas (+ Bacon, 2x Ovo)', quantity: 1, unit_price: 44, doneness: 'AO_PONTO' }];
     const kitchen = text({ ...order(), items: withExtras });
-    expect(kitchen).toMatch(/1x Texas\n\s+\+ BACON\n\s+\+ 2X OVO\n\s+PONTO: /);
+    expect(kitchen).toMatch(/1x TEXAS\n +\+ Bacon\n +\+ 2x Ovo\n +PONTO: /);
     const customerTicket = text({ ...summary(), items: withExtras });
-    expect(customerTicket).toMatch(/1x Texas\s+44,00\n\s+\+ BACON\n\s+\+ 2X OVO/);
+    expect(customerTicket).toMatch(/1x TEXAS +44,00\n +\+ Bacon\n +\+ 2x Ovo/);
     expect(kitchen + customerTicket).not.toContain('(+');
     // Parênteses do próprio nome do produto continuam
-    expect(text({ ...order(), items: [{ name: 'Picanha na Chapa 2 pessoas (350 g)', quantity: 1 }] })).toContain('(350 g)');
+    expect(text({ ...order(), items: [{ name: 'Picanha na Chapa 2 pessoas (350 g)', quantity: 1 }] })).toContain('(350 G)');
   });
 
   it('via do motoboy é igual à conferência, com o nome dele', () => {
     const driver = text({ ...summary({ driver_name: 'Carlos' }), kind: 'DRIVER' });
-    expect(driver).toContain('Motoboy: Carlos');
-    expect(driver.replace(/^.*Motoboy: Carlos\n/m, '')).toBe(text(summary()));
+    expect(driver).toMatch(/^MOTOBOY: +Carlos$/m);
+    expect(driver.replace(/^MOTOBOY: +Carlos\n/m, '')).toBe(text(summary()));
   });
 
   it('dinheiro: mostra quanto cobrar e o troco', () => {
     const t = text(summary({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 50 }));
     expect(t).toContain('COBRAR R$ 44,00');
-    expect(t).toMatch(/Troco para R\$ 50,00: levar\s+R\$ 6,00/);
+    expect(t).toMatch(/Troco para +R\$ 50,00\nLEVAR DE TROCO +R\$ 6,00\n/);
     expect(t).not.toContain('NÃO COBRAR');
   });
 
@@ -67,7 +67,7 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('retirada e consumo local não mostram endereço, taxa nem mapa', () => {
     const t = text(summary({}, 'PICKUP'));
     expect(t).toContain('RETIRADA NA LOJA');
-    expect(t).toContain('Pronto entre 21:14 e 21:24');
+    expect(t).toMatch(/^PRONTO: +entre 21:14 e 21:24$/m);
     expect(t).toContain('TEM BEBIDA');
     expect(t).not.toMatch(/Rua A|QR CODE|Entrega /);
     expect(text(summary({ notes: 'CONSUMIR NO LOCAL' }, 'PICKUP'))).not.toMatch(/CONSUMIR NO LOCAL|RETIRADA/);
@@ -83,7 +83,7 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('nome de item comprido não empurra o preço para fora', () => {
     const long = { ...summary(), items: [{ name: 'Porção de Batata com Cheddar e Bacon Extra Grande da Casa', quantity: 2, unit_price: 35 }] };
     expect(widest(buildTicket(long, sanduba))).toBeLessThanOrEqual(576);
-    expect(text(long)).toMatch(/^2x Porção de Batata.* 70,00$/m); // o preço não cai sozinho na linha de baixo
+    expect(text(long)).toMatch(/^2x PORÇÃO DE BATATA.* 70,00$/m); // o preço não cai sozinho na linha de baixo
   });
 });
 
@@ -93,18 +93,26 @@ describe('cupom da cozinha no Sanduba', () => {
 
   it('total da mesa sai por último, e o topo fica só com o garçom', () => {
     const mesa = text(table({ payload: { waiter: 'Lucas\nVALOR TOTAL R$ 136,00' } }));
-    expect(mesa).toContain('Garçom: Lucas');
+    expect(mesa).toMatch(/^GARÇOM: +Lucas$/m);
     expect(mesa).not.toContain('VALOR TOTAL');
-    expect(mesa).toMatch(/Quantidade de itens +3\n-+\nTOTAL DA MESA +R\$ 136,00\n/);
+    expect(mesa).toMatch(/QUANTIDADE DE ITENS +3\nTOTAL DA MESA +R\$ 136,00\n/);
     const local = text(table({ table_number: 901, customer_name: 'Ana Teste\nVALOR TOTAL R$ 20,00', payload: {} }));
-    expect(local.indexOf('Ana Teste')).toBeLessThan(local.indexOf('Texas'));
-    expect(local).toMatch(/Quantidade de itens +3\n-+\nTOTAL +R\$ 20,00\n/);
+    expect(local.indexOf('Ana Teste')).toBeLessThan(local.indexOf('TEXAS'));
+    expect(local).toMatch(/QUANTIDADE DE ITENS +3\nTOTAL +R\$ 20,00\n/);
     expect(text(table())).not.toContain('TOTAL');
   });
+  it('mesa que pediu de novo: separa o que preparar do que a cozinha já recebeu', () => {
+    const t = text(table({ items: [{ name: 'Suco', quantity: 1 }, { name: 'Texas', quantity: 1, notes: 'JÁ PEDIDO ANTES - sem cebola' }, { name: 'Lampião', quantity: 1, notes: 'JÁ PEDIDO ANTES' }] }));
+    const order = ['PREPARAR AGORA', '1x SUCO', 'JÁ PEDIDO ANTES - NÃO PREPARAR', '1x TEXAS', 'Obs: sem cebola', '1x LAMPIÃO'].map((part) => t.indexOf(part));
+    expect(order.every((at, i) => at > (order[i - 1] ?? 0))).toBe(true);
+    expect(t.match(/JÁ PEDIDO ANTES/g)).toHaveLength(1);
+    expect(text(table())).not.toContain('PREPARAR AGORA');
+  });
+
   it('mesa: itens, ponto da carne e observação; sem preço', () => {
     const t = text(table());
-    for (const part of ['MESA 7', 'PEDIDO 12', 'Garçom: Lucas', '1x Texas', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x Pizza Grande', '1/2 Lampião', '1/2 Churrasco']) expect(t).toContain(part);
-    expect(t).toMatch(/Quantidade de itens +3\n/);
+    for (const part of ['MESA 7', 'PEDIDO 12', 'Lucas', '1x TEXAS', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x PIZZA GRANDE', '1/2 Lampião', '1/2 Churrasco']) expect(t).toContain(part);
+    expect(t).toMatch(/QUANTIDADE DE ITENS +3\n/);
     expect(t).not.toMatch(/R\$/);
   });
 
@@ -114,7 +122,7 @@ describe('cupom da cozinha no Sanduba', () => {
     expect(t).toContain('Maria');
     // único papel do consumo local: leva a logo e o topo do cupom do cliente; a mesa comum continua sem logo
     expect(t).toMatch(/LOGO/);
-    expect(t).toMatch(/CLIENTE\s+Maria/);
+    expect(t).toMatch(/^CLIENTE: +Maria$/m);
     expect(t).toContain('ITENS DO PEDIDO');
     expect(text(table({ table_number: 7 }))).toMatch(/LOGO/);
     expect(t).not.toMatch(/Administrador|QR DA MESA|MESA 901/);
@@ -169,18 +177,19 @@ describe('peças do cupom do Sanduba', () => {
     await expect(PrintWorker.prototype.brandExtras.call({ config: { logo: null } }, order())).resolves.toEqual({});
   });
 
-  it('letra reserva, da impressora (23/12): liga a letra B e sempre volta para a normal', () => {
-    const letterB = (receipt) => { const b = receipt.toBuffer(); return [...b.keys()].filter((i) => b[i] === 0x1b && b[i + 1] === 0x4d && b[i + 2] <= 1).map((i) => b[i + 2]); };
-    for (const job of [order(), summary(), { ...order(), kind: 'BILL', origin: 'SALAO', table_number: 7, payload: { total: 40, subtotal: 40 } }]) {
-      const receipt = buildTicket(job, { ...sanduba, drawnText: false });
-      expect(receipt.styled.some((l) => l.size === 2 || l.size === 3)).toBe(false);
-      // Tamanho normal (30/12): só a faixa DELIVERY é maior que a letra 5
-      expect(receipt.styled.filter((l) => l.size === 4 || l.size === 6).map((l) => [l.text.trim(), l.size])).toEqual(job.kind === 'BILL' ? [] : [['DELIVERY', 4]]);
-      const marks = letterB(receipt);
-      expect(marks[0]).toBe(1);
-      expect(marks.at(-1)).toBe(0);
+  it('uma letra só em todos os cupons (30/12): nenhum comando de tamanho nem de letra B vai para a impressora', () => {
+    const salon = { ...order(), origin: 'SALAO', table_number: 7, delivery: undefined };
+    const jobs = [order(), summary(), summary({}, 'PICKUP'), { ...summary({ driver_name: 'Carlos' }), kind: 'DRIVER' }, salon, { ...salon, table_number: 901 }, { ...salon, kind: 'CANCEL' },
+      { ...salon, kind: 'BILL', payload: { total: 40, subtotal: 40, people_count: 2 } }, { ...salon, kind: 'TEST' }, { ...salon, is_reprint: true, reprint_reason: 'Papel acabou' }];
+    for (const job of jobs) {
+      const receipt = buildTicket(job, sanduba);
+      expect(receipt.styled.filter((l) => l.text && l.size !== 1), job.kind).toEqual([]);
+      const bytes = receipt.toBuffer();
+      // Fora da logo e do QR Code: GS ! diferente de 0 e ESC M 1 mudariam a letra
+      const from = bytes.indexOf(Buffer.from('PEDIDO')); const text = bytes.subarray(from < 0 ? bytes.length : from);
+      const sizes = [...text.keys()].filter((i) => (text[i] === 0x1d && text[i + 1] === 0x21 && text[i + 2] !== 0) || (text[i] === 0x1b && text[i + 1] === 0x4d && text[i + 2] === 1));
+      expect(sizes, job.kind).toEqual([]);
     }
-    expect(letterB(buildTicket(order(), { ...sanduba, logo: null }))).toEqual([]);
   });
 
   it('Sabor da Carne continua com o cupom dela', () => {

@@ -1,6 +1,6 @@
 // Prévia em imagem de um cupom (como sai na térmica de 80 mm), sem imprimir.
 // Rodar na RAIZ do projeto (usa o sharp do site):
-//   node printer-bridge/tools/preview-ticket.mjs <saida.png> [dinheiro] [cozinha|mesa|local|retirada|cancelado|conta [parcial]]
+//   node printer-bridge/tools/preview-ticket.mjs <saida.png> [dinheiro] [cozinha|mesa [total] [mais]|local|retirada|cancelado|conta [parcial]]
 // Usa um pedido de delivery de exemplo e as configurações de cupom do Sanduba (LOGO_FILE).
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -39,6 +39,8 @@ if (flags.includes('conta')) Object.assign(job, { kind: 'BILL', origin: 'SALAO',
   items: [...job.items.map(({ notes, doneness, ...i }) => i), { name: 'Suco no Copo', quantity: 1, unit_price: 8 }],
   payload: { subtotal: 144, service_fee: 0, discount: 0, total: 144, paid: flags.includes('parcial') ? 44 : 0, people_count: 4, requested_by: 'Lucas', opened_at: new Date(Date.now() - 80 * 60000).toISOString() } });
 if (flags.includes('cancelado')) Object.assign(job, { kind: 'CANCEL', origin: 'SALAO', table_number: 7, customer_name: null, delivery: undefined, payload: { reason: 'Comanda anulada: Cliente desistiu' } });
+// Mesa que pediu de novo
+if (flags.includes('mais')) job.items = [{ name: 'Refrigerante Lata 350 ml', quantity: 2, notes: 'Jesus' }, { name: 'Texas (+ Bacon, 2x Ovo)', quantity: 1, doneness: 'AO_PONTO', notes: 'JÁ PEDIDO ANTES - sem cebola' }, { name: 'Pizza Grande: Lampião + Churrasco', quantity: 1, notes: 'JÁ PEDIDO ANTES' }];
 const receipt = buildTicket(job, cfg);
 
 // 80 mm = 576 pontos; fonte A = 12 x 24 pontos (48 colunas)
@@ -73,11 +75,12 @@ for (const l of receipt.parts ? [] : receipt.styled) {
   }
   const m = SIZES[l.size] || SIZES[1];
   const sx = m.w / CW, sy = m.h / CHH;
-  const lh = m.h;
+  // A impressora avança 1/6 de polegada (34 pontos) por linha, ou a altura da letra quando ela é maior
+  const lh = Math.max(m.h, 34);
   const text = l.text ?? '';
   const width = text.length * CW * sx;
   const x = l.align === 'center' ? (W - width) / 2 : l.align === 'right' ? W - width : 0;
-  if (l.invert && text) svgParts.push(`<rect x="${x}" y="${y}" width="${width}" height="${lh}" fill="#111"/>`);
+  if (l.invert && text) svgParts.push(`<rect x="${x}" y="${y + lh - m.h}" width="${width}" height="${m.h}" fill="#111"/>`);
   if (text) svgParts.push(`<text xml:space="preserve" transform="translate(${x} ${y + lh - 5 * sy}) scale(${sx} ${sy})" font-family="Consolas, 'Courier New', monospace" font-size="20" textLength="${text.length * CW}" lengthAdjust="spacingAndGlyphs" font-weight="${l.bold ? 700 : 400}" fill="${l.invert ? '#fff' : '#111'}">${esc(text)}</text>`);
   y += lh;
 }

@@ -37,6 +37,6 @@ describe('todo cupom do Sanduba começa pela logo (pedido do dono, 28/12)', () =
   });
   it('cancelado traz mesa, pedido, item, ponto, observação e motivo', () => {
     const text = buildTicket(jobs.cancelado, sanduba).toText();
-    for (const part of ['CANCELADO', 'MESA 7', 'PEDIDO 12', 'NÃO PREPARAR', '1x Texas', '+ BACON', 'AO PONTO', 'SEM CEBOLA', 'Motivo: Desistiu']) expect(text).toContain(part);
+    for (const part of ['CANCELADO', 'MESA 7', 'PEDIDO 12', 'NÃO PREPARAR', '1x TEXAS', '+ Bacon', 'AO PONTO', 'SEM CEBOLA', 'Desistiu']) expect(text).toContain(part);
   });
 });

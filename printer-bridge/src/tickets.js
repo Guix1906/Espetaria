@@ -149,6 +149,17 @@ function composeTicket(r, job, config) {
     return r;
   }
 
+  if (config.logo && job.kind === 'TEST') {
+    brandTop(r, job, config);
+    strip(r, 'TESTE DE IMPRESSÃO');
+    orderLine(r, `SETOR: ${sectorTitle}`);
+    field(r, 'PEDIDO POR', payload.requested_by);
+    field(r, 'ACENTOS', 'ÁÉÍÓÚ ÃÕ Ç ãõç ªº');
+    r.divider('=');
+    say(r, 'Se você lê este cupom, a impressora está conectada ao sistema.');
+    return r.feed(2).cut();
+  }
+
   // ORDER e expedição no layout Anota têm cabeçalho próprio
   const anotaSummary = job.kind === 'DELIVERY_SUMMARY' && resolveTemplates(config.templates).EXPEDICAO.layout === 'ANOTA_COMPLETO';
   if (job.kind !== 'ORDER' && !anotaSummary) header(r, job, config);
@@ -266,16 +277,38 @@ export function hasDrink(job) {
 }
 
 /**
- * Tamanho normal nos cupons do Sanduba (pedido do dono, 30/12: "nem grande nem pequeno"): 5 no que se procura (faixa, pedido,
- * item, cliente, total) e 1 no resto. O 4 fica só na faixa DELIVERY e na CANCELADO.
+ * CUPONS DO SANDUBA, versão definitiva (pedido do dono, 30/12): UMA letra só, a normal da impressora, em todos os cupons.
+ * Nada de r.size() daqui até brandedBillTicket: letras de tamanhos diferentes saíam coladas umas nas outras no papel.
+ * O destaque vem só de negrito, faixa preta e linha separando. Todos têm a mesma ordem: faixa (de onde é o pedido),
+ * número e hora, quem pediu, itens, valores.
  */
-const strip = (r, text) => r.banner(text, { size: text.length <= r.fits(5) ? 5 : 1 });
+const strip = (r, text) => r.banner(text, { size: 1 });
+/** Texto com quebra que não parte "R$ 9,00" nem "350 ml" e mantém o recuo. */
+function say(r, text) {
+  for (const line of wrapTidy(String(text ?? ''), r.fits())) r.line(line);
+  return r;
+}
+const strong = (r, text) => say(r.bold(), text).bold(false);
+const LABEL = 13;
+/** "ENDEREÇO:    Rua A, 98": os valores ficam alinhados em coluna, também quando quebram de linha. */
+function field(r, label, value, { bold = false } = {}) {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return r;
+  r.bold(bold);
+  wrapTidy(text, r.fits() - LABEL).forEach((line, i) => r.line((i ? '' : `${label}:`).padEnd(LABEL) + line));
+  return r.bold(false);
+}
+/** Aviso que ninguém pode deixar de ler: faixa preta da largura do papel, à esquerda. */
+function alertBand(r, text) {
+  r.invert().bold();
+  for (const line of wrapTidy(String(text).replace(/\s+/g, ' ').trim(), r.fits() - 2)) r.line(` ${line}`.padEnd(r.fits()));
+  return r.bold(false).invert(false);
+}
 /** "Nome ........ 32,00": o preço fica sempre na primeira linha, à direita; nome comprido continua embaixo. */
 function priced(r, name, price) {
-  if (name.length + price.length + 1 <= r.fits()) return r.pair(name, price);
   const [first, ...rest] = wrapTidy(name, r.fits() - price.length - 1);
   r.pair(first, price);
-  for (const line of rest) r.line(`   ${line}`);
+  for (const line of rest) r.line(`   ${line.trim()}`);
   return r;
 }
 /** Textos que o sistema põe na observação do pedido: não são recado do cliente para a cozinha. */
@@ -289,8 +322,8 @@ function extraParts(name) {
 
 function reprintMark(r, job) {
   if (!job.is_reprint) return;
-  r.align('center').size(1).invert().bold().line(' 2ª VIA ').bold(false).invert(false);
-  if (job.reprint_reason) r.line(job.reprint_reason);
+  strip(r, '2ª VIA');
+  if (job.reprint_reason) say(r.align('center'), job.reprint_reason);
 }
 
 /** Topo de todo cupom do Sanduba: a logo (pedido do dono, 28/12) e, se for o caso, o aviso de 2ª via. */
@@ -298,42 +331,55 @@ function brandTop(r, job, config) {
   r.align('center');
   if (config.logo) r.image(config.logo);
   reprintMark(r, job);
-  return r.align('center');
+  return r.align('left');
 }
 
-/** Itens para a cozinha, com sabores, adicionais, ponto e observação em destaque. `prices`: com o preço (cupom único). */
-function kitchenItems(r, items, { prices = false } = {}) {
+const pieces = (items) => (items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+const money = (value) => Number(value || 0).toFixed(2).replace('.', ',');
+
+/**
+ * Itens, iguais em todos os cupons: nome em negrito, detalhes recuados embaixo, observação em faixa preta.
+ * prices: com o preço. each: "6,00 cada". quiet: sem destaque (o que a cozinha já recebeu antes).
+ */
+function ticketItems(r, items, { prices = false, each = false, quiet = false } = {}) {
   items.forEach((item, index) => {
-    const title = `${item.quantity}x ${itemTitle(item.name)}`;
-    r.size(5).bold();
-    if (prices && item.unit_price != null) priced(r, title, Number(item.unit_price * item.quantity).toFixed(2).replace('.', ',')); else r.line(title);
-    r.size(1);
-    for (const flavor of pizzaParts(item.name).flavors) r.line(`     ${flavor}`);
-    for (const extra of extraParts(item.name).extras) r.line(`   + ${extra.toUpperCase()}`);
+    if (index) r.divider();
+    const title = `${item.quantity}x ${itemTitle(item.name).toUpperCase()}`;
+    r.bold(!quiet);
+    if (prices && item.unit_price != null) priced(r, title, money(item.unit_price * item.quantity)); else say(r, title);
+    r.bold(false);
+    for (const flavor of pizzaParts(item.name).flavors) say(r, `   ${flavor}`);
+    for (const extra of extraParts(item.name).extras) say(r, `   + ${extra}`);
+    if (each && Number(item.quantity) > 1) r.line(`   ${money(item.unit_price)} cada`);
     // O ponto sai sempre: o modelo padrão da cozinha vinha com ele desligado e ninguém via
-    if (item.doneness) r.line(`     PONTO: ${DONENESS[item.doneness] || item.doneness}`);
-    if (item.notes) r.invert().line(` OBS: ${String(item.notes).toUpperCase()} `).invert(false);
-    r.bold(false).size(1);
-    if (index < items.length - 1) r.divider();
+    if (item.doneness) say(r.bold(!quiet), `   PONTO: ${DONENESS[item.doneness] || item.doneness}`).bold(false);
+    if (item.notes) { if (quiet) say(r, `   Obs: ${item.notes}`); else alertBand(r, `OBS: ${String(item.notes).toUpperCase()}`); }
   });
 }
 
-/** Cancelamento no Sanduba (28/12): mesmo visual dos outros cupons, com CANCELADO bem grande. */
-export function brandedCancelTicket(r, job, config) {
-  const local = isLocalTableJob(job) || (job.origin === 'DELIVERY' && isDineIn(job));
-  const where = local ? 'CONSUMO LOCAL' : job.origin !== 'DELIVERY' ? `MESA ${job.table_number ?? '-'}` : isPickup(job) ? 'RETIRADA' : 'ENTREGA';
-  brandTop(r, job, config);
-  r.banner('CANCELADO', { size: 4 });
-  r.align('center').size(5).bold().line(where === 'ENTREGA' ? 'DELIVERY' : where).line(`PEDIDO ${job.order_number}`).bold(false);
-  const name = job.delivery?.customer_name || job.customer_name;
-  if (name && (local || job.origin === 'DELIVERY')) r.size(1).line(name);
-  r.size(1).align('left').pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.created_at).replace(',', '')).divider('=');
-  r.bold().line('NÃO PREPARAR / RETIRAR:').bold(false).feed(1);
-  kitchenItems(r, job.items || []);
+/** O banco marca assim o que já saiu em papel anterior da mesma mesa (tab_ticket_items). */
+const ASKED_BEFORE = /^JÁ PEDIDO ANTES(?: - )?/;
+/** Mesa que pediu de novo: primeiro o que preparar agora, depois, separado, o que a cozinha já recebeu. */
+function kitchenItems(r, items) {
+  const before = items.filter((item) => ASKED_BEFORE.test(item.notes || '')).map((item) => ({ ...item, notes: item.notes.replace(ASKED_BEFORE, '') }));
+  const now = items.filter((item) => !ASKED_BEFORE.test(item.notes || ''));
+  strong(r, before.length && now.length ? 'PREPARAR AGORA' : 'ITENS DO PEDIDO');
+  r.divider();
+  ticketItems(r, now.length ? now : before);
+  if (!before.length || !now.length) return;
   r.divider('=');
-  if (job.payload?.reason) r.bold().line(`Motivo: ${job.payload.reason}`).bold(false);
-  r.feed(2).cut();
+  strong(r, 'JÁ PEDIDO ANTES - NÃO PREPARAR');
+  r.divider();
+  ticketItems(r, before, { quiet: true });
 }
+
+/** Número e hora do pedido, na mesma linha. */
+const orderLine = (r, label, when) => r.bold().pair(label, formatTime(when).replace(',', '')).bold(false);
+const placeOf = (job) => {
+  if (isLocalTableJob(job) || (job.origin === 'DELIVERY' && isDineIn(job))) return 'CONSUMO LOCAL';
+  if (job.origin !== 'DELIVERY') return `MESA ${job.table_number ?? '-'}`;
+  return isPickup(job) ? 'RETIRADA NA LOJA' : 'DELIVERY';
+};
 
 /** O banco manda o total da mesa na segunda linha do garçom (ou do nome, no consumo local): sai do topo e vai para o fim do papel. */
 function splitTotal(text) {
@@ -341,52 +387,47 @@ function splitTotal(text) {
   return match ? { text: match[1].trim(), total: match[2] } : { text: String(text || ''), total: '' };
 }
 
-/** Pedido de entrega se reconhece de longe (pedido do dono, 29/12): a maior letra do cupom. */
-const deliveryBanner = (r) => r.banner('DELIVERY', { size: 4 });
+/** Cancelamento: de onde é, o que não preparar e o motivo. */
+export function brandedCancelTicket(r, job, config) {
+  brandTop(r, job, config);
+  strip(r, `CANCELADO - ${placeOf(job)}`);
+  orderLine(r, `PEDIDO ${job.order_number}`, job.created_at);
+  const name = job.delivery?.customer_name || job.customer_name;
+  if (job.origin === 'DELIVERY' || isLocalTableJob(job)) field(r, 'CLIENTE', name, { bold: true });
+  field(r, 'MOTIVO', String(job.payload?.reason || '').replace(/^Comanda anulada: /, ''));
+  r.divider('=');
+  strong(r, 'NÃO PREPARAR / RETIRAR');
+  r.divider();
+  ticketItems(r, job.items || []);
+  r.divider('=');
+  r.feed(2).cut();
+}
 
-/** Cozinha do Sanduba: de onde é o pedido, o número e os itens com ponto e observação em destaque. Sem preço nem endereço. */
+/** Pedido da mesa e do consumo local (e a via só da cozinha de uma entrega): o que preparar e, no fim, o total da mesa. */
 export function brandedKitchenTicket(r, job, config, tpl = {}) {
   const payload = job.payload || {};
-  const local = isLocalTableJob(job) || (job.origin === 'DELIVERY' && isDineIn(job));
-  const where = local ? 'CONSUMO LOCAL' : job.origin !== 'DELIVERY' ? `MESA ${job.table_number ?? '-'}` : isPickup(job) ? 'RETIRADA' : 'ENTREGA';
   const note = String(payload.order_notes || '').trim();
-  const byCustomer = /^(PEDIDO DO CLIENTE|CARDÁPIO ·)/i.test(note);
   // A 2ª via da mesa junta todos os pedidos dela: não tem um número só (o banco manda o da mesa)
   const wholeTable = !!job.is_reprint && /^2ª VIA DE PRODUÇÃO/i.test(note);
-
-  brandTop(r, job, config);
   const { text: name, total: localTotal } = splitTotal(job.delivery?.customer_name || job.customer_name);
   const { text: waiter, total: tableTotal } = splitTotal(payload.waiter);
-  const grandTotal = tableTotal || localTotal;
-  // Consumo no local só tem este papel (não sai a via do cliente): vai com o mesmo topo do cupom de entrega (26/12)
-  if (isLocalTableJob(job)) {
-    strip(r, where);
-    r.align('center').size(5).bold().line(wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`).bold(false).size(1).line(formatDateFull(job.created_at));
-    r.size(1).align('left').divider('=');
-    r.line('CLIENTE').size(5).bold().line(name || 'Cliente').bold(false).size(1).feed(1);
-    r.pair('ITENS DO PEDIDO', SECTOR_TITLES[job.sector] || 'COZINHA').divider();
-  } else {
-    r.align('left').size(1).pair(SECTOR_TITLES[job.sector] || 'COZINHA', formatTime(job.delivery?.created_at || job.created_at).replace(',', ''));
-    if (where === 'ENTREGA') deliveryBanner(r); else strip(r, where);
-    r.align('center').size(5).bold().line(wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`);
-    if (job.origin === 'DELIVERY' || local) { if (name) r.line(name); r.bold(false); }
-    else r.bold(false).size(1).line(byCustomer ? 'Pedido pelo celular do cliente' : waiter ? `Garçom: ${waiter}` : '');
-    r.size(1).align('left').divider('=');
-  }
+  const byCustomer = /^(PEDIDO DO CLIENTE|CARDÁPIO ·)/i.test(note) || /^pedido pelo celular/i.test(waiter);
+  const table = job.origin !== 'DELIVERY' && !isLocalTableJob(job);
 
-  const items = job.items || [];
-  kitchenItems(r, items);
+  brandTop(r, job, config);
+  strip(r, placeOf(job));
+  orderLine(r, wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`, job.delivery?.created_at || job.created_at);
+  if (!table) field(r, 'CLIENTE', name || 'Cliente', { bold: true });
+  else if (byCustomer) r.line('Pedido pelo celular do cliente');
+  else field(r, 'GARÇOM', waiter);
+  // Em entrega/retirada a observação do pedido é recado para o motoboy (sai no cupom completo)
+  if (note && !wholeTable && job.origin !== 'DELIVERY' && !SYSTEM_NOTE.test(note)) alertBand(r, `OBS DO PEDIDO: ${note.toUpperCase()}`);
   r.divider('=');
-  // Em entrega/retirada a observação do pedido é recado para o motoboy (sai no cupom do cliente)
-  if (note && !wholeTable && job.origin !== 'DELIVERY' && !SYSTEM_NOTE.test(note)) r.bold().line(`OBS DO PEDIDO: ${note.toUpperCase()}`).bold(false).divider('=');
-  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  // Fecho em duas colunas, com o total da mesa por último (pedidos do dono, 29 e 30/12)
-  r.align('left').pair('Quantidade de itens', String(total));
-  if (grandTotal) {
-    r.divider().size(5).bold();
-    priced(r, isLocalTableJob(job) || r.columns < 48 ? 'TOTAL' : 'TOTAL DA MESA', grandTotal);
-    r.bold(false).size(1);
-  }
+  kitchenItems(r, job.items || []);
+  r.divider('=');
+  r.pair('QUANTIDADE DE ITENS', String(pieces(job.items)));
+  const total = tableTotal || localTotal;
+  if (total) r.bold().pair(table ? 'TOTAL DA MESA' : 'TOTAL', total).bold(false);
   if (tpl.beep || config.beepOnOrder) r.beep();
   r.feed(2).cut();
 }
@@ -398,121 +439,98 @@ export function mapsUrl(d, city) {
 }
 
 /**
- * Cupom único da entrega e da retirada no Sanduba (cozinha, conferência e via do motoboy), na ordem em que é usado na rua:
- * pedido e horário, cliente, endereço completo, observação, COBRAR ou JÁ PAGO, itens e o mapa em QR Code.
+ * Cupom único da entrega e da retirada (cozinha, conferência e motoboy): pedido e horário, cliente e endereço, itens,
+ * valores com COBRAR ou JÁ PAGO, e o mapa em QR Code.
  */
 export function brandedCustomerTicket(r, job, config) {
   const payload = job.payload || {};
   const d = { ...payload, ...(job.delivery || {}) };
   const pickup = isPickup(job);
   const dineIn = isDineIn({ ...job, delivery: d });
-  const small = (title) => r.align('left').size(1).line(title);
+  const createdAt = d.created_at || job.created_at;
 
   brandTop(r, job, config);
-  if (dineIn || pickup) strip(r, dineIn ? 'CONSUMO LOCAL' : 'RETIRADA NA LOJA'); else deliveryBanner(r);
-  r.align('center').size(5).bold().line(`PEDIDO ${job.order_number}`).bold(false).size(1);
-  const createdAt = d.created_at || job.created_at;
+  strip(r, dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA NA LOJA' : 'DELIVERY');
+  orderLine(r, `PEDIDO ${job.order_number}`, createdAt);
   const eta = etaRange(createdAt, pickup ? config.pickupEta : config.deliveryEta).replace(' - ', ' e ');
-  r.line(eta ? `${pickup ? 'Pronto' : 'Entregar'} entre ${eta}` : formatDateFull(createdAt));
-  if (eta) r.line(`Pedido feito em ${formatTime(createdAt).replace(',', ' às')}`);
-  if (d.driver_name) r.bold().line(`Motoboy: ${d.driver_name}`).bold(false);
-  r.size(1).align('left').divider('=');
+  if (eta) field(r, pickup ? 'PRONTO' : 'ENTREGAR', `entre ${eta}`);
+  field(r, 'MOTOBOY', d.driver_name, { bold: true });
+  r.divider('=');
 
-  small('CLIENTE').size(5).bold().line(d.customer_name || job.customer_name || 'Cliente').bold(false).size(1);
-  if (d.phone) r.line(formatPhone(d.phone));
+  field(r, 'CLIENTE', d.customer_name || job.customer_name || 'Cliente', { bold: true });
+  if (d.phone) field(r, 'TELEFONE', formatPhone(d.phone));
   if (!pickup) {
-    r.feed(1);
-    small('ENDEREÇO').size(5).bold().line([d.address_street, d.address_number].filter(Boolean).join(', ') || '-').bold(false).size(1);
-    const hood = d.address_neighborhood || payload.neighborhood;
-    if (hood) r.bold().line(`Bairro: ${hood}`).bold(false);
-    if (d.address_complement) r.line(`Complemento: ${d.address_complement}`);
-    if (d.address_reference) r.line(`Referência: ${d.address_reference}`);
+    field(r, 'ENDEREÇO', [d.address_street, d.address_number].filter(Boolean).join(', ') || '-', { bold: true });
+    field(r, 'BAIRRO', d.address_neighborhood || payload.neighborhood, { bold: true });
+    field(r, 'COMPLEMENTO', d.address_complement);
+    field(r, 'REFERÊNCIA', d.address_reference);
   }
   const note = String(d.notes || payload.order_notes || '').trim();
-  if (note && !dineIn && !SYSTEM_NOTE.test(note)) r.feed(1).boxed(`OBS: ${note}`, { size: 1 });
+  if (note && !dineIn && !SYSTEM_NOTE.test(note)) alertBand(r, `RECADO: ${note}`);
+  r.divider('=');
 
-  r.size(1).feed(1);
-  const method = d.payment_method;
-  if (d.paid_at) strip(r, 'JÁ PAGO - NÃO COBRAR');
-  // PIX ainda sem confirmação não diz que está pago nem manda cobrar (pedido do dono, 03/11)
-  else if (method && method !== 'PIX') {
-    strip(r, d.total != null ? `COBRAR ${brl(d.total)}` : 'COBRAR NA ENTREGA');
-    r.align('center').size(1).bold().line(payLabel(job, method)).bold(false);
-    if (method === 'DINHEIRO' && d.cash_change_for) {
-      r.line(`Troco para ${brl(d.cash_change_for)}${d.total != null ? `: levar ${brl(d.cash_change_for - d.total)}` : ''}`);
-    }
-  }
-  r.size(1).feed(1);
-
-  small('ITENS DO PEDIDO').divider();
   // É também o papel da cozinha (pedido do dono, 29/12: entrega e retirada soltam um cupom só)
-  kitchenItems(r, job.items || [], { prices: true });
-  const pieces = (job.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  r.divider().align('center').bold().line(`CONFERIR: ${pieces} ${pieces === 1 ? 'ITEM' : 'ITENS'}`).bold(false).align('left');
+  strong(r, 'ITENS DO PEDIDO');
+  r.divider();
+  ticketItems(r, job.items || [], { prices: true });
+  r.divider('=');
+  r.pair('QUANTIDADE DE ITENS', String(pieces(job.items)));
   // No lugar do carimbo vermelho: ninguém esquece a bebida
-  if (hasDrink(job)) r.feed(1).align('center').size(5).bold().line(pickup ? 'TEM BEBIDA' : 'LEVAR BEBIDA').bold(false).align('left').size(1);
+  if (hasDrink(job)) strong(r, pickup ? '*** TEM BEBIDA ***' : '*** LEVAR BEBIDA ***');
   r.divider();
   // Cashback usado no cardápio: o que falta para produtos + entrega darem o total
   const cashback = d.subtotal != null && d.total != null ? Number(d.subtotal) + Number(d.delivery_fee || 0) - Number(d.total) : 0;
   if (d.subtotal != null && (!pickup || cashback > 0.005)) r.pair('Produtos', brl(d.subtotal));
   if (!pickup && d.subtotal != null) r.pair('Entrega', brl(d.delivery_fee));
   if (cashback > 0.005) r.pair('Cashback usado', `- ${brl(cashback)}`);
-  if (d.total != null) {
-    if (d.subtotal != null && (!pickup || cashback > 0.005)) r.divider();
-    r.size(5).bold().pair('TOTAL', brl(d.total)).bold(false).size(1);
+  if (d.total != null) r.bold().pair('TOTAL', brl(d.total)).bold(false);
+  const method = d.payment_method;
+  if (method) r.pair(d.paid_at ? 'Pago com' : 'Pagamento', payLabel(job, method));
+  if (method === 'DINHEIRO' && d.cash_change_for && !d.paid_at) {
+    r.pair('Troco para', brl(d.cash_change_for));
+    if (d.total != null) r.bold().pair('LEVAR DE TROCO', brl(d.cash_change_for - d.total)).bold(false);
   }
-  if (method && (d.paid_at || method === 'PIX')) r.pair(d.paid_at ? 'Pago com' : 'Pagamento', payLabel(job, method));
+  if (d.paid_at) strip(r, 'JÁ PAGO - NÃO COBRAR');
+  // PIX ainda sem confirmação não diz que está pago nem manda cobrar (pedido do dono, 03/11)
+  else if (method && method !== 'PIX') strip(r, d.total != null ? `COBRAR ${brl(d.total)}` : 'COBRAR NA ENTREGA');
   if (!pickup && d.address_street) {
     r.feed(1).align('center').qr(mapsUrl(d, config.city));
-    for (const line of r.columns >= 48 ? ['Aponte a câmera para abrir o endereço no mapa'] : ['Aponte a câmera', 'para abrir no mapa']) r.line(line);
+    say(r, 'Aponte a câmera para abrir o mapa');
     r.align('left');
   }
   if (job.kind !== 'DRIVER' && (config.beepOnOrder || resolveTemplates(config.templates).KITCHEN?.beep)) r.beep();
   r.feed(2).cut();
 }
 
-/** Conta da mesa no Sanduba: o garçom entrega ao cliente. Total grande, quanto falta e divisão por pessoa. */
+/** Conta da mesa: o garçom entrega ao cliente. Itens com preço, total, quanto falta e divisão por pessoa. */
 export function brandedBillTicket(r, job, config) {
   const o = job.payload || {};
   const num = (v) => Number(v || 0);
-  const money = (v) => num(v).toFixed(2).replace('.', ',');
 
   brandTop(r, job, config);
-  strip(r, isLocalTableJob(job) ? 'CONSUMO LOCAL' : `CONTA DA MESA ${job.table_number ?? '-'}`);
-  r.align('center').size(1).line('Confira os itens antes de pagar').line(formatDateFull(job.created_at));
-  r.align('left').divider('=');
+  strip(r, isLocalTableJob(job) ? 'CONTA - CONSUMO LOCAL' : `CONTA DA MESA ${job.table_number ?? '-'}`);
+  r.bold().pair('CONFIRA ANTES DE PAGAR', formatTime(job.created_at).replace(',', '')).bold(false);
   // "Mesa 7" é o nome automático da comanda sem cliente: não precisa repetir
-  if (job.customer_name && !/^mesa \d+$/i.test(job.customer_name)) r.size(5).bold().line(job.customer_name).bold(false).size(1);
-  const waiter = o.requested_by || o.waiter;
-  if (waiter) r.line(`Atendimento: ${waiter}`);
-  if (o.opened_at) r.line(`Mesa aberta em ${formatTime(o.opened_at).replace(',', ' às')}`);
+  if (job.customer_name && !/^mesa \d+$/i.test(job.customer_name)) field(r, 'CLIENTE', job.customer_name, { bold: true });
+  field(r, 'GARÇOM', o.requested_by || o.waiter);
+  if (o.opened_at) field(r, 'ABERTA EM', formatTime(o.opened_at).replace(',', ' às'));
+  r.divider('=');
 
-  r.feed(1).line('CONSUMO').divider();
-  for (const item of job.items || []) {
-    r.size(5).bold();
-    priced(r, `${item.quantity}x ${itemTitle(item.name)}`, money(num(item.unit_price) * num(item.quantity)));
-    r.bold(false).size(1);
-    const { flavors } = pizzaParts(item.name);
-    if (flavors.length) r.line(`   ${flavors.join('  +  ')}`);
-    const { extras } = extraParts(item.name);
-    if (extras.length) r.line(`   + ${extras.join(', ')}`);
-    if (num(item.quantity) > 1) r.line(`   ${brl(item.unit_price)} cada`);
-  }
+  strong(r, 'CONSUMO');
   r.divider();
+  ticketItems(r, (job.items || []).map(({ notes, doneness, ...item }) => item), { prices: true, each: true });
+  r.divider('=');
   const paid = num(o.paid);
   const left = Math.max(num(o.total) - paid, 0);
-  const hasExtraLines = num(o.service_fee) > 0 || num(o.discount) > 0;
-  if (hasExtraLines) r.pair('Subtotal', brl(o.subtotal));
+  if (num(o.service_fee) > 0 || num(o.discount) > 0) r.pair('Subtotal', brl(o.subtotal));
   if (num(o.service_fee) > 0) r.pair('Taxa de serviço', brl(o.service_fee));
   if (num(o.discount) > 0) r.pair('Desconto', `- ${brl(o.discount)}`);
   if (paid > 0) r.pair('Total', brl(o.total)).pair('Já pago', brl(paid));
-  r.feed(1);
   strip(r, paid > 0 ? `FALTA PAGAR ${brl(left)}` : `TOTAL ${brl(o.total)}`);
   const people = num(o.people_count);
   // Com parte já paga não dá para saber quem falta: só o valor que resta
-  if (people > 1 && !paid) r.align('center').bold().line(`${people} pessoas: ${brl(left / people)} cada`).bold(false);
-  r.size(1);
-  if (o.pix_key) r.feed(1).align('center').line('Pague com PIX. Chave:').size(5).bold().line(String(o.pix_key)).bold(false).size(1);
+  if (people > 1 && !paid) r.bold().pair(`Dividido por ${people} pessoas`, `${brl(left / people)} cada`).bold(false);
+  if (o.pix_key) { r.divider(); field(r, 'CHAVE PIX', o.pix_key, { bold: true }); }
   r.feed(1).align('center').line('Obrigado pela preferência!').line('Não é documento fiscal').align('left');
   r.feed(2).cut();
 }

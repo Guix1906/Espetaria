@@ -34,7 +34,7 @@ describe('cupom com a marca do Sanduba', () => {
     expect(withBrand.toText()).toContain('CONTA DA MESA 3');
     expect(withBrand.toText()).toContain('TOTAL R$ 30,00');
     const partial = buildTicket({ ...bill, items: [{ name: 'Texas (+ Bacon, 2x Ovo)', quantity: 2, unit_price: 40 }], payload: { total: 80, paid: 30, people_count: 2 } }, { ...sanduba, templates: null }).toText();
-    expect(partial).toContain('+ Bacon, 2x Ovo');
+    expect(partial).toMatch(/\+ Bacon\n +\+ 2x Ovo\n +40,00 cada/);
     expect(partial).toContain('FALTA PAGAR R$ 50,00');
     expect(partial).not.toContain('pessoas');
 
