@@ -135,6 +135,23 @@ export function storeClosedText(now: Date): string {
   return `abre ${WEEKDAY_NAMES[(day + ahead) % 7]} às ${OPENS_AT}h`;
 }
 
+/** O aviso de dia fechado não se repete para o mesmo cliente dentro deste tempo. */
+export const CLOSED_NOTICE_GAP_MIN = 10;
+
+/**
+ * Data avulsa fechada (CLOSED_DATES): única resposta do robô no dia inteiro, sem IA
+ * (pedido do dono, 30/12). Fora dessas datas, ou com "abrir hoje mesmo assim", devolve null.
+ */
+export function closedDateNotice(now: Date, storeName: string, overrideDate?: string | null): string | null {
+  if (!CLOSED_DATES.includes(localDateKey(now)) || isOverrideActive(now, overrideDate)) return null;
+  let back = new Date(now.getTime() + 86_400_000);
+  while (isClosedDay(back)) back = new Date(back.getTime() + 86_400_000);
+  const { day, month, dayOfWeek } = getBrasiliaDateParts(back);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const no = dayOfWeek === 0 || dayOfWeek === 6 ? 'no' : 'na';
+  return `Olá! Hoje a ${storeName} está fechada. Voltamos a abrir ${no} *${WEEKDAY_NAMES[dayOfWeek]}, ${two(day)}/${two(month)}, às ${OPENS_AT}h*.`;
+}
+
 // ---------------------------------------------------------------------------
 // Telefones
 // ---------------------------------------------------------------------------

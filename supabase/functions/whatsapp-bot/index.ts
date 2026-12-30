@@ -19,6 +19,8 @@ import { sendText as providerSendText } from '../_shared/whatsapp.ts';
 import {
   buildContextBlock,
   buildGeminiRequest,
+  CLOSED_NOTICE_GAP_MIN,
+  closedDateNotice,
   type CustomerOrder,
   HANDOFF_FALLBACK,
   isBotAllowedFor,
@@ -241,6 +243,26 @@ async function handle(payload: unknown) {
       last_message_at: new Date().toISOString(),
       last_message_preview: (msg.text || `[${msg.media}]`).slice(0, 120),
     }, { onConflict: 'phone' });
+    return;
+  }
+
+  // Dia avulso fechado: só o aviso de quando volta, para texto, áudio ou foto, sem IA e sem chamar atendente
+  const notice = closedDateNotice(new Date(), String(settings?.name || 'Espetaria'), settings?.delivery_open_override_date);
+  if (notice) {
+    const [{ data: conv }, { data: sent }] = await Promise.all([
+      db.from('whatsapp_conversations').upsert({
+        phone: msg.phone,
+        ...(msg.senderName ? { customer_name: msg.senderName } : {}),
+        last_message_at: new Date().toISOString(),
+        last_message_preview: (msg.text || `[${msg.media}]`).slice(0, 120),
+      }, { onConflict: 'phone' }).select('bot_paused_until, pause_reason').maybeSingle(),
+      db.from('whatsapp_bot_messages').select('id')
+        .eq('phone', msg.phone).eq('direction', 'BOT').eq('body', notice)
+        .gte('created_at', new Date(Date.now() - CLOSED_NOTICE_GAP_MIN * 60_000).toISOString()).limit(1),
+    ]);
+    // Alguém da loja está conversando com este cliente: o robô não se mete
+    const human = conv?.pause_reason === 'HUMAN' && conv.bot_paused_until && new Date(conv.bot_paused_until).getTime() > Date.now();
+    if (!human && !sent?.length) await reply(db, msg.phone, notice);
     return;
   }
 
