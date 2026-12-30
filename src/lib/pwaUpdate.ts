@@ -69,7 +69,7 @@ export const MAX_ATTEMPTS = 2;
 
 /**
  * Telas do cliente (cardápio, QR da mesa, acompanhamento) e do entregador: abrem pelo link, sem instalar o sistema no celular.
- * O aplicativo Entregas do Android abre em /entregador, sem o #: sem isto ele baixava o sistema todo e recarregava no meio da entrega.
+ * O aplicativo Entregas do Android abre em /entregador; o index.html já põe o #, e o caminho vale aqui por garantia.
  */
 export function isPublicRoute(pathname: string, hash: string): boolean {
   return /^\/(cardapio|entregador)$/.test(pathname.replace(/\/+$/, '')) || /^#\/(cardapio|mesa\/|pedido\/|entregador([/?]|$))/.test(hash);
