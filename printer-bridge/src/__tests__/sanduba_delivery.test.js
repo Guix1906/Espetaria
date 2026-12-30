@@ -177,13 +177,16 @@ describe('peças do cupom do Sanduba', () => {
     await expect(PrintWorker.prototype.brandExtras.call({ config: { logo: null } }, order())).resolves.toEqual({});
   });
 
-  it('uma letra só em todos os cupons (30/12): nenhum comando de tamanho nem de letra B vai para a impressora', () => {
+  it('uma letra só em todos os cupons (30/12); maior, só a faixa DELIVERY, com uma linha vazia antes', () => {
     const salon = { ...order(), origin: 'SALAO', table_number: 7, delivery: undefined };
     const jobs = [order(), summary(), summary({}, 'PICKUP'), { ...summary({ driver_name: 'Carlos' }), kind: 'DRIVER' }, salon, { ...salon, table_number: 901 }, { ...salon, kind: 'CANCEL' },
       { ...salon, kind: 'BILL', payload: { total: 40, subtotal: 40, people_count: 2 } }, { ...salon, kind: 'TEST' }, { ...salon, is_reprint: true, reprint_reason: 'Papel acabou' }];
     for (const job of jobs) {
       const receipt = buildTicket(job, sanduba);
-      expect(receipt.styled.filter((l) => l.text && l.size !== 1), job.kind).toEqual([]);
+      const big = receipt.styled.filter((l) => l.text && l.size !== 1);
+      const delivery = job.origin === 'DELIVERY' && (job.payload?.order_type ?? 'DELIVERY') === 'DELIVERY';
+      expect(big.map((l) => [l.text.trim(), l.size, l.bold, l.invert]), job.kind).toEqual(delivery ? [['DELIVERY', 4, true, true]] : []);
+      if (delivery) expect(receipt.styled[receipt.styled.indexOf(big[0]) - 1].text).toBe('');
       const bytes = receipt.toBuffer();
       // Fora da logo e do QR Code: GS ! diferente de 0 e ESC M 1 mudariam a letra
       const from = bytes.indexOf(Buffer.from('PEDIDO')); const text = bytes.subarray(from < 0 ? bytes.length : from);

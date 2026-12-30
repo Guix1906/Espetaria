@@ -279,10 +279,14 @@ export function hasDrink(job) {
 /**
  * CUPONS DO SANDUBA, versão definitiva (pedido do dono, 30/12): UMA letra só, a normal da impressora, em todos os cupons.
  * Nada de r.size() daqui até brandedBillTicket: letras de tamanhos diferentes saíam coladas umas nas outras no papel.
+ * Única exceção: a faixa do topo dos nomes em BIG_BAND, com uma linha vazia antes para não encostar em nada.
  * O destaque vem só de negrito, faixa preta e linha separando. Todos têm a mesma ordem: faixa (de onde é o pedido),
  * número e hora, quem pediu, itens, valores.
  */
 const strip = (r, text) => r.banner(text, { size: 1 });
+/** Nomes que saem no dobro do tamanho, para reconhecer o papel de longe (DELIVERY: pedido do dono, 30/12). */
+const BIG_BAND = /^DELIVERY$/;
+const topBand = (r, text) => (BIG_BAND.test(text) && text.length <= r.fits(4) ? r.feed(1).banner(text, { size: 4 }) : strip(r, text));
 /** Texto com quebra que não parte "R$ 9,00" nem "350 ml" e mantém o recuo. */
 function say(r, text) {
   for (const line of wrapTidy(String(text ?? ''), r.fits())) r.line(line);
@@ -390,7 +394,7 @@ function splitTotal(text) {
 /** Cancelamento: de onde é, o que não preparar e o motivo. */
 export function brandedCancelTicket(r, job, config) {
   brandTop(r, job, config);
-  strip(r, `CANCELADO - ${placeOf(job)}`);
+  topBand(r, `CANCELADO - ${placeOf(job).replace(' NA LOJA', '').replace('CONSUMO ', '')}`);
   orderLine(r, `PEDIDO ${job.order_number}`, job.created_at);
   const name = job.delivery?.customer_name || job.customer_name;
   if (job.origin === 'DELIVERY' || isLocalTableJob(job)) field(r, 'CLIENTE', name, { bold: true });
@@ -415,7 +419,7 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
   const table = job.origin !== 'DELIVERY' && !isLocalTableJob(job);
 
   brandTop(r, job, config);
-  strip(r, placeOf(job));
+  topBand(r, placeOf(job));
   orderLine(r, wholeTable ? 'TODOS OS PEDIDOS' : `PEDIDO ${job.order_number}`, job.delivery?.created_at || job.created_at);
   if (!table) field(r, 'CLIENTE', name || 'Cliente', { bold: true });
   else if (byCustomer) r.line('Pedido pelo celular do cliente');
@@ -450,7 +454,7 @@ export function brandedCustomerTicket(r, job, config) {
   const createdAt = d.created_at || job.created_at;
 
   brandTop(r, job, config);
-  strip(r, dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA NA LOJA' : 'DELIVERY');
+  topBand(r, dineIn ? 'CONSUMO LOCAL' : pickup ? 'RETIRADA NA LOJA' : 'DELIVERY');
   orderLine(r, `PEDIDO ${job.order_number}`, createdAt);
   const eta = etaRange(createdAt, pickup ? config.pickupEta : config.deliveryEta).replace(' - ', ' e ');
   if (eta) field(r, pickup ? 'PRONTO' : 'ENTREGAR', `entre ${eta}`);
