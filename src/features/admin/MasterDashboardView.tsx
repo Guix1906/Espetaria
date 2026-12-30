@@ -1,9 +1,10 @@
 import { Flame, Lock, PauseCircle, PlayCircle, Plus } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { BRAND } from '../../lib/brand';
+import { lazyNamed } from '../../lib/lazyWithReload';
 import { isDeliveryManuallyClosed } from '../../lib/storeHours';
 import { useNavFocusStore } from '../../stores/useNavFocusStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -13,6 +14,8 @@ import { ShiftCloseModal } from './ShiftCloseModal';
 import { LossesPanel } from './ShiftPanels';
 import { StockSnapshot } from './StockSnapshot';
 import { useDashboard } from './useDashboard';
+
+const StaffOrderDialog = lazyNamed(() => import('../orders/StaffOrderDialog'), 'StaffOrderDialog');
 
 interface MasterDashboardViewProps {
   onNavigateTab?: (tab: ActiveTab) => void;
@@ -49,6 +52,8 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
   };
 
   const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
+  // Sanduba (30/12, pedido do dono): "Novo pedido" abre direto o cardápio do Lançar pedido, sem passar pelo Salão
+  const [isOrdering, setIsOrdering] = useState(false);
 
   const go = (tab: ActiveTab) => onNavigateTab?.(tab);
   const goTable = (tableId: string, tab: ActiveTab) => { useNavFocusStore.getState().focusTable(tableId); go(tab); };
@@ -72,7 +77,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         {isDeliveryClosed ? 'Retomar delivery' : 'Pausar delivery'}
       </button>
       {onNavigateTab && (
-        <button type="button" onClick={() => go('waiter')} className="btn-primary order-first col-span-2 h-[46px] px-[22px] text-base font-semibold sm:order-none sm:col-span-1">
+        <button type="button" onClick={() => (BRAND.id === 'pontox' ? setIsOrdering(true) : go('waiter'))} className="btn-primary order-first col-span-2 h-[46px] px-[22px] text-base font-semibold sm:order-none sm:col-span-1">
           <Plus className="h-4 w-4" aria-hidden="true" />
           Novo pedido
         </button>
@@ -151,6 +156,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
         </div>
       )}
 
+      {isOrdering && <Suspense fallback={null}><StaffOrderDialog onClose={() => setIsOrdering(false)} /></Suspense>}
       <ShiftCloseModal isOpen={isCloseModalOpen} onClose={() => setIsCloseModalOpen(false)} />
     </div>
   );
