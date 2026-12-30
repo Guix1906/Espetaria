@@ -50,7 +50,7 @@ export const SIZES = {
   3: { w: 12, h: 48, gs: 0x01 },
   4: { w: 24, h: 48, gs: 0x11, tidy: true },
   5: { w: 18, h: 34, gs: 0x11, fontB: true, tidy: true },
-  // Letra tripla: só para o DELIVERY do Sanduba (29/12)
+  // Letra tripla: era do DELIVERY do Sanduba; sem uso desde o tamanho normal (30/12)
   6: { w: 36, h: 72, gs: 0x22 },
 };
 

@@ -75,7 +75,7 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('nome de item comprido não empurra o preço para fora', () => {
     const long = { ...summary(), items: [{ name: 'Porção de Batata com Cheddar e Bacon Extra Grande da Casa', quantity: 2, unit_price: 35 }] };
     expect(widest(buildTicket(long, sanduba))).toBeLessThanOrEqual(576);
-    expect(text(long)).toContain('70,00');
+    expect(text(long)).toMatch(/^2x Porção de Batata.* 70,00$/m); // o preço não cai sozinho na linha de baixo
   });
 });
 
@@ -86,16 +86,17 @@ describe('cupom da cozinha no Sanduba', () => {
   it('total da mesa sai por último, e o topo fica só com o garçom', () => {
     const mesa = text(table({ payload: { waiter: 'Lucas\nVALOR TOTAL R$ 136,00' } }));
     expect(mesa).toContain('Garçom: Lucas');
-    expect(mesa.match(/VALOR TOTAL/g)).toHaveLength(1);
-    expect(mesa.indexOf('VALOR TOTAL R$ 136,00')).toBeGreaterThan(mesa.indexOf(' itens'));
+    expect(mesa).not.toContain('VALOR TOTAL');
+    expect(mesa).toMatch(/Quantidade de itens +3\n-+\nTOTAL DA MESA +R\$ 136,00\n/);
     const local = text(table({ table_number: 901, customer_name: 'Ana Teste\nVALOR TOTAL R$ 20,00', payload: {} }));
     expect(local.indexOf('Ana Teste')).toBeLessThan(local.indexOf('Texas'));
-    expect(local.indexOf('VALOR TOTAL R$ 20,00')).toBeGreaterThan(local.indexOf(' itens'));
-    expect(text(table())).not.toContain('VALOR TOTAL');
+    expect(local).toMatch(/Quantidade de itens +3\n-+\nTOTAL +R\$ 20,00\n/);
+    expect(text(table())).not.toContain('TOTAL');
   });
   it('mesa: itens, ponto da carne e observação; sem preço', () => {
     const t = text(table());
-    for (const part of ['MESA 7', 'PEDIDO 12', 'Garçom: Lucas', '1x Texas', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x Pizza Grande', '1/2 Lampião', '1/2 Churrasco', '3 itens']) expect(t).toContain(part);
+    for (const part of ['MESA 7', 'PEDIDO 12', 'Garçom: Lucas', '1x Texas', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x Pizza Grande', '1/2 Lampião', '1/2 Churrasco']) expect(t).toContain(part);
+    expect(t).toMatch(/Quantidade de itens +3\n/);
     expect(t).not.toMatch(/R\$/);
   });
 
@@ -165,8 +166,8 @@ describe('peças do cupom do Sanduba', () => {
     for (const job of [order(), summary(), { ...order(), kind: 'BILL', origin: 'SALAO', table_number: 7, payload: { total: 40, subtotal: 40 } }]) {
       const receipt = buildTicket(job, { ...sanduba, drawnText: false });
       expect(receipt.styled.some((l) => l.size === 2 || l.size === 3)).toBe(false);
-      // DELIVERY é a única faixa em letra tripla
-      expect(receipt.styled.filter((l) => l.size === 6).map((l) => l.text.trim())).toEqual(job.kind === 'BILL' ? [] : ['DELIVERY']);
+      // Tamanho normal (30/12): só a faixa DELIVERY é maior que a letra 5
+      expect(receipt.styled.filter((l) => l.size === 4 || l.size === 6).map((l) => [l.text.trim(), l.size])).toEqual(job.kind === 'BILL' ? [] : [['DELIVERY', 4]]);
       const marks = letterB(receipt);
       expect(marks[0]).toBe(1);
       expect(marks.at(-1)).toBe(0);
