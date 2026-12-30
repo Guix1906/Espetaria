@@ -4,7 +4,7 @@
 --  * Continua sem papel: pedido que ainda não tinha saído da impressora (some da fila) e venda já fechada que é
 --    desfeita pelo sistema (sem passar por cancel_order_item_atomic, que é quem grava o motivo).
 --  * Tudo na COZINHA, a única impressora da loja, em um papel só por cancelamento (034).
--- Pode rodar de novo.
+-- Aplicada em 30/12. Pode rodar de novo.
 
 CREATE OR REPLACE FUNCTION pontox.trg_enqueue_item_cancel_print()
  RETURNS trigger
