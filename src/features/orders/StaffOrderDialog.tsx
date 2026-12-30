@@ -15,6 +15,8 @@ import { useRemoteErrorStore } from '../../lib/remote';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { syncService } from '../../lib/syncService';
 import { generateId } from '../../lib/utils';
+import { CustomerSuggestions } from './CustomerSuggestions';
+import { fieldsOf, filledBy, withoutFilled, type FoundCustomer } from './customerLookup';
 import { buildWhatsAppLink } from '../../lib/whatsapp';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCartStore, type CartItem } from '../../stores/useCartStore';
@@ -71,6 +73,8 @@ async function findCustomer(phone: string): Promise<Partial<StaffOrderForm> | nu
   return name ? { name } : null;
 }
 
+const knownText = (found: { street?: string | null; neighborhood?: string | null }) => (!found.street ? 'Cliente conhecido.' : found.neighborhood ? 'Cliente conhecido: confira o endereço.' : 'Cliente conhecido: confira o endereço e escolha o bairro.');
+
 /** Comanda aberta que recebe os itens. `onRelease`: mesa aberta por engano, ainda sem pedido. */
 export interface ComandaTarget { table: RestaurantTable; tab: Tab; items: OrderItem[]; onRelease?: () => void }
 
@@ -120,6 +124,11 @@ export function StaffOrderDialog({
   const [picking, setPicking] = useState<{ product: Product; item?: CartItem } | null>(null);
   const [known, setKnown] = useState<string | null>(null);
   const [useCashback, setUseCashback] = useState(false);
+  // Clientes guardados: procura pelo campo que a atendente acabou de mexer (nome ou telefone)
+  const [lookFor, setLookFor] = useState(customerPhone);
+  const pickedPhone = useRef('');
+  /** O que o telefone preencheu sozinho: se o número mudar, isto era de outra pessoa e sai. */
+  const filled = useRef<Partial<StaffOrderForm> | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<StaffOrderResult | null>(null);
@@ -148,23 +157,38 @@ export function StaffOrderDialog({
   // Cliente conhecido: preenche nome e endereço, sem apagar o que a atendente já digitou
   const phone = phoneDigits(form.phone);
   useEffect(() => {
+    if (pickedPhone.current && pickedPhone.current === phone) return;
+    pickedPhone.current = '';
     setKnown(null);
+    const old = filled.current;
+    if (old) { filled.current = null; setForm((f) => withoutFilled(f, old)); }
     if (!isSupabaseConfigured || phone.length < 10 || original) return;
     let alive = true;
     const timer = window.setTimeout(() => {
       void findCustomer(phone).then((found) => {
         if (!alive || !found) return;
-        setKnown(!found.street ? 'Cliente conhecido.' : found.neighborhood ? 'Cliente conhecido: confira o endereço.' : 'Cliente conhecido: confira o endereço e escolha o bairro.');
+        setKnown(knownText(found));
         setForm((f) => {
           // O apelido do WhatsApp dá lugar ao nome do cadastro; o que a atendente digitou fica
           const untouched = f.name.trim() === (initialCustomer?.name?.trim() ?? '');
           const next = { ...f, name: (untouched ? found.name || f.name : f.name || found.name) || '' };
-          return f.street || f.number || f.neighborhood ? next : { ...next, street: found.street ?? '', number: found.number ?? '', neighborhood: found.neighborhood ?? '', complement: f.complement || (found.complement ?? ''), reference: f.reference || (found.reference ?? '') };
+          const result = f.street || f.number || f.neighborhood ? next : { ...next, street: found.street ?? '', number: found.number ?? '', neighborhood: found.neighborhood ?? '', complement: f.complement || (found.complement ?? ''), reference: f.reference || (found.reference ?? '') };
+          filled.current = filledBy(f, result);
+          return result;
         });
       }, () => undefined);
     }, 400);
     return () => { alive = false; window.clearTimeout(timer); };
   }, [phone]);
+
+  /** Escolheu na lista: vale o que está guardado, sem procurar de novo. */
+  const pickCustomer = (c: FoundCustomer) => {
+    pickedPhone.current = c.phone;
+    filled.current = null;
+    set({ ...fieldsOf(c), phone: maskPhoneInput(c.phone), name: c.name || form.name });
+    setKnown(knownText(c));
+    setLookFor('');
+  };
 
   const { cashback } = useLoyalty(form.phone);
   // Editando no mesmo bairro, vale a taxa que já estava combinada
@@ -268,13 +292,13 @@ export function StaffOrderDialog({
 
   // Consumo no local é comanda: não tem página de acompanhamento
   const link = done?.id && form.type !== 'LOCAL' ? `${publicAppUrl()}/#/pedido/${done.id}` : null;
-  const restart = () => { setDone(null); setForm(emptyForm(form.type)); setUseCashback(false); setKnown(null); setCopied(false); setError(null); };
+  const restart = () => { setDone(null); setForm(emptyForm(form.type)); setUseCashback(false); setKnown(null); setCopied(false); setError(null); setLookFor(''); pickedPhone.current = ''; filled.current = null; };
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
 
   const input = (key: 'name' | 'street' | 'number' | 'complement' | 'reference', label: string, className = '', placeholder = '') => (
     <label className={`block text-sm text-ink-secondary ${className}`}>{label}
-      <input className={FIELD} value={form[key]} placeholder={placeholder} autoComplete="off" onChange={(e) => set({ [key]: e.target.value })} />
+      <input className={FIELD} value={form[key]} placeholder={placeholder} autoComplete="off" onChange={(e) => { set({ [key]: e.target.value }); if (key === 'name') setLookFor(e.target.value); }} />
     </label>
   );
 
@@ -357,10 +381,11 @@ export function StaffOrderDialog({
                 <div className="space-y-3">
                   {!comanda && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block text-sm text-ink-secondary">WhatsApp
-                      <input className={FIELD} type="tel" inputMode="tel" autoComplete="off" placeholder="(99) 90000-0000" value={maskPhoneInput(form.phone)} onChange={(e) => set({ phone: e.target.value })} />
+                      <input className={FIELD} type="tel" inputMode="tel" autoComplete="off" placeholder="(99) 90000-0000" value={maskPhoneInput(form.phone)} onChange={(e) => { set({ phone: e.target.value }); setLookFor(e.target.value); }} />
                     </label>
                     {input('name', 'Nome')}
                   </div>}
+                  {!comanda && !original && <CustomerSuggestions query={lookFor} form={form} onPick={pickCustomer} />}
                   {initialCustomer && !customerPhone && !phone && <p role="status" className="text-sm text-amber-900">O WhatsApp não mostrou o número deste contato. Digite aqui.</p>}
                   {known && <p role="status" className="text-sm font-semibold text-emerald-800">{known}</p>}
                   {!comanda && form.type === 'DELIVERY' && (
