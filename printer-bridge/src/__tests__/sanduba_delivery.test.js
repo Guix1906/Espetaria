@@ -20,18 +20,26 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
   it('traz tudo na ordem em que o motoboy usa', () => {
     const t = text(summary({ address_complement: 'Casa azul', notes: 'Campainha quebrada' }));
     const parts = ['[ LOGO ]', 'DELIVERY', 'PEDIDO 1002', 'Entregar entre 21:24 e 21:39', 'Pedido feito em', 'CLIENTE', 'Cliente Teste', '(99) 9 0000-0000', 'ENDEREÇO', 'Rua A, 98', 'Bairro: Centro',
-      'Complemento: Casa azul', 'Referência: ao lado da praça', 'OBS: Campainha quebrada', 'JÁ PAGO - NÃO COBRAR', 'ITENS DO PEDIDO', '1x Quarteirola', '34,00', 'sem cebola', '1x Jesus 350 ml', 'LEVAR BEBIDA',
+      'Complemento: Casa azul', 'Referência: ao lado da praça', 'OBS: Campainha quebrada', 'JÁ PAGO - NÃO COBRAR', 'ITENS DO PEDIDO', '1x Quarteirola', '34,00', 'OBS: SEM CEBOLA', '1x Jesus 350 ml', 'LEVAR BEBIDA',
       'Produtos', 'Entrega', 'TOTAL', 'R$ 44,00', 'Pago com', 'PIX', '[ QR CODE ]'];
     let at = -1;
     for (const part of parts) { const next = t.indexOf(part, at + 1); expect(next, part).toBeGreaterThan(at); at = next; }
   });
 
-  it('adicionais: um por linha na cozinha, juntos na entrega, sem sujar o nome do lanche', () => {
+  it('cupom único: ponto, adicionais, sabores e observação tão destacados quanto no papel da cozinha', () => {
+    const list = [{ name: 'Texas (+ Bacon)', quantity: 1, unit_price: 36, doneness: 'AO_PONTO', notes: 'NOVO - sem cebola' }, { name: 'Pizza Grande: Lampião + Churrasco', quantity: 1, unit_price: 80 }];
+    const details = (job) => buildTicket({ ...job, items: list }, sanduba).styled.filter((l) => /BACON|PONTO:|OBS:|Lampião|Churrasco/.test(l.text || '')).map((l) => [l.text.trim(), l.size, l.bold, l.invert]);
+    expect(details(summary())).toHaveLength(5);
+    expect(details(summary())).toEqual(details(order()));
+    expect(text({ ...summary(), items: list })).toMatch(/1x Texas\s+36,00/);
+  });
+
+  it('adicionais: um por linha, sem sujar o nome do lanche', () => {
     const withExtras = [{ name: 'Texas (+ Bacon, 2x Ovo)', quantity: 1, unit_price: 44, doneness: 'AO_PONTO' }];
     const kitchen = text({ ...order(), items: withExtras });
     expect(kitchen).toMatch(/1x Texas\n\s+\+ BACON\n\s+\+ 2X OVO\n\s+PONTO: /);
     const customerTicket = text({ ...summary(), items: withExtras });
-    expect(customerTicket).toMatch(/1x Texas\s+44,00\n\s+\+ Bacon, 2x Ovo/);
+    expect(customerTicket).toMatch(/1x Texas\s+44,00\n\s+\+ BACON\n\s+\+ 2X OVO/);
     expect(kitchen + customerTicket).not.toContain('(+');
     // Parênteses do próprio nome do produto continuam
     expect(text({ ...order(), items: [{ name: 'Picanha na Chapa 2 pessoas (350 g)', quantity: 1 }] })).toContain('(350 g)');
@@ -62,7 +70,7 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
     expect(t).toContain('Pronto entre 21:14 e 21:24');
     expect(t).toContain('TEM BEBIDA');
     expect(t).not.toMatch(/Rua A|QR CODE|Entrega /);
-    expect(text(summary({ notes: 'CONSUMIR NO LOCAL' }, 'PICKUP'))).not.toMatch(/OBS:|RETIRADA/);
+    expect(text(summary({ notes: 'CONSUMIR NO LOCAL' }, 'PICKUP'))).not.toMatch(/CONSUMIR NO LOCAL|RETIRADA/);
   });
 
   it('o QR Code leva ao endereço com a cidade', () => {

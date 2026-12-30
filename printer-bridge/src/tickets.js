@@ -301,10 +301,13 @@ function brandTop(r, job, config) {
   return r.align('center');
 }
 
-/** Itens para a cozinha, com sabores, adicionais, ponto e observação em destaque. */
-function kitchenItems(r, items) {
+/** Itens para a cozinha, com sabores, adicionais, ponto e observação em destaque. `prices`: com o preço (cupom único). */
+function kitchenItems(r, items, { prices = false } = {}) {
   items.forEach((item, index) => {
-    r.size(5).bold().line(`${item.quantity}x ${itemTitle(item.name)}`).size(1);
+    const title = `${item.quantity}x ${itemTitle(item.name)}`;
+    r.size(5).bold();
+    if (prices && item.unit_price != null) priced(r, title, Number(item.unit_price * item.quantity).toFixed(2).replace('.', ',')); else r.line(title);
+    r.size(1);
     for (const flavor of pizzaParts(item.name).flavors) r.line(`     ${flavor}`);
     for (const extra of extraParts(item.name).extras) r.line(`   + ${extra.toUpperCase()}`);
     // O ponto sai sempre: o modelo padrão da cozinha vinha com ele desligado e ninguém via
@@ -395,7 +398,7 @@ export function mapsUrl(d, city) {
 }
 
 /**
- * Cupom do cliente no Sanduba (conferência do balcão e via do motoboy), na ordem em que é usado na rua:
+ * Cupom único da entrega e da retirada no Sanduba (cozinha, conferência e via do motoboy), na ordem em que é usado na rua:
  * pedido e horário, cliente, endereço completo, observação, COBRAR ou JÁ PAGO, itens e o mapa em QR Code.
  */
 export function brandedCustomerTicket(r, job, config) {
@@ -442,18 +445,8 @@ export function brandedCustomerTicket(r, job, config) {
   r.size(1).feed(1);
 
   small('ITENS DO PEDIDO').divider();
-  for (const item of job.items || []) {
-    const price = item.unit_price != null ? Number(item.unit_price * item.quantity).toFixed(2).replace('.', ',') : '';
-    r.size(5).bold();
-    priced(r, `${item.quantity}x ${itemTitle(item.name)}`, price);
-    r.bold(false).size(1);
-    const { flavors } = pizzaParts(item.name);
-    if (flavors.length) r.line(`   ${flavors.join('  +  ')}`);
-    const { extras } = extraParts(item.name);
-    if (extras.length) r.line(`   + ${extras.join(', ')}`);
-    const extra = [item.doneness && (DONENESS[item.doneness] || item.doneness).toLowerCase(), item.notes].filter(Boolean).join(' - ');
-    if (extra) r.line(`   ${extra}`);
-  }
+  // É também o papel da cozinha (pedido do dono, 29/12: entrega e retirada soltam um cupom só)
+  kitchenItems(r, job.items || [], { prices: true });
   const pieces = (job.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   r.divider().align('center').bold().line(`CONFERIR: ${pieces} ${pieces === 1 ? 'ITEM' : 'ITENS'}`).bold(false).align('left');
   // No lugar do carimbo vermelho: ninguém esquece a bebida
@@ -474,6 +467,7 @@ export function brandedCustomerTicket(r, job, config) {
     for (const line of r.columns >= 48 ? ['Aponte a câmera para abrir o endereço no mapa'] : ['Aponte a câmera', 'para abrir no mapa']) r.line(line);
     r.align('left');
   }
+  if (job.kind !== 'DRIVER' && (config.beepOnOrder || resolveTemplates(config.templates).KITCHEN?.beep)) r.beep();
   r.feed(2).cut();
 }
 
