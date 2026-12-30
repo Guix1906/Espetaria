@@ -142,3 +142,4 @@
 .cm-gps.is-off i { background: #f08a3c; }
 .cm-driver .cm-panel { padding: 16px 20px max(18px, env(safe-area-inset-bottom)); }
 .cm-driver .cm-panel .cm-tiles { margin: 10px 0 16px; }
+.cm-fresh { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--sd-gold); color: var(--sd-ink); font-size: 17px; font-weight: 800; line-height: 1.3; }

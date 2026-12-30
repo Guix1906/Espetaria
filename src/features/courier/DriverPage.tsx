@@ -8,7 +8,8 @@ import { CourierMap, type CourierInfo } from './CourierMap';
 import type { LatLng } from './cityGraph';
 import { loadCity } from './cityMap';
 import { SHOP, toLatLng, toPoint, type CityGraph, type Point } from './cityGraph';
-import { testRide, tripOrder } from './courierTrip';
+import { checkClientVersion, markClientIdle, refreshedUntouched } from '../../lib/pwaUpdate';
+import { canRefreshDriver, testRide, tripOrder } from './courierTrip';
 import { driverCall, saveDriverName, savedDriverName, usePositionSender, type DriverDelivery } from './courierApi';
 import { saveDriverKey } from './courierInstall';
 import { distanceText, minutesFor } from './courierMotion';
@@ -88,6 +89,12 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
   useEffect(() => { let alive = true; void loadCity().then((c) => { if (alive) setGraph(c.graph); }).catch(() => undefined); return () => { alive = false; }; }, []);
   const [changed, setChanged] = useState<Record<string, boolean>>({});
   const picked = (d: DriverDelivery) => changed[d.id] ?? d.pick;
+  // Versão nova do site: com a página aberta e sem entrega na mão, ela se troca sozinha
+  const idle = canRefreshDriver(list, busy !== null, (list ?? []).filter((d) => d.id in changed).length);
+  useEffect(() => { markClientIdle(idle); return () => markClientIdle(false); }, [idle]);
+  useEffect(() => { if (!idle) return; const timer = window.setInterval(() => void checkClientVersion(), 20_000); return () => window.clearInterval(timer); }, [idle]);
+  const [quiet, setQuiet] = useState(refreshedUntouched);
+  useEffect(() => { if (!quiet) return; const wake = () => setQuiet(false); window.addEventListener('pointerdown', wake); return () => window.removeEventListener('pointerdown', wake); }, [quiet]);
   const queue = (list ?? []).filter((d) => d.mine && d.state === 'WAITING' && d.status === 'OUT_FOR_DELIVERY').sort((a, b) => a.seq - b.seq);
   const free = (list ?? []).filter((d) => d.id !== going?.id && d.state === 'NONE' || (!going && d.mine && d.state === 'WAITING'));
   const coming = day?.coming ?? [];
@@ -209,6 +216,7 @@ export function DriverPage({ token, test = false }: { token: string; /** Teste s
               {!test && <GpsStep {...gpsReady} />}
             </section>
           )}
+          {quiet && <p className="cm-fresh" role="status">Página atualizada. Toque na tela para ligar o som dos pedidos.</p>}
           {problem && <p className="sd-err" role="alert">{problem}</p>}
           {offline && <p className="sd-err" role="status">Sem internet. Tentando de novo...</p>}
           {!list && !problem && !offline && <p role="status">Carregando...</p>}

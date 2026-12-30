@@ -2,9 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { CityGraph, gap, type CityData, type Point } from '../cityGraph';
 import { toCourier } from '../courierApi';
-import { queueText, testRide, tripOrder } from '../courierTrip';
+import { canRefreshDriver, queueText, testRide, tripOrder } from '../courierTrip';
 
 const at: Record<string, Point | null> = { longe: [0, 900], perto: [0, 200], meio: [0, 500], semLugar: null, semRua: null };
+
+describe('página do entregador se atualiza sozinha', () => {
+  const d = (state: string, mine = true) => ({ state, mine });
+  it('só parado: nunca com entrega na mão, na fila, gravando ou com escolha feita', () => {
+    expect(canRefreshDriver([], false, 0)).toBe(true);
+    expect(canRefreshDriver([d('NONE', false), d('DONE'), d('GOING', false)], false, 0)).toBe(true);
+    expect(canRefreshDriver([d('GOING')], false, 0)).toBe(false);
+    expect(canRefreshDriver([d('DONE'), d('WAITING')], false, 0)).toBe(false);
+    expect(canRefreshDriver([], true, 0)).toBe(false);
+    expect(canRefreshDriver([], false, 1)).toBe(false);
+    expect(canRefreshDriver(null, false, 0)).toBe(false);
+  });
+});
 
 describe('saída do motoboy', () => {
   it('vai da casa mais perto para a próxima; sem lugar conhecido fica no fim, na ordem do pedido', () => {

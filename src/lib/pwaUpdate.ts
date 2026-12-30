@@ -67,9 +67,12 @@ export function nextAttempt(raw: string | null, target: string): number {
 }
 export const MAX_ATTEMPTS = 2;
 
-/** Telas do cliente (cardápio, QR da mesa, acompanhamento): abrem pelo link, sem instalar o sistema no celular dele. */
+/**
+ * Telas do cliente (cardápio, QR da mesa, acompanhamento) e do entregador: abrem pelo link, sem instalar o sistema no celular.
+ * O aplicativo Entregas do Android abre em /entregador, sem o #: sem isto ele baixava o sistema todo e recarregava no meio da entrega.
+ */
 export function isPublicRoute(pathname: string, hash: string): boolean {
-  return pathname.replace(/\/+$/, '') === '/cardapio' || /^#\/(cardapio|mesa\/|pedido\/|entregador([/?]|$))/.test(hash);
+  return /^\/(cardapio|entregador)$/.test(pathname.replace(/\/+$/, '')) || /^#\/(cardapio|mesa\/|pedido\/|entregador([/?]|$))/.test(hash);
 }
 
 /** Celular de cliente que instalou numa versão antiga: para de baixar o sistema inteiro a cada atualização. */
@@ -89,24 +92,32 @@ export const canRefreshClient = (sinceLoadMs: number, idle: boolean, typing: boo
  * Telas do cliente (27/12): aparelho que também usa o painel abria o cardápio pela cópia guardada, e aba esquecida aberta
  * ficava na versão antiga. Confere ao abrir e ao voltar para a aba; recarrega no máximo 1 vez por versão.
  */
+export async function checkClientVersion() {
+  if (!import.meta.env.PROD) return;
+  try {
+    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+    const build = res.ok ? ((await res.json()) as { buildTime?: string }).buildTime : null;
+    if (!build || build === __APP_BUILD_TIME__ || sessionStorage.getItem('ponto_client_refresh') === build) return;
+    // Caixa de marcar também é INPUT, mas ninguém está escrevendo nela
+    const typing = isField(document.activeElement) && (document.activeElement as HTMLInputElement).type !== 'checkbox';
+    if (!canRefreshClient(performance.now(), document.documentElement.dataset.clienteLivre === '1', typing)) return;
+    sessionStorage.setItem('ponto_client_refresh', build);
+    const regs = await navigator.serviceWorker?.getRegistrations?.();
+    await Promise.all((regs ?? []).map((reg) => reg.unregister()));
+    window.location.reload();
+  } catch { /* sem internet: tenta na próxima volta */ }
+}
+
 export function initClientRefresh() {
   if (typeof window === 'undefined' || !import.meta.env.PROD) return;
   removeServiceWorker();
-  const check = async () => {
-    try {
-      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
-      const build = res.ok ? ((await res.json()) as { buildTime?: string }).buildTime : null;
-      if (!build || build === __APP_BUILD_TIME__ || sessionStorage.getItem('ponto_client_refresh') === build) return;
-      const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
-      if (!canRefreshClient(performance.now(), document.documentElement.dataset.clienteLivre === '1', typing)) return;
-      sessionStorage.setItem('ponto_client_refresh', build);
-      const regs = await navigator.serviceWorker?.getRegistrations?.();
-      await Promise.all((regs ?? []).map((reg) => reg.unregister()));
-      window.location.reload();
-    } catch { /* sem internet: tenta na próxima volta */ }
-  };
-  void check();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });
+  void checkClientVersion();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void checkClientVersion(); });
+}
+
+/** A página acabou de se atualizar sozinha e ninguém tocou nela ainda: o navegador segura o som até o primeiro toque. */
+export function refreshedUntouched(): boolean {
+  try { return sessionStorage.getItem('ponto_client_refresh') === __APP_BUILD_TIME__ && !(navigator as unknown as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive; } catch { return false; }
 }
 
 export function initAutoUpdate() {

@@ -31,6 +31,13 @@ export function testRide(graph: CityGraph, from: Point, house: Point, shop: Poin
   return (s) => (s <= arrives ? along(going, s * TEST_SPEED).point : s <= arrives + TEST_STOP ? house : along(back, (s - arrives - TEST_STOP) * TEST_SPEED).point);
 }
 
+/**
+ * Hora boa para a página do entregador se atualizar sozinha (30/12): nunca com entrega na mão, saída sendo gravada ou
+ * escolha feita na lista, que se perderia.
+ */
+export const canRefreshDriver = (list: { mine: boolean; state: string }[] | null, busy: boolean, changed: number) =>
+  !!list && !busy && changed === 0 && !list.some((d) => d.mine && (d.state === 'GOING' || d.state === 'WAITING'));
+
 /** O que o cliente lê enquanto o motoboy atende outra casa. `before` = entregas antes da dele. */
 export function queueText(driver: string, before: number): string {
   const who = driver || 'O entregador';

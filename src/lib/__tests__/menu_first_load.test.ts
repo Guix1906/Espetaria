@@ -13,6 +13,9 @@ describe('primeira abertura do cardápio', () => {
     expect(isPublicRoute('/', '#/cardapio')).toBe(true);
     expect(isPublicRoute('/', '#/mesa/abc')).toBe(true);
     expect(isPublicRoute('/', '#/pedido/abc')).toBe(true);
+    // Aplicativo Entregas instalado no Android: abre sem o #
+    expect(isPublicRoute('/entregador', '')).toBe(true);
+    expect(isPublicRoute('/entregador', '#/entregador/abc')).toBe(true);
     expect(isPublicRoute('/', '#/garcom')).toBe(false);
     expect(isPublicRoute('/', '')).toBe(false);
   });
