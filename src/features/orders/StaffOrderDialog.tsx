@@ -310,7 +310,7 @@ export function StaffOrderDialog({
 
   return (
     <Dialog label={comanda ? `Lançar itens: ${target}` : original ? `Editar pedido ${original.order_number}` : 'Novo pedido'} onClose={() => void close()}>
-      <div data-pedido-painel={done ? undefined : ''} className="dialog-panel flex h-full w-full max-w-[1180px] flex-col !overflow-hidden">
+      <div data-pedido-painel={done ? undefined : ''} className="dialog-panel flex h-full w-full max-w-[1440px] flex-col !overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 lg:py-1.5">
           <div className="min-w-0 lg:flex lg:items-baseline lg:gap-3"><h2 className="font-semibold text-ink lg:shrink-0">{comanda ? `Lançar itens · ${target}` : original ? `Editar pedido #${original.order_number}` : 'Novo pedido'}</h2><p className="truncate text-sm text-ink-muted">{comanda ? [local ? 'Consumo local' : customer, 'Soma na conta que já está aberta'].filter(Boolean).join(' · ') : original ? 'Ao salvar, sai na impressora o cupom corrigido.' : 'Para lançar o que o cliente pediu pelo WhatsApp ou telefone.'}</p></div>
           <button type="button" onClick={() => void close()} className="btn-ghost h-11 w-11 shrink-0 px-0 lg:h-9 lg:!min-h-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
@@ -342,29 +342,29 @@ export function StaffOrderDialog({
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_480px] xl:grid-cols-[minmax(0,1fr)_540px] lg:overflow-hidden">
-            {/* Cardápio */}
-            <section aria-label="Cardápio" className="flex min-h-0 flex-col border-b border-line p-4 lg:border-b-0 lg:border-r">
-              <label className="relative block">
+            {/* Cardápio: no computador as categorias ficam em coluna à esquerda e os itens em uma linha (30/12, pedido do dono) */}
+            <section aria-label="Cardápio" className="flex min-h-0 flex-col border-b border-line p-4 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-3 lg:gap-y-2.5 lg:border-b-0 lg:border-r lg:py-3">
+              <label className="relative block lg:col-start-2">
                 <span className="sr-only">Buscar item</span>
-                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-ink-muted" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 lg:top-[11px] text-ink-muted" aria-hidden="true" />
                 <input type="search" className={`${FIELD} !mt-0 !pl-9`} placeholder="Buscar item" value={query} onChange={(e) => setQuery(e.target.value)} />
               </label>
-              <div className="mt-3 flex shrink-0 gap-1.5 overflow-x-auto pb-1.5 lg:flex-wrap lg:overflow-visible" aria-label="Categorias">
+              <div className="mt-3 flex shrink-0 gap-1.5 overflow-x-auto pb-1.5 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:min-h-0 lg:flex-col lg:gap-0.5 lg:overflow-y-auto lg:overflow-x-hidden lg:pb-0" role="group" aria-label="Categorias">
                 {categories.map((c) => (
-                  <button key={c.id} type="button" aria-pressed={!term && c.id === current} onClick={() => { setCategory(c.id); setQuery(''); }} className="choice h-10 shrink-0 whitespace-nowrap px-3">{c.name}</button>
+                  <button key={c.id} type="button" aria-pressed={!term && c.id === current} onClick={() => { setCategory(c.id); setQuery(''); }} className={`choice h-10 shrink-0 whitespace-nowrap px-3 lg:h-auto lg:!min-h-[31px] lg:w-full lg:!justify-start lg:whitespace-normal lg:px-2.5 lg:py-1 lg:text-left lg:!text-[13px] lg:leading-tight ${!term && c.id === current ? '' : 'lg:!border-transparent lg:!bg-transparent lg:hover:!bg-surface-muted'}`}>{c.name}</button>
                 ))}
               </div>
-              <ul className="mt-2 grid max-h-[46vh] grid-cols-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:max-h-none lg:min-h-0 lg:flex-1">
+              <ul aria-label="Itens do cardápio" className="mt-2 grid max-h-[46vh] grid-cols-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:col-start-2 lg:mt-0 lg:max-h-none lg:min-h-0 lg:grid-cols-[repeat(auto-fill,minmax(250px,1fr))] lg:gap-1.5">
                 {shown.map((p) => {
                   const sizes = sizesOf(p);
                   const out = isOut(p);
                   const count = cart.filter((i) => i.product.id === p.id).reduce((s, i) => s + i.quantity, 0);
                   return (
                     <li key={p.id}>
-                      <button type="button" disabled={out} onClick={() => pick(p)} className="flex min-h-[60px] w-full items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left hover:border-brand-400 disabled:opacity-50">
-                        <span className="min-w-0 flex-1">
+                      <button type="button" disabled={out} onClick={() => pick(p)} className="flex min-h-[60px] w-full items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left hover:border-brand-400 disabled:opacity-50 lg:h-full lg:min-h-[46px] lg:gap-2 lg:py-1.5">
+                        <span className="min-w-0 flex-1 lg:flex lg:items-center lg:justify-between lg:gap-2">
                           <span className="block text-[15px] font-semibold leading-tight text-ink">{sizes.length ? flavorLabel(p.name) : p.name}</span>
-                          <span className="mt-0.5 block text-sm text-ink-muted">{out ? 'Esgotado' : sizes.length > 1 ? 'Escolher tamanho' : formatBRL(sizes[0] ? flavorPrice(sizes[0], p)! : p.price)}</span>
+                          <span className="mt-0.5 block text-sm text-ink-muted lg:mt-0 lg:shrink-0 lg:whitespace-nowrap">{out ? 'Esgotado' : sizes.length > 1 ? 'Tamanhos' : formatBRL(sizes[0] ? flavorPrice(sizes[0], p)! : p.price)}</span>
                         </span>
                         {count > 0 ? <span className="flex h-7 min-w-[28px] items-center justify-center rounded bg-brand-500 px-1.5 font-mono text-sm font-bold text-white">{count}</span> : <Plus className="h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />}
                       </button>
