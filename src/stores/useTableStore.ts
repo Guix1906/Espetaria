@@ -124,7 +124,8 @@ interface TableState {
     newNotes: string | null,
     userId: string,
     shiftId: string,
-    returnStock?: boolean
+    returnStock?: boolean,
+    pizza?: PizzaChoice
   ) => OrderItem;
   reprintTableProduction: (tableId: string, sector?: ProductionSector, reason?: string) => Promise<boolean>;
   reprintOrderItemProduction: (orderItemId: string, reason?: string) => Promise<boolean>;
@@ -592,7 +593,7 @@ export const useTableStore = create<TableState>((set, get) => ({
     set({ orderItems: updatedItems });
   },
 
-  swapOrderItemAtomic: (oldItemId, newProductId, newQuantity, newDoneness, newNotes, userId, shiftId, returnStock) => {
+  swapOrderItemAtomic: (oldItemId, newProductId, newQuantity, newDoneness, newNotes, userId, shiftId, returnStock, pizza) => {
     const oldItem = get().orderItems.find((i) => i.id === oldItemId);
     if (!oldItem) throw new Error('Item não encontrado.');
     if (oldItem.status === 'CANCELLED') throw new Error('Item já cancelado.');
@@ -608,8 +609,8 @@ export const useTableStore = create<TableState>((set, get) => ({
     if (!table) throw new Error('Mesa não encontrada.');
 
     const products = useStockStore.getState().products;
-    const newProduct = products.find((p) => p.id === newProductId);
-    if (!newProduct) throw new Error('Novo produto não encontrado.');
+    const newProduct = pizza ? resolvePizza(pizza, products, useSettingsStore.getState().settings.pizza_sizes) : products.find((p) => p.id === newProductId);
+    if (!newProduct) throw new Error(pizza ? 'Um tamanho ou sabor de pizza saiu do cardápio. Monte a pizza de novo.' : 'Novo produto não encontrado.');
     if (newProduct.active === false) throw new Error('Novo produto está indisponível.');
 
     const now = new Date().toISOString();
@@ -765,6 +766,7 @@ export const useTableStore = create<TableState>((set, get) => ({
       p_new_item_id: newItemId,
       p_return_stock: returnStock ?? true,
       p_reason: `Troca por ${newProduct.name}`,
+      ...(pizza && { p_pizza: pizza }),
     }, 'TableStore');
 
     logger.info({

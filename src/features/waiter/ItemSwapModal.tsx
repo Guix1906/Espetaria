@@ -12,7 +12,8 @@ import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { OrderItem, Product, RestaurantTable, MeatDoneness } from '../../types/domain';
 import { NO_RICE } from './WaiterDonenessModal';
-import { pizzaSizesFor } from '../../lib/pizza';
+import { minPizzaPrice, pizzaSizesFor } from '../../lib/pizza';
+import { PizzaSheet } from '../pizza/PizzaSheet';
 
 interface ItemSwapModalProps {
   isOpen: boolean;
@@ -43,6 +44,8 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  /** Pizza sendo montada (tamanho e sabores); só vira o substituto depois de montada. */
+  const [buildingPizza, setBuildingPizza] = useState<Product | null>(null);
   const [quantity, setQuantity] = useState<number>(item?.quantity || 1);
   const [doneness, setDoneness] = useState<MeatDoneness | null>(null);
   const [notes, setNotes] = useState<string>('');
@@ -58,6 +61,7 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
       setNotes('');
       setRice(null);
       setSelectedProduct(null);
+      setBuildingPizza(null);
       setSearch('');
       setSelectedCategory('ALL');
       setReturnStock(true);
@@ -92,6 +96,8 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
   const needsRice = !!selectedProduct && /acompanhamento/i.test(selectedProduct.name) && riceOptions.length > 0;
   const missingLabel = needsDoneness ? 'Escolha o ponto da carne' : needsRice && !rice ? 'Escolha o arroz' : null;
 
+  const pizzaSizes = (p: Product) => pizzaSizesFor(p, categories, settings.pizza_sizes);
+
   const handleConfirmSwap = async () => {
     if (!selectedProduct) {
       notify('Selecione o produto substituto.', 'error');
@@ -120,7 +126,8 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
         [needsRice ? rice : null, notes.trim()].filter(Boolean).join(', ') || null,
         currentProfile.id,
         currentShift.id,
-        returnStock
+        returnStock,
+        selectedProduct.pizza
       );
 
       notify(
@@ -229,23 +236,24 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
                 ) : (
                   filteredProducts.map((p) => {
                     const prep = p.tracks_stock ? dailyPrepStock.find((d) => d.product_id === p.id) : null;
+                    const sizes = pizzaSizes(p);
                     const isOut = Boolean(p.tracks_stock && prep && (prep.is_exhausted || prep.current_quantity <= 0));
                     return (
                       <button
                         key={p.id}
                         type="button"
                         disabled={isOut}
-                        onClick={() => setSelectedProduct(p)}
+                        onClick={() => (sizes.length ? setBuildingPizza(p) : setSelectedProduct(p))}
                         className={`w-full p-3 rounded-xl border text-left flex items-center justify-between transition ${isOut ? 'opacity-40 bg-surface border-line cursor-not-allowed' : 'bg-surface border-line hover:border-brand-500 active:scale-[0.99]'}`}
                       >
                         <div>
                           <p className="font-bold text-base text-ink">{p.name}</p>
                           <p className="text-sm text-ink-muted">
-                            {p.tracks_stock && prep ? `${prep.current_quantity} disponíveis no turno` : 'Pronto para preparo'}
+                            {p.tracks_stock && prep ? `${prep.current_quantity} disponíveis no turno` : sizes.length ? 'Escolha o tamanho e os sabores' : 'Pronto para preparo'}
                           </p>
                         </div>
                         <span className="font-mono font-bold text-brand-700 text-base">
-                          {formatBRL(p.price)}
+                          {sizes.length ? `a partir de ${formatBRL(minPizzaPrice(p, sizes))}` : formatBRL(p.price)}
                         </span>
                       </button>
                     );
@@ -271,8 +279,8 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
                 </button>
               </div>
 
-              {pizzaSizesFor(selectedProduct, categories, settings.pizza_sizes).length > 0 && (
-                <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">A troca lança 1 sabor pelo preço da fatia. Para escolher tamanho e sabores, cancele o item e peça a pizza de novo.</p>
+              {selectedProduct.pizza && (
+                <button type="button" onClick={() => setBuildingPizza(selectedProduct)} className="min-h-[44px] w-full rounded-lg border border-line-strong bg-surface px-3 text-base font-semibold text-ink">Mudar tamanho ou sabores</button>
               )}
 
               {/* Ponto da Carne */}
@@ -374,6 +382,10 @@ export const ItemSwapModal: React.FC<ItemSwapModalProps> = ({
         )}
 
       </div>
+      {buildingPizza && (
+        <PizzaSheet product={buildingPizza} initial={{ quantity, notes }} onClose={() => setBuildingPizza(null)}
+          onAdd={(pizza, amount, pizzaNotes) => { setSelectedProduct(pizza); setQuantity(amount); setNotes(pizzaNotes); setDoneness(null); setRice(null); return null; }} />
+      )}
     </Dialog>
   );
 };

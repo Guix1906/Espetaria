@@ -3,6 +3,7 @@ import { useTableStore } from '../../../stores/useTableStore';
 import { useStockStore } from '../../../stores/useStockStore';
 import { usePrintStore } from '../../../stores/usePrintStore';
 import { useAuthStore } from '../../../stores/useAuthStore';
+import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { Product, RestaurantTable, Profile } from '../../../types/domain';
 
 const mockWaiter: Profile = {
@@ -163,6 +164,24 @@ describe('Troca Inteligente de Item e Reenvio à Produção', () => {
     const newOrderJob = printJobs.find((j) => j.items.some((i) => i.name === 'Picanha'));
     expect(newOrderJob).toBeDefined();
     expect(newOrderJob?.sector).toBe('GRILL');
+  });
+
+  it('trocar por pizza usa o tamanho e os sabores, com o preço do sabor mais caro (Sanduba, 30/12)', () => {
+    const before = useSettingsStore.getState().settings;
+    const flavor = (id: string, name: string): Product => ({ ...alcatra, id, name, category_id: 'cat-pizza', price: 25, sector: 'KITCHEN', tracks_stock: false, allows_doneness: false });
+    useStockStore.setState({ products: [{ ...alcatra, tracks_stock: false }, flavor('lam', 'Lampião'), flavor('cam', 'Camarão')] });
+    useSettingsStore.setState({ settings: { ...before, pizza_sizes: [{ id: 'grande', label: 'Grande', active: true, max_flavors: 2, prices: { lam: 80, cam: 85 } }] } });
+    try {
+      const tab = useTableStore.getState().openTab(mockTable.id, '', 1, '', mockWaiter.id, 's');
+      useTableStore.getState().addOrderAtomic('s', tab.id, [{ productId: alcatra.id, quantity: 2, doneness: 'AO_PONTO' }], mockWaiter.id);
+      const old = useTableStore.getState().orderItems[0]!;
+      const item = useTableStore.getState().swapOrderItemAtomic(old.id, 'lam', 2, null, null, mockWaiter.id, 's', true, { size: 'grande', flavors: ['lam', 'cam'] });
+      expect(item).toMatchObject({ product_name: 'Pizza Grande: Lampião + Camarão', unit_price: 85, quantity: 2 });
+      expect(useTableStore.getState().tabs.find((t) => t.id === tab.id)?.subtotal).toBe(170);
+      expect(() => useTableStore.getState().swapOrderItemAtomic(item.id, 'lam', 1, null, null, mockWaiter.id, 's', true, { size: 'extinto', flavors: ['lam'] })).toThrow(/saiu do cardápio/);
+    } finally {
+      useSettingsStore.setState({ settings: before });
+    }
   });
 
   it('permite reenviar/reimprimir um item específico para a produção (2ª Via)', async () => {
