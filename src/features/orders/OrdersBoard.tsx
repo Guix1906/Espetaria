@@ -127,13 +127,13 @@ function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, 
 
 /**
  * Sanduba (30/12, pedido do dono): o mesmo cartão, baixo, para caber mais pedido na tela. Nada foi tirado: número e nome na
- * mesma linha, pagamento ao lado do botão. O tempo CONTA os minutos desde o pedido (não quanto falta); a cor avisa do prazo.
+ * mesma linha, observação ao lado do item, saída na linha do endereço e pagamento ao lado do botão. O tempo CONTA os minutos desde o pedido (não quanto falta); a cor avisa do prazo.
  */
 function CompactTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, children, limit, footer, action, notice }: CardProps) {
   const level = limit ? deadline(since, limit.minutes, limit.now).level : null;
   return (
     <li className={`overflow-hidden rounded-lg border-l-[6px] bg-surface shadow-card ${BOARD_TONES[tone].accent}`}>
-      <button type="button" onClick={onOpen} disabled={!onOpen} className="block w-full px-2.5 pb-1.5 pt-2 text-left enabled:hover:bg-surface-soft">
+      <button type="button" onClick={onOpen} disabled={!onOpen} className="block w-full px-2.5 pb-1 pt-1.5 text-left enabled:hover:bg-surface-soft">
         <span className="flex items-start gap-2">
           <Icon className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ink-secondary" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words leading-snug">
@@ -144,24 +144,28 @@ function CompactTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen
             {limit && level && <span className={`rounded-sm px-1.5 font-bold ${LEVEL[level].chip}`} title="Tempo desde o pedido">{formatElapsedMinutes(since, limit.now)}</span>}
           </span>
         </span>
-        <span className="mt-1 block space-y-0.5 border-t border-dashed border-line pt-1">
+        <span className="mt-0.5 block border-t border-dashed border-line pt-0.5">
           {items.length === 0 && <span className="block text-sm text-ink-muted">Sem pedido</span>}
           {items.map((i) => (
             <span key={i.id} className="block text-[15px] leading-snug text-ink">
               {i.addedAt && <span className="mb-0.5 mt-1 block w-fit rounded-sm bg-amber-100 px-1.5 text-sm font-bold text-amber-900">Acrescentado às {hour(i.addedAt)}</span>}
               <strong className="font-mono font-bold">{i.quantity}×</strong> {i.product_name}
-              {i.notes && <span className="block pl-6 text-sm font-semibold leading-snug text-amber-800">{i.notes}</span>}
+              {i.notes && <span className="text-sm font-semibold text-amber-800"> · {i.notes}</span>}
             </span>
           ))}
         </span>
-        {children}
+        {(children || notice) && (
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            {children}
+            {notice && <span className="flex items-center gap-1 rounded-sm bg-emerald-50 px-1.5 text-sm font-bold text-emerald-800"><Bike className="h-4 w-4 shrink-0" aria-hidden="true" />{notice}</span>}
+          </span>
+        )}
       </button>
-      {notice && <p className="mx-2.5 mb-1.5 flex items-center gap-2 rounded-md bg-emerald-50 px-2.5 py-1 text-sm font-bold text-emerald-800"><Bike className="h-4 w-4 shrink-0" aria-hidden="true" />{notice}</p>}
       {(footer || action) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 pb-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 pb-1.5">
           {footer && <span className="flex items-center gap-1.5 text-sm text-ink-secondary">{footer}</span>}
           {action && (
-            <button type="button" onClick={action.run} className={`flex min-h-[40px] min-w-[11.5rem] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-[15px] font-bold text-white transition-colors ${action.done ? 'bg-emerald-700 hover:bg-emerald-800' : BOARD_TONES[tone].button}`}>
+            <button type="button" onClick={action.run} className={`flex min-h-[40px] min-w-[11.5rem] flex-1 lg:min-h-[34px] items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-[15px] font-bold text-white transition-colors ${action.done ? 'bg-emerald-700 hover:bg-emerald-800' : BOARD_TONES[tone].button}`}>
               {action.label}<ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
@@ -261,9 +265,11 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
           <StatusTag kind={o.paid_at ? 'ready' : 'reserved'}>{o.paid_at ? 'Pago' : 'A receber'}</StatusTag>
         </>}
         action={{ label, run, done: stage === 'out' }}
-        notice={stage === 'out' ? `Saiu para entrega${o.dispatched_at ? ` às ${hour(o.dispatched_at)}` : ''}${o.driver_name ? ` com ${o.driver_name}` : ''}` : undefined}
+        notice={stage === 'out' ? sanduba
+          ? ['Saiu', o.dispatched_at && ` ${hour(o.dispatched_at)}`, o.driver_name && ` · ${o.driver_name}`].filter(Boolean).join('')
+          : `Saiu para entrega${o.dispatched_at ? ` às ${hour(o.dispatched_at)}` : ''}${o.driver_name ? ` com ${o.driver_name}` : ''}` : undefined}
       >
-        <span className={`flex items-start gap-1.5 text-sm text-ink-secondary ${sanduba ? 'mt-1 leading-snug' : 'mt-2.5'}`}>
+        <span className={`flex items-start gap-1.5 text-sm text-ink-secondary ${sanduba ? 'min-w-0 leading-snug' : 'mt-2.5'}`}>
           <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {pickup ? localOrderLabel(o) : [`${o.address_street}, ${o.address_number}`, o.address_neighborhood].filter(Boolean).join(' · ')}
         </span>
@@ -328,7 +334,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     const open = openTable(r.tab, need === 'received' || need === 'bill');
     return (
       <li key={r.tab.id} className={`overflow-hidden rounded-lg border-l-[6px] bg-surface shadow-card ${BOARD_TONES.neutral.accent}`}>
-        <button type="button" onClick={open} disabled={!open} className="flex min-h-[52px] w-full items-center gap-2 px-3 py-2 text-left enabled:hover:bg-surface-soft">
+        <button type="button" onClick={open} disabled={!open} className="flex min-h-[44px] w-full items-center gap-2 px-3 py-1 text-left lg:min-h-[40px] enabled:hover:bg-surface-soft">
           <span className="min-w-0 flex-1">
             <span className="block truncate text-lg font-bold leading-tight text-ink">{local ? r.name ?? 'Consumo local' : tableLabel(r.table)}</span>
             {(local || r.name) && <span className="block truncate text-sm text-ink-secondary">{local ? 'Consumo local' : r.name}</span>}
@@ -338,8 +344,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
           <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
         </button>
         {received && canClose && r.table && (
-          <div className="px-3 pb-3">
-            <button type="button" onClick={() => void confirmReceived(r.table!, r.tab, names, open)} className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-3 text-base font-bold text-white transition-colors hover:bg-emerald-800">Conferir e encerrar</button>
+          <div className="px-3 pb-2">
+            <button type="button" onClick={() => void confirmReceived(r.table!, r.tab, names, open)} className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-3 text-[15px] lg:min-h-[34px] font-bold text-white transition-colors hover:bg-emerald-800">Conferir e encerrar</button>
           </div>
         )}
       </li>
@@ -370,13 +376,13 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       </div>
       {openedOrder && <DeliveryOrderDialog order={openedOrder} onClose={() => setOpened(null)} onDelivery={goDelivery(openedOrder)} />}
       <div ref={board.ref} style={board.style} className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <BoardColumn height={columnHeight} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
+        <BoardColumn dense={sanduba} height={columnHeight} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
           {production.map((p) => p.card())}
         </BoardColumn>
-        <BoardColumn height={columnHeight} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
+        <BoardColumn dense={sanduba} height={columnHeight} title="Prontos para entrega" icon={PackageCheck} tone="ready" count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
           {ready.map((o) => orderCard(o, 'ready'))}
         </BoardColumn>
-        <BoardColumn height={columnHeight} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={sanduba ? summaryRows.length : tableRows.length} empty={term ? 'Nada encontrado aqui.' : sanduba ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
+        <BoardColumn dense={sanduba} height={columnHeight} title="Mesas" icon={UtensilsCrossed} tone="neutral" count={sanduba ? summaryRows.length : tableRows.length} empty={term ? 'Nada encontrado aqui.' : sanduba ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
           {sanduba ? summaryRows.map(tableSummary) : tableRows.map((r) => tabCard(r, 'neutral'))}
         </BoardColumn>
       </div>
