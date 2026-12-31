@@ -11,10 +11,6 @@ type ChimeOrder = Pick<DeliveryOrder, 'id' | 'status' | 'notes'> & { source?: st
 export const isNewForStore = (o: ChimeOrder) => ['PENDING', 'CONFIRMED', 'PREPARING'].includes(o.status) && o.source !== 'PAINEL' && !isDineInOrder(o);
 export const ringingOrders = <T extends ChimeOrder>(orders: T[], seen: ReadonlySet<string>): T[] => orders.filter((o) => isNewForStore(o) && !seen.has(o.id));
 
-/** Tempo entre um toque e outro, e quanto o primeiro toca antes de um clique valer como "vi": quem já estava digitando ouve pelo menos uma vez. */
-export const REPEAT_MS = 5000;
-export const MIN_RING_MS = 2000;
-
 const KEY = 'ponto_pedidos_vistos';
 const LIMIT = 200;
 /** null = primeira vez neste aparelho: o que já está na tela não toca. */

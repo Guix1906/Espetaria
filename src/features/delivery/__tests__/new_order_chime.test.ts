@@ -16,7 +16,7 @@ describe('sininho de pedido novo', () => {
     }
   });
 
-  it('para no que já foi visto e continua no que faltou', () => {
+  it('cada pedido toca uma vez: o que já tocou não volta, o que faltou toca', () => {
     expect(ringingOrders([order(), order({ id: 'b' })], new Set(['a'])).map((o) => o.id)).toEqual(['b']);
   });
 
