@@ -62,7 +62,11 @@ function PizzaPie({ flavors, scale, slice }: { flavors: Product[]; scale: number
   );
 }
 
+/** Rodapé com a loja fechada: quando abre e quanto custa o que foi montado. */
+const ClosedFoot = ({ text, total }: { text: string; total: number }) => <div role="status" aria-disabled="true" className="sd-gold">{text}{total > 0 && <span className="sd-r">{formatBRL(total)}</span>}</div>;
+
 export interface SandubaPizzaProps {
+  closedText?: string | null;
   base: Product; sizes: PizzaSize[]; size: PizzaSize | null; flavors: Product[]; max: number; full: boolean; mixedPrices: boolean;
   groups: { name: string; items: Product[] }[];
   quantity: number; notes: string; error: string | null; missing: string | null; total: number; editing: boolean;
@@ -70,7 +74,7 @@ export interface SandubaPizzaProps {
   onClose: () => void; onSubmit: () => void;
 }
 
-export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedPrices, groups, quantity, notes, error, missing, total, editing, chooseSize, toggle, setQuantity, setNotes, onClose, onSubmit }: SandubaPizzaProps) {
+export function SandubaPizzaView({ closedText, base, sizes, size, flavors, max, full, mixedPrices, groups, quantity, notes, error, missing, total, editing, chooseSize, toggle, setQuantity, setNotes, onClose, onSubmit }: SandubaPizzaProps) {
   // Sem tamanho escolhido ainda não há lista de sabores: mostra o que foi tocado no cardápio
   const shown = size ? flavors : [base];
   const slice = !!size && /fatia/i.test(size.label);
@@ -142,10 +146,10 @@ export function SandubaPizzaView({ base, sizes, size, flavors, max, full, mixedP
       </div>
       <div className="sd-foot">
         {error && <p role="alert" className="sd-err mb-2">{error}</p>}
-        <div className="sd-buy">
+        {closedText ? <ClosedFoot text={closedText} total={total} /> : <div className="sd-buy">
           <Quantity value={quantity} max={30} onChange={(d) => setQuantity((q) => q + d)} />
           <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <><span className="text-left">{editing ? 'Salvar' : 'Adicionar'}{mix && <small className="sd-with">{flavors.length} {flavors.length > 1 ? 'sabores' : 'sabor'}</small>}</span><span className="sd-r">{formatBRL(total)}</span></>}</button>
-        </div>
+        </div>}
       </div>
     </Sheet>
   );
@@ -187,6 +191,7 @@ function Extras({ extras, picked, onPicked, qty }: { extras: MenuExtra[]; picked
 const MEAT: Record<string, string> = { MAL_PASSADA: '#d8485a', AO_PONTO: '#c97a72', BEM_PASSADA: '#8a5540' };
 
 export interface SandubaProductProps {
+  closedText?: string | null;
   product: Product; editing: boolean; /** Preço de um, já com os adicionais. */ unitPrice: number;
   extras: MenuExtra[]; picked: ExtraChoice[]; onPicked: (update: (picked: ExtraChoice[]) => ExtraChoice[]) => void; qty: number; setQty: (update: (q: number) => number) => void;
   donenessOptions: { id: MeatDoneness; label: string }[]; doneness: MeatDoneness | null; onDoneness: (id: MeatDoneness) => void; flagDoneness: boolean;
@@ -198,7 +203,7 @@ export interface SandubaProductProps {
   notes: string; setNotes: (value: string) => void; error: string | null; missing: string | null; onClose: () => void; onSubmit: () => void;
 }
 
-export function SandubaProductView({ kind, kinds, onKind, flagKind, needsDoneness, writeFlavor, flagNotes, product, editing, unitPrice, extras, picked, onPicked, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
+export function SandubaProductView({ closedText, kind, kinds, onKind, flagKind, needsDoneness, writeFlavor, flagNotes, product, editing, unitPrice, extras, picked, onPicked, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
   const photo = goodPhoto(product);
   const choicesRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
@@ -248,10 +253,10 @@ export function SandubaProductView({ kind, kinds, onKind, flagKind, needsDonenes
       </div>
       <div className="sd-foot">
         {error && <p role="alert" className="sd-err mb-2">{error}</p>}
-        <div className="sd-buy">
+        {closedText ? <ClosedFoot text={closedText} total={unitPrice * qty} /> : <div className="sd-buy">
           <Quantity value={qty} onChange={(d) => setQty((q) => Math.max(1, q + d))} />
           <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(unitPrice * qty)}</span></>}</button>
-        </div>
+        </div>}
       </div>
     </Sheet>
   );

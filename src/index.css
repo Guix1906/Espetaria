@@ -456,8 +456,8 @@ html[data-brand="pontox"] .menu-dark button:disabled {
 :is(html[data-brand="pontox"], html[data-tela="grafite"]) .btn-secondary:active:not(:disabled) {
   transform: scale(0.985);
 }
-/* Item aberto do menu é branco: o número dele precisa ficar escuro */
-html[data-tela="grafite"] .app-sidebar .nav-item[aria-current="page"] > span:last-child:not(.flex-1) { background: rgb(228 228 231); color: #111111; }
+/* Item aberto do menu é branco: o número dele precisa ficar escuro (31/12: vale também no Sanduba) */
+:is(html[data-brand="pontox"], html[data-tela="grafite"]) .app-sidebar .nav-item[aria-current="page"] > span:last-child:not(.flex-1) { background: rgb(228 228 231); color: #111111; }
 @keyframes pontox-page-enter {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }

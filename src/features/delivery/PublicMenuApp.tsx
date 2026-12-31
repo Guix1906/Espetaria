@@ -172,6 +172,9 @@ function scrollToCenter(el: HTMLElement | null) {
   box.scrollTo({ top, behavior: 'smooth' });
 }
 
+/** Botão da janela do item com a loja fechada: "Fechado · abre amanhã às 18h". */
+export const closedLabel = (status: string) => (status.startsWith('abre ') ? `Fechado · ${status}` : 'Loja fechada no momento');
+
 /** Aviso de loja fechada: o mesmo no cardápio e na sacola. */
 const ClosedNotice = () => <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-[14px] text-amber-900">A loja está fechada agora. Você pode olhar o cardápio, mas os pedidos só são aceitos no horário de funcionamento.</p>;
 
@@ -244,7 +247,7 @@ export function sheetLines(qty: number, choices: (string | null)[], doneness: Me
 }
 
 /* ---------- produto (folha no celular, modal no notebook) ---------- */
-export function ProductSheet({ product: given, riceOptions, juiceOptions, initial, onClose, onAdd }: { product: Product; riceOptions: string[]; juiceOptions: string[]; initial?: { qty: number; doneness: MeatDoneness | null; notes: string }; onClose: () => void; /** item: o produto com os adicionais escolhidos (nome e preço). */ onAdd: (lines: { qty: number; doneness: MeatDoneness | null; notes: string }[], item: Product) => string | null }) {
+export function ProductSheet({ product: given, riceOptions, juiceOptions, initial, closedText = null, onClose, onAdd }: { product: Product; riceOptions: string[]; juiceOptions: string[]; /** Loja fechada (Sanduba): só consulta. */ closedText?: string | null; initial?: { qty: number; doneness: MeatDoneness | null; notes: string }; onClose: () => void; /** item: o produto com os adicionais escolhidos (nome e preço). */ onAdd: (lines: { qty: number; doneness: MeatDoneness | null; notes: string }[], item: Product) => string | null }) {
   const product = withoutExtras(given, useStockStore((s) => s.products));
   const extras = extrasFor(product, useSettingsStore((s) => s.settings.menu_extras));
   const [picked, setPicked] = useState<ExtraChoice[]>(given.extras ?? []);
@@ -313,7 +316,7 @@ export function ProductSheet({ product: given, riceOptions, juiceOptions, initia
       : sheetLines(qty, picks, doneness, removedSides, notes);
     const e = onAdd(lines, chosen); if (e) setErr(e); };
   if (SANDUBA && !isCombo) return (
-    <SandubaProductView product={product} unitPrice={chosen.price} extras={extras} picked={picked} onPicked={setPicked} editing={!!initial} qty={qty} setQty={setQty} donenessOptions={DONENESS} doneness={doneness} flagDoneness={flagDoneness}
+    <SandubaProductView closedText={closedText} product={product} unitPrice={chosen.price} extras={extras} picked={picked} onPicked={setPicked} editing={!!initial} qty={qty} setQty={setQty} donenessOptions={DONENESS} doneness={doneness} flagDoneness={flagDoneness}
       kind={kind} kinds={kinds} flagKind={flagKind && missingKind} onKind={(index, value) => { setKinds((current) => { const next = [...current]; next[index] = value; return next; }); setFlagKind(false); }} needsDoneness={needsDoneness}
       onDoneness={(id) => { setDoneness(id); setErr(null); setFlagDoneness(false); }} flavors={flavors} choices={Array.from({ length: qty }, (_, i) => choiceAt(i))} onChoice={pickChoice} flagChoice={flagRice && missingRice} writeFlavor={mustWriteFlavor(product)} flagNotes={flagNotes && missingNotes}
       notes={notes} setNotes={setNotes} error={err} missing={missingKind ? (kind!.label === 'Carne' ? 'Escolha a carne' : 'Escolha o arroz') : missingDoneness ? 'Escolha o ponto' : missingRice ? (choiceLabel(product.description) === 'Bebida' ? 'Escolha a bebida' : 'Escolha o sabor') : missingNotes ? 'Escreva o sabor' : null} onClose={onClose} onSubmit={submit} />
@@ -950,6 +953,8 @@ export function PublicMenuApp() {
   );
 
   const closedNotice = !isOpen && <ClosedNotice />;
+  // Sanduba (31/12, aprovado pelo dono): com a loja fechada o cliente abre o item e vê tamanhos e preços, mas não põe na sacola
+  const closedText = SANDUBA && !isOpen ? closedLabel(storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at)) : null;
 
   const trackingBanner = tracking && (
     <button type="button" onClick={() => go('sent')} className="flex w-full items-center justify-between gap-3 rounded-md border border-line bg-surface px-4 py-3 text-left">
@@ -994,7 +999,7 @@ export function PublicMenuApp() {
     const menu = (
       <SandubaMenu groups={groups} isOpen={isOpen} query={query} setQuery={setQuery} priceOf={priceOf} qtyInCart={qtyInCart} isSoldOut={(p) => isOpen && !stockOf(p).isAvailable}
         statusText={!isOpen ? storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at) : deliveryPaused ? 'Entrega pausada: só retirada e consumo local' : `Entrega em ${deliveryEta}`}
-        onPick={(p) => { if (!isOpen) { setMenuError('A loja está fechada agora. Os pedidos voltam no horário de funcionamento.'); return; } setMenuError(null); setSheetProduct(p); }}
+        onPick={(p) => { setMenuError(null); setSheetProduct(p); }}
         tracking={tracking} onTracking={() => go('sent')} />
     );
     screen = isDesktop ? (
@@ -1347,10 +1352,10 @@ export function PublicMenuApp() {
           }} />
       )}
       {sheetProduct && sizesOf(sheetProduct).length > 0 && (
-        <PizzaSheet publicMenu product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e && SANDUBA && !isDesktop) flyToBag(pizza, true); return e; }} />
+        <PizzaSheet publicMenu closedText={closedText} product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e && SANDUBA && !isDesktop) flyToBag(pizza, true); return e; }} />
       )}
       {sheetProduct && !sizesOf(sheetProduct).length && (
-        <ProductSheet product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
+        <ProductSheet closedText={closedText} product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
       )}
     </div>
   );

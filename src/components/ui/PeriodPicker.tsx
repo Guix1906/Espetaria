@@ -48,7 +48,7 @@ export function PeriodPicker({ value, onChange, presets, showDates = false }: { 
         <label className="sr-only" htmlFor="period-preset">Período</label>
         <select
           id="period-preset"
-          className="!border-0 !shadow-none !ring-0 h-full min-w-0 flex-1 cursor-pointer bg-transparent pl-2 pr-3 text-sm font-medium outline-none sm:flex-none"
+          className="!min-h-0 !border-0 !bg-transparent !shadow-none !ring-0 h-full min-w-0 flex-1 cursor-pointer pl-2 pr-3 text-sm font-medium outline-none sm:flex-none"
           value={value.preset}
           onChange={(e) => { const p = list.find((x) => x.id === e.target.value); if (p) onChange({ ...p.make(), preset: p.id }); else onChange({ ...value, preset: 'custom' }); }}
         >

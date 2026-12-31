@@ -26,7 +26,7 @@ export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTa
             alt={BRAND.shortName}
             width={615}
             height={120}
-            className="h-[30px] w-auto shrink-0 select-none object-contain drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]"
+            className="hidden h-[30px] w-auto shrink-0 select-none object-contain sm:block drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]"
           />
         </div>
       ) : (

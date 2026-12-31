@@ -51,6 +51,9 @@ type SalonFilter = 'ACTIVE' | 'ALL' | 'READY' | TableStatus;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const NO_PAYMENTS: Payment[] = [];
 
+/** Mesa com a conta pedida. No Sanduba, um tom mais escuro para o texto branco dar leitura (31/12). */
+const BILL_FILL = BRAND.id === 'pontox' ? 'bg-amber-700' : 'bg-amber-500';
+
 export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: WaiterModuleProps = {}) {
   // Só o que a tela mostra: pagamento ou aviso de outro aparelho não redesenha as mesas
   const { tables, tabs, openTab, orders, orderItems } = useTableStore(useShallow((s) => ({ tables: s.tables, tabs: s.tabs, openTab: s.openTab, orders: s.orders, orderItems: s.orderItems })));
@@ -683,7 +686,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
         <section aria-label="Todas as mesas" className="space-y-2.5">
           <p className="grid grid-cols-2 gap-x-3 gap-y-1 text-[15px] text-ink-secondary">
             <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-sm bg-ink" />Ocupada</span>
-            <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-sm bg-amber-500" />Conta pedida</span>
+            <span className="flex items-center gap-1.5"><span aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 rounded-sm ${BILL_FILL}`} />Conta pedida</span>
             <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-sm bg-emerald-600" />Item pronto</span>
             <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-sm border border-line-strong bg-surface" />Livre</span>
           </p>
@@ -700,7 +703,7 @@ export function WaiterModule({ onOpenShiftClick, dedicated = false, settings }: 
               }
               const chip = statusChip(table);
               // Ocupada = cheia escura (o garçom procura essas); "conta pedida" terracota e "pronto" verde chamam mais atenção
-              const fill = 'short' in chip ? 'bg-emerald-600 text-white' : chip.kind === 'bill' ? 'bg-amber-500 text-white' : 'bg-ink text-white';
+              const fill = 'short' in chip ? 'bg-emerald-600 text-white' : chip.kind === 'bill' ? `${BILL_FILL} text-white` : 'bg-ink text-white';
               return (
                 <button key={table.id} type="button" onClick={() => openTable(table.id)}
                   className={`flex h-[64px] flex-col items-center justify-center rounded-md active:brightness-95 ${fill}`}

@@ -3,6 +3,9 @@ import { BRAND } from '../../lib/brand';
 import React, { useState, useEffect } from 'react';
 import { Printer, AlertTriangle, CheckCircle2, RefreshCw, Server, X } from 'lucide-react';
 import { HAS_GRILL_PRINTER, usePrintStore } from '../../stores/usePrintStore';
+import { isWithinStoreHours } from '../../lib/storeHours';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useShiftStore } from '../../stores/useShiftStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { Dialog } from '../ui/Dialog';
 import { useFeedback } from '../ui/FeedbackProvider';
@@ -64,8 +67,12 @@ export const PrinterAlertBanner: React.FC = () => {
   const [isTesting, setIsTesting] = useState(false);
 
   const isManagerOrCashier = BANNER_ROLES.includes(currentProfile.role);
+  const hasShift = useShiftStore((s) => s.currentShift?.status === 'ABERTO');
+  const openOverride = useSettingsStore((s) => s.settings.delivery_open_override_date);
+  // Sanduba (31/12): loja fechada = PC desligado, não é defeito. Com turno aberto ou no horário, avisa como sempre.
+  const storeResting = BRAND.id === 'pontox' && !hasShift && !failedJobs.length && !isWithinStoreHours(new Date(), openOverride);
 
-  if (allOk || !isManagerOrCashier) return null;
+  if (allOk || !isManagerOrCashier || storeResting) return null;
 
   const handleTest = async () => {
     setIsTesting(true);

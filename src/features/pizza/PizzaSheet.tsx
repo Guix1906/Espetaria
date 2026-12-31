@@ -16,13 +16,15 @@ interface PizzaSheetProps {
   initial?: { quantity: number; notes: string | null };
   /** Cardápio do cliente: janela dentro da página, para manter as cores do cardápio. */
   publicMenu?: boolean;
+  /** Loja fechada (cardápio do Sanduba): dá para ver tamanhos, sabores e preços, sem pôr na sacola. */
+  closedText?: string | null;
   onClose: () => void;
   /** Devolve a mensagem de erro, ou null quando deu certo. */
   onAdd: (product: Product, quantity: number, notes: string) => string | null;
 }
 
 /** Montar a pizza: tamanho → sabores → observação. Usada no cardápio, no garçom e no caixa. */
-export function PizzaSheet({ product, initial, publicMenu = false, onClose, onAdd }: PizzaSheetProps) {
+export function PizzaSheet({ product, initial, publicMenu = false, closedText = null, onClose, onAdd }: PizzaSheetProps) {
   const { products, categories } = useStockStore();
   const allSizes = useSettingsStore((s) => s.settings.pizza_sizes);
   const base = products.find((p) => p.id === product.id) ?? product;
@@ -76,7 +78,7 @@ export function PizzaSheet({ product, initial, publicMenu = false, onClose, onAd
 
   // Cardápio do Sanduba: a pizza aparece se formando com a foto de cada sabor
   if (publicMenu && BRAND.id === 'pontox') return (
-    <SandubaPizzaView base={base} sizes={sizes} size={size} flavors={flavors} max={max} full={full} mixedPrices={mixedPrices} groups={groups} quantity={quantity} notes={notes} error={error} missing={missing}
+    <SandubaPizzaView closedText={closedText} base={base} sizes={sizes} size={size} flavors={flavors} max={max} full={full} mixedPrices={mixedPrices} groups={groups} quantity={quantity} notes={notes} error={error} missing={missing}
       total={(pizza?.price ?? 0) * quantity} editing={!!initial} chooseSize={chooseSize} toggle={toggle} setQuantity={setQuantity} setNotes={setNotes} onClose={onClose} onSubmit={submit} />
   );
 
