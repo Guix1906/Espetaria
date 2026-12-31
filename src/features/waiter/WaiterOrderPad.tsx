@@ -30,6 +30,7 @@ import { extrasFor } from '../../lib/extras';
 import { flavorPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { ProductThumb } from './ProductThumb';
+import { orderConfirmed } from './orderConfirmed';
 import { syncService } from '../../lib/syncService';
 import { usePendingOrders } from '../../lib/orderOutbox';
 import { isLocalTable, localTabPhone, tabCustomerName } from '../../lib/localTables';
@@ -143,6 +144,13 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
     });
   };
 
+  /** Sanduba no celular (30/12, pedido do dono): enviou, volta para as mesas. Nas outras telas, a faixa verde confirma aqui mesmo. */
+  const afterSend = () => {
+    if (!locked) { setOrderSent(true); return; }
+    const label = headerTitle;
+    void orderConfirmed(table.id).then((ok) => { if (ok) notify(`${label}: pedido enviado à produção.`, 'success'); });
+    onBackToTables();
+  };
   const [isSendingQuick, setIsSendingQuick] = useState(false);
   const handleQuickSend = async () => {
     if (isSendingQuick) return;
@@ -179,8 +187,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
       );
       clearCart(table.id);
       triggerHaptic(60);
-      // A faixa verde "Pedido enviado à produção" já confirma (antes saía também um aviso embaixo)
-      setOrderSent(true);
+      afterSend();
     } catch (err: unknown) {
       triggerHaptic(80);
       notify(err instanceof Error ? err.message : 'Não foi possível enviar o pedido.', 'error');
@@ -709,7 +716,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
           }} />
       )}
       <WaiterDonenessModal product={modalProduct} isOpen={!!modalProduct} onClose={() => setModalProduct(null)} onConfirm={handleDonenessConfirm} maxQuantity={(() => { if (!modalProduct) return undefined; const left = remainingFor(modalProduct, products, dailyPrepStock, cart); return left === null ? undefined : Math.max(1, left); })()} />
-      <WaiterCartDrawer table={table} isOpen={isCartDrawerOpen} onClose={() => setIsCartDrawerOpen(false)} onSuccess={() => setOrderSent(true)} />
+      <WaiterCartDrawer table={table} isOpen={isCartDrawerOpen} onClose={() => setIsCartDrawerOpen(false)} onSuccess={afterSend} />
       {panel && launching && activeTab && (
         <Suspense fallback={null}>
           <StaffOrderDialog key={activeTab.id} onClose={backToBill}
