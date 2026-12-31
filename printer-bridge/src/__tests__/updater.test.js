@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'dotenv';
-import { CHANNELS, channelFor, depsChanged, pickSourceFiles, sameCode } from '../../updater.js';
+import { CHANNELS, FAST_CHANNELS, channelFor, depsChanged, headIn, pickSourceFiles, sameCode } from '../../updater.js';
 import { STORES, isOpenHour } from '../../tools/enviar-atualizacao.mjs';
 import { loadConfig } from '../config.js';
 
@@ -24,6 +24,17 @@ describe('atualização automática', () => {
     const a = { version: '1', dependencies: { dotenv: '^16' } };
     expect(depsChanged(a, { version: '2', dependencies: { dotenv: '^16' } })).toBe(false);
     expect(depsChanged(a, { dependencies: { dotenv: '^17' } })).toBe(true);
+  });
+});
+
+describe('busca rápida (a cada 10 segundos)', () => {
+  it('só o Sanduba usa', () => expect(FAST_CHANNELS).toEqual(['impressora-sanduba-do-del']));
+  it('lê o envio do ramo certo na lista do git', () => {
+    const a = 'a'.repeat(40), b = 'b'.repeat(40), c = 'c'.repeat(40);
+    const refs = `001e# service=git-upload-pack\n0000015b${c} HEAD\0multi_ack\n004d${c} refs/heads/impressora-sanduba-do-del-teste\n0047${a} refs/heads/impressora-sabor-da-carne\n0047${b} refs/heads/impressora-sanduba-do-del\n0000`;
+    expect(headIn(refs, CHANNELS.pontox)).toBe(b);
+    expect(headIn(refs, CHANNELS.public)).toBe(a);
+    expect(headIn('página de erro', CHANNELS.pontox)).toBe(null);
   });
 });
 

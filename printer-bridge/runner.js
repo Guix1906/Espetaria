@@ -1,10 +1,14 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkForUpdates, rollback, supervisorChanged } from './updater.js';
+// Importado inteiro de propósito: se só um dos dois arquivos chegar numa atualização, o programa abre do mesmo jeito
+import * as updater from './updater.js';
+
+const { checkForUpdates, rollback, supervisorChanged } = updater;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_INTERVAL_MS = 3 * 60 * 1000; // procura versão nova a cada 3 minutos
+const FAST_CHECK_MS = 10 * 1000; // busca rápida, só nas lojas de FAST_CHANNELS
 const HEALTHY_AFTER_MS = 90 * 1000; // versão nova que cai antes disso volta para a anterior
 const SHUTDOWN_GRACE_MS = 90 * 1000; // espera o cupom em impressão terminar
 
@@ -14,6 +18,9 @@ let child = null;
 let startedAt = 0;
 let freshUpdate = false; // o processo atual é de uma versão recém-baixada
 let updating = false;
+let seenHead = null; // último envio visto pela busca rápida
+let fastBusy = false;
+let fastPausedUntil = 0;
 let relaunch = false; // runner.js/updater.js mudou: abre um supervisor novo e este sai
 
 /** Abre o supervisor novo (mesma janela/log) e encerra este. */
@@ -63,11 +70,11 @@ function restartGracefully() {
   setTimeout(() => { if (child === me) me.kill(); }, SHUTDOWN_GRACE_MS);
 }
 
-async function periodicCheck() {
+async function periodicCheck(head = null) {
   if (updating) return;
   updating = true;
   try {
-    if (await checkForUpdates()) {
+    if (await checkForUpdates(head)) {
       log('Versão nova aplicada. Reiniciando o programa de impressão...');
       freshUpdate = true;
       relaunch = supervisorChanged();
@@ -75,6 +82,23 @@ async function periodicCheck() {
     }
   } finally {
     updating = false;
+  }
+}
+
+/** Só olha se chegou envio novo; baixar continua com a busca normal. Falhou (internet, bloqueio)? Descansa 3 minutos. */
+async function fastCheck() {
+  if (fastBusy || updating || Date.now() < fastPausedUntil) return;
+  fastBusy = true;
+  try {
+    const head = await updater.fastHead?.();
+    if (!head || head === seenHead) return;
+    const first = seenHead === null;
+    seenHead = head;
+    if (!first) await periodicCheck(head);
+  } catch {
+    fastPausedUntil = Date.now() + CHECK_INTERVAL_MS;
+  } finally {
+    fastBusy = false;
   }
 }
 
@@ -87,7 +111,8 @@ async function main() {
     if (supervisorChanged()) { relaunchSupervisor(); return; }
   }
   startWorker();
-  setInterval(periodicCheck, CHECK_INTERVAL_MS);
+  setInterval(() => periodicCheck(), CHECK_INTERVAL_MS);
+  setInterval(fastCheck, FAST_CHECK_MS);
 
   const quit = () => {
     if (child) { child.removeAllListeners('exit'); child.kill(); }

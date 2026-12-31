@@ -10,6 +10,10 @@ const GITHUB_REPO = 'Guix1906/Espetaria';
  * Enviar código ao `main` não mexe em nenhum PC; quem envia é tools/enviar-atualizacao.mjs.
  */
 export const CHANNELS = { public: 'impressora-sabor-da-carne', pontox: 'impressora-sanduba-do-del' };
+/** Lojas que procuram novidade a cada 10 segundos (pedido do dono, 30/12: só o Sanduba). */
+export const FAST_CHANNELS = [CHANNELS.pontox];
+/** Lista de ramos usada pelo próprio git: sempre atual e fora do limite de 60 consultas por hora da API. */
+const REFS = `https://github.com/${GITHUB_REPO}.git/info/refs?service=git-upload-pack`;
 const COMMITS_API = (channel) => `https://api.github.com/repos/${GITHUB_REPO}/commits?path=printer-bridge&sha=${channel}&per_page=1`;
 const RAW = (sha, file) => `https://raw.githubusercontent.com/${GITHUB_REPO}/${sha}/printer-bridge/${file}`;
 const CONTENTS_API = (sha) => `https://api.github.com/repos/${GITHUB_REPO}/contents/printer-bridge/src?ref=${sha}`;
@@ -59,6 +63,20 @@ export function channelFor(envText, fromSystem = process.env.DB_SCHEMA) {
   return Object.hasOwn(CHANNELS, store) ? CHANNELS[store] : null;
 }
 
+const readChannel = async () => channelFor(await fs.readFile(path.join(__dirname, '.env'), 'utf8').catch(() => null));
+
+/** Envio mais recente do ramo na lista do git. Exportado para teste. */
+export const headIn = (refs, channel) => refs.match(new RegExp(`([0-9a-f]{40}) refs/heads/${channel}(?=\\n|$)`))?.[1] ?? null;
+
+/** Consulta leve da busca rápida: devolve o envio mais recente, ou null se a loja não usa a busca rápida. Falha = erro. */
+export async function fastHead() {
+  const channel = await readChannel();
+  if (!FAST_CHANNELS.includes(channel)) return null;
+  const head = headIn(await fetchText(REFS), channel);
+  if (!head) throw new Error('ramo da loja não encontrado');
+  return head;
+}
+
 async function readVersion() {
   try {
     return JSON.parse(await fs.readFile(VERSION_FILE, 'utf8'));
@@ -96,16 +114,17 @@ export function depsChanged(localPkg, remotePkg) {
 /**
  * Procura versão nova no GitHub. Baixa TUDO para a memória antes de gravar (queda de internet no meio
  * não deixa o programa pela metade), guarda a versão atual em src.anterior e então troca.
- * Retorna true se atualizou.
+ * Retorna true se atualizou. `head` (busca rápida) = envio que acabou de chegar: perguntar por ele evita a resposta
+ * guardada do GitHub, que atrasava alguns minutos.
  */
-export async function checkForUpdates() {
+export async function checkForUpdates(head = null) {
   try {
-    const channel = channelFor(await fs.readFile(path.join(__dirname, '.env'), 'utf8').catch(() => null));
+    const channel = await readChannel();
     if (!channel) {
       log('Loja não identificada no .env (DB_SCHEMA). Sem atualização; a impressão continua com a versão atual.');
       return false;
     }
-    const res = await fetch(COMMITS_API(channel), options());
+    const res = await fetch(COMMITS_API(head || channel), options());
     if (!res.ok) {
       log(`Não foi possível checar atualizações no GitHub (HTTP ${res.status}).`);
       return false;
