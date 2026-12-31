@@ -5,6 +5,7 @@ import { NavigationTabs } from './components/layout/NavigationTabs';
 import { PAGE_TITLES, tabsForRole, type ActiveTab } from './components/layout/navigation';
 import { PWAInstallBanner } from './components/pwa/PWAInstallBanner';
 import { ShiftOpenModal } from './features/shifts/ShiftOpenModal';
+import { NewOrderChime } from './features/delivery/NewOrderChime';
 import { TopTabs } from './components/layout/TopTabs';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { BrandLoader } from './components/ui/BrandLoader';
@@ -183,6 +184,7 @@ export function AdminWorkspace() {
 
   return (
     <div className="app-shell">
+      {BRAND.id === 'pontox' && canTakeOrders && <NewOrderChime />}
       <a href="#main-content" className="skip-link">Pular para o conteúdo</a>
       <TopTabs
         showingWhatsApp={window.pontoDesktop ? showingWhatsApp : activeTab === 'whatsapp'}

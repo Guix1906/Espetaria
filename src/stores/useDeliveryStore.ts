@@ -5,6 +5,7 @@ import { Category, DailyPrepStock, DeliveryOrder, DeliveryOrderItem, DeliveryOrd
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { callRpc } from '../lib/remote';
 import { audioService } from '../lib/audio';
+import { useAuthStore } from './useAuthStore';
 import { useShiftStore } from './useShiftStore';
 import { MeatDoneness } from '../types/enums';
 import { generateId } from '../lib/utils';
@@ -305,7 +306,9 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     });
     // Esperando o pagamento ainda não é pedido para a cozinha: o som toca quando ele é liberado
     const waiting = order.status === 'AWAITING_PAYMENT';
-    if (!waiting && (isNew || (existing.status === 'AWAITING_PAYMENT' && order.status !== 'CANCELLED'))) audioService.playNewOrderSound();
+    // No Sanduba quem atende ouve o sininho (NewOrderChime); o bipe antigo tocaria junto
+    const hasBell = BRAND.id === 'pontox' && ['MASTER', 'GERENTE', 'CAIXA'].includes(useAuthStore.getState().currentProfile?.role);
+    if (!waiting && !hasBell && (isNew || (existing.status === 'AWAITING_PAYMENT' && order.status !== 'CANCELLED'))) audioService.playNewOrderSound();
   },
 
   submitDeliveryOrder: async (input) => {

@@ -2,6 +2,7 @@ import { Bell, BellOff, CalendarDays, Check, ChevronDown, Clock3, Headphones, Lo
 import { BRAND } from '../../lib/brand';
 import { useEffect, useId, useRef, useState } from 'react';
 import { audioService } from '../../lib/audio';
+import { useBellSwitch } from '../../lib/deskBell';
 import { formatRole } from '../../lib/formatters';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useShiftStore } from '../../stores/useShiftStore';
@@ -24,13 +25,17 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
   const { currentProfile, availableProfiles, switchProfile, canSwitchProfile, signOut } = useAuthStore();
   const { currentShift } = useShiftStore();
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
-  const [isAudioEnabled, setIsAudioEnabled] = useState(() => audioService.getAudioEnabled());
+  const [isBeepEnabled, setIsBeepEnabled] = useState(() => audioService.getAudioEnabled());
+  const bell = useBellSwitch();
   const headerRef = useRef<HTMLElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
   const profileId = useId();
   const isManager = currentProfile.role === 'MASTER' || currentProfile.role === 'GERENTE';
-  const toggleAudio = () => { const next = !isAudioEnabled; audioService.setAudioEnabled(next); setIsAudioEnabled(next); if (next) audioService.playNewOrderSound(); };
+  // Sanduba (30/12): para quem atende, o botão de som é o do sininho de pedido novo. Os bipes da cozinha têm botão próprio na Produção
+  const hasBell = BRAND.id === 'pontox' && ['MASTER', 'GERENTE', 'CAIXA'].includes(currentProfile.role);
+  const isAudioEnabled = hasBell ? bell.on : isBeepEnabled;
+  const toggleAudio = () => { if (hasBell) { bell.toggle(); return; } const next = !isBeepEnabled; audioService.setAudioEnabled(next); setIsBeepEnabled(next); if (next) audioService.playNewOrderSound(); };
 
   useEffect(() => {
     const header = headerRef.current;
