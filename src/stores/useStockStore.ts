@@ -80,6 +80,8 @@ interface StockState {
     options?: number | { shiftId?: string; initialShiftQuantity?: number; userId?: string }
   ) => Product;
   updateProduct: (id: string, updates: Partial<Product>) => void;
+  /** Preços que o banco já gravou (tela Produtos → Preços): só atualiza este aparelho. */
+  applyPrices: (prices: Record<string, number>) => void;
   deleteProduct: (id: string) => void;
   toggleProductActive: (id: string) => void;
   resetProductsToDefault: () => void;
@@ -256,6 +258,13 @@ export const useStockStore = create<StockState>((set, get) => ({
       context: 'StockStore',
       message: `Produto ${id} atualizado.`
     });
+  },
+
+  applyPrices: (prices) => {
+    const withPrice = (p: Product): Product => (prices[p.id] === undefined ? p : { ...p, price: prices[p.id]! });
+    const products = get().products.map(withPrice);
+    savePersistedProducts(products);
+    set({ products, dailyPrepStock: get().dailyPrepStock.map((s) => (s.product ? { ...s, product: withPrice(s.product) } : s)) });
   },
 
   deleteProduct: (id) => {

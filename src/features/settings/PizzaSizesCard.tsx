@@ -8,7 +8,8 @@ import { useStockStore } from '../../stores/useStockStore';
 import type { PizzaSize } from '../../types/domain';
 
 const INPUT = 'h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-base tabular-nums disabled:opacity-60';
-const toText = (value?: number | null) => (value ? value.toFixed(2).replace('.', ',') : '');
+/** 0 = sabor que não é vendido naquele tamanho (posto em Produtos → Preços); em branco usa o preço do grupo. */
+const toText = (value?: number | null) => (value ? value.toFixed(2).replace('.', ',') : value === 0 ? '0' : '');
 /** "55", "55,00" ou "1.055,00" → número; vazio → null; texto inválido → NaN. */
 export function parsePrice(text: string): number | null {
   const clean = text.replace(/R\$|\s/g, '');
@@ -34,7 +35,7 @@ export function PizzaSizesCard() {
   const patch = (id: string, change: Partial<Draft>) => setDraft((list) => list.map((s) => (s.id === id ? { ...s, ...change } : s)));
 
   const save = () => {
-    const next: PizzaSize[] = draft.map((s) => ({ ...s, prices: s.prices ? Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, parsePrice(v)])) : null }));
+    const next: PizzaSize[] = draft.map((s) => ({ ...s, prices: s.prices ? Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, v.trim() === '0' ? 0 : parsePrice(v)])) : null }));
     const wrong = next.find((s) => s.prices && Object.values(s.prices).some((v) => Number.isNaN(v)));
     if (wrong) { notify(`Confira os preços do tamanho ${wrong.label}.`, 'error'); return; }
     const empty = next.find((s) => s.active && s.prices && !Object.values(s.prices).some(Boolean));
@@ -51,7 +52,7 @@ export function PizzaSizesCard() {
         <span className="icon-tile"><Pizza className="h-5 w-5" aria-hidden="true" /></span>
         <div>
           <h3 className="text-base font-bold text-ink">Tamanhos e preços das pizzas</h3>
-          <p className="text-sm text-ink-muted">O preço do grupo vale para todos os sabores dele; sabor com preço próprio usa o dele. Tudo em branco: não é vendido naquele tamanho. Com sabores de preços diferentes, vale o mais caro.</p>
+          <p className="text-sm text-ink-muted">O preço do grupo vale para todos os sabores dele; sabor com preço próprio usa o dele. Tudo em branco, ou 0 no sabor: não é vendido naquele tamanho. Para mudar vários preços de uma vez, use Produtos → Preços. Com sabores de preços diferentes, vale o mais caro.</p>
         </div>
       </div>
       {!canEdit && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Só o proprietário (Master) pode alterar os preços.</p>}

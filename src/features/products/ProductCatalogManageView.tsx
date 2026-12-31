@@ -13,7 +13,10 @@ import { FilterChip } from '../../components/ui/FilterChip';
 import { SearchField } from '../../components/ui/SearchField';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { StatusTag } from '../../components/ui/StatusTag';
+import { SectionTabs } from '../../components/ui/SectionTabs';
 import { BRAND } from '../../lib/brand';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import { EXTRAS_FILTER, MenuPricesPanel } from './MenuPricesPanel';
 
 const SECTOR_LABEL: Record<ProductionSector, string> = { GRILL: 'Churrasqueira', KITCHEN: 'Cozinha', BAR: 'Bar' } as Record<ProductionSector, string>;
 const SECTOR_ICON = { GRILL: Flame, KITCHEN: UtensilsCrossed, BAR: Beer } as Record<string, typeof Flame>;
@@ -59,6 +62,11 @@ export const ProductCatalogManageView: React.FC = () => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
+  /** Só no Sanduba: a aba Preços edita todos os valores do cardápio de uma vez. */
+  const [section, setSection] = useState<'products' | 'prices'>('products');
+  const showPrices = BRAND.id === 'pontox' && section === 'prices';
+  const extrasCount = useSettingsStore((s) => s.settings.menu_extras?.items.length ?? 0);
+  const changeSection = (next: typeof section) => { setSection(next); if (selectedCategoryId === EXTRAS_FILTER) setSelectedCategoryId('ALL'); };
 
   const activeCategories = categories
     .filter((c) => c.active !== false && products.some((p) => p.category_id === c.id))
@@ -112,6 +120,8 @@ export const ProductCatalogManageView: React.FC = () => {
         </>}
       />
 
+      {BRAND.id === 'pontox' && <SectionTabs label="Seções de produtos" items={[{ id: 'products', label: 'Produtos' }, { id: 'prices', label: 'Preços' }]} value={section} onChange={changeSection} />}
+
       {activeCategories.length > 1 && BRAND.id !== 'pontox' && (
         <div className="filter-bar" aria-label="Filtrar por aba do cardápio">
           <FilterChip active={selectedCategoryId === 'ALL'} onClick={() => setSelectedCategoryId('ALL')} count={products.length}>
@@ -149,6 +159,7 @@ export const ProductCatalogManageView: React.FC = () => {
                   {cat.name} ({products.filter((p) => p.category_id === cat.id).length})
                 </option>
               ))}
+              {showPrices && extrasCount > 0 && <option value={EXTRAS_FILTER}>Adicionais ({extrasCount})</option>}
             </select>
             <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto" placeholder="Buscar por nome ou ingrediente" className="w-full sm:w-80" />
           </div>
@@ -156,7 +167,9 @@ export const ProductCatalogManageView: React.FC = () => {
         {BRAND.id !== 'pontox' && <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto" placeholder="Buscar por nome ou ingrediente" className="w-full lg:w-72" />}
       </div>
 
-      {filteredProducts.length === 0 ? (
+      {showPrices ? (
+        <MenuPricesPanel search={searchTerm} categoryId={selectedCategoryId} categories={activeCategories} />
+      ) : filteredProducts.length === 0 ? (
         <EmptyState title="Nenhum produto encontrado" description="Nada corresponde à busca ou ao filtro." icon={PackagePlus} action={<button type="button" onClick={handleCreateNew} className="btn-primary"><PackagePlus className="h-4 w-4" />Cadastrar produto</button>} />
       ) : (
         <div className="surface-card">
