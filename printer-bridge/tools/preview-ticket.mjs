@@ -40,7 +40,7 @@ if (flags.includes('conta')) Object.assign(job, { kind: 'BILL', origin: 'SALAO',
   payload: { subtotal: 144, service_fee: 0, discount: 0, total: 144, paid: flags.includes('parcial') ? 44 : 0, people_count: 4, requested_by: 'Lucas', opened_at: new Date(Date.now() - 80 * 60000).toISOString() } });
 if (flags.includes('cancelado')) Object.assign(job, { kind: 'CANCEL', origin: 'SALAO', table_number: 7, customer_name: null, delivery: undefined, payload: { reason: 'Comanda anulada: Cliente desistiu' } });
 // Mesa que pediu de novo
-if (flags.includes('mais')) job.items = [{ name: 'Refrigerante Lata 350 ml', quantity: 2, notes: 'Jesus' }, { name: 'Texas (+ Bacon, 2x Ovo)', quantity: 1, doneness: 'AO_PONTO', notes: 'JÁ PEDIDO ANTES - sem cebola' }, { name: 'Pizza Grande: Lampião + Churrasco', quantity: 1, notes: 'JÁ PEDIDO ANTES' }];
+if (flags.includes('mais')) job.items = [{ name: 'Refrigerante Lata 350 ml', quantity: 2, unit_price: 6, notes: 'Jesus' }];
 const receipt = buildTicket(job, cfg);
 
 // 80 mm = 576 pontos; fonte A = 12 x 24 pontos (48 colunas)

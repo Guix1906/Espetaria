@@ -109,7 +109,19 @@ describe('cupom da cozinha no Sanduba', () => {
     expect(text(table())).not.toContain('PREPARAR AGORA');
   });
 
-  it('mesa: itens, ponto da carne e observação; sem preço', () => {
+  it('papel da mesa serve de conta: preço de cada item, valor deste pedido e total da mesa (30/12)', () => {
+    const items = [{ name: 'Sucesso', quantity: 1, unit_price: 16, doneness: 'BEM_PASSADA' }, { name: 'Suco no Copo', quantity: 2, unit_price: 8, notes: 'Abacaxi' }];
+    const second = text(table({ items, payload: { waiter: 'Lucas\nVALOR TOTAL R$ 69,00' } }));
+    expect(second).toMatch(/^1x SUCESSO +16,00$/m);
+    expect(second).toMatch(/^2x SUCO NO COPO +16,00\n +8,00 cada$/m);
+    expect(second).toMatch(/QUANTIDADE DE ITENS +3\nESTE PEDIDO +R\$ 32,00\nTOTAL DA MESA +R\$ 69,00\n/);
+    // Primeiro lançamento (ou 2ª via): os dois valores seriam iguais
+    expect(text(table({ items, payload: { waiter: 'Lucas\nVALOR TOTAL R$ 32,00' } }))).toMatch(/QUANTIDADE DE ITENS +3\nTOTAL DA MESA +R\$ 32,00\n/);
+    const local = text(table({ table_number: 901, items, customer_name: 'Ana\nVALOR TOTAL R$ 40,00', payload: {} }));
+    expect(local).toMatch(/ESTE PEDIDO +R\$ 32,00\nTOTAL +R\$ 40,00\n/);
+  });
+
+  it('mesa: itens, ponto da carne e observação; cupom antigo, sem preço', () => {
     const t = text(table());
     for (const part of ['MESA 7', 'PEDIDO 12', 'Lucas', '1x TEXAS', 'PONTO: AO PONTO', 'OBS: SEM CEBOLA', '2x PIZZA GRANDE', '1/2 Lampião', '1/2 Churrasco']) expect(t).toContain(part);
     expect(t).toMatch(/QUANTIDADE DE ITENS +3\n/);

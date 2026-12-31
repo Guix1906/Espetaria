@@ -366,17 +366,17 @@ function ticketItems(r, items, { prices = false, each = false, quiet = false } =
 /** O banco marca assim o que já saiu em papel anterior da mesma mesa (tab_ticket_items). */
 const ASKED_BEFORE = /^JÁ PEDIDO ANTES(?: - )?/;
 /** Mesa que pediu de novo: primeiro o que preparar agora, depois, separado, o que a cozinha já recebeu. */
-function kitchenItems(r, items) {
+function kitchenItems(r, items, options = {}) {
   const before = items.filter((item) => ASKED_BEFORE.test(item.notes || '')).map((item) => ({ ...item, notes: item.notes.replace(ASKED_BEFORE, '') }));
   const now = items.filter((item) => !ASKED_BEFORE.test(item.notes || ''));
   strong(r, before.length && now.length ? 'PREPARAR AGORA' : 'ITENS DO PEDIDO');
   r.divider();
-  ticketItems(r, now.length ? now : before);
+  ticketItems(r, now.length ? now : before, options);
   if (!before.length || !now.length) return;
   r.divider('=');
   strong(r, 'JÁ PEDIDO ANTES - NÃO PREPARAR');
   r.divider();
-  ticketItems(r, before, { quiet: true });
+  ticketItems(r, before, { ...options, quiet: true });
 }
 
 /** Número e hora do pedido, na mesma linha. */
@@ -409,7 +409,10 @@ export function brandedCancelTicket(r, job, config) {
   r.feed(2).cut();
 }
 
-/** Pedido da mesa e do consumo local (e a via só da cozinha de uma entrega): o que preparar e, no fim, o total da mesa. */
+/**
+ * Pedido da mesa e do consumo local (e a via só da cozinha de uma entrega). O papel da mesa também é entregue ao cliente
+ * (pedido do dono, 30/12): sai com o preço de cada item, o valor deste lançamento e o total da mesa.
+ */
 export function brandedKitchenTicket(r, job, config, tpl = {}) {
   const payload = job.payload || {};
   const note = String(payload.order_notes || '').trim();
@@ -429,10 +432,14 @@ export function brandedKitchenTicket(r, job, config, tpl = {}) {
   // Em entrega/retirada a observação do pedido é recado para o motoboy (sai no cupom completo)
   if (note && !wholeTable && job.origin !== 'DELIVERY' && !SYSTEM_NOTE.test(note)) alertBand(r, `OBS DO PEDIDO: ${note.toUpperCase()}`);
   r.divider('=');
-  kitchenItems(r, job.items || []);
+  const salon = job.origin !== 'DELIVERY';
+  kitchenItems(r, job.items || [], salon ? { prices: true, each: true } : {});
   r.divider('=');
   r.pair('QUANTIDADE DE ITENS', String(pieces(job.items)));
   const total = tableTotal || localTotal;
+  // Lançou mais itens numa mesa que já tinha pedido: sem separar os dois valores, a conta parece errada
+  const launched = brl((job.items || []).reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 0), 0));
+  if (salon && total && launched !== total && (job.items || []).every((item) => item.unit_price != null)) r.pair('ESTE PEDIDO', launched);
   if (total) r.bold().pair(table ? 'TOTAL DA MESA' : 'TOTAL', total).bold(false);
   if (tpl.beep || config.beepOnOrder) r.beep();
   r.feed(2).cut();
