@@ -26,9 +26,9 @@ import { DeliveryOrderDialog } from './DeliveryOrderDialog';
 import { byReadyTime, byTableNeed, deadline, isReadyColumn, orderStage, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
 
 const LEVEL = {
-  ok: { bar: 'bg-emerald-600', text: 'text-emerald-700' },
-  soon: { bar: 'bg-amber-500', text: 'text-amber-800' },
-  late: { bar: 'bg-rose-600', text: 'text-rose-700' },
+  ok: { bar: 'bg-emerald-600', text: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-800' },
+  soon: { bar: 'bg-amber-500', text: 'text-amber-800', chip: 'bg-amber-100 text-amber-900' },
+  late: { bar: 'bg-rose-600', text: 'text-rose-700', chip: 'bg-rose-600 text-white' },
 };
 const hour = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
@@ -125,6 +125,52 @@ function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, 
   );
 }
 
+/**
+ * Sanduba (30/12, pedido do dono): o mesmo cartão, baixo, para caber mais pedido na tela. Nada foi tirado: número e nome na
+ * mesma linha, pagamento ao lado do botão. O tempo CONTA os minutos desde o pedido (não quanto falta); a cor avisa do prazo.
+ */
+function CompactTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, children, limit, footer, action, notice }: CardProps) {
+  const level = limit ? deadline(since, limit.minutes, limit.now).level : null;
+  return (
+    <li className={`overflow-hidden rounded-lg border-l-[6px] bg-surface shadow-card ${BOARD_TONES[tone].accent}`}>
+      <button type="button" onClick={onOpen} disabled={!onOpen} className="block w-full px-2.5 pb-1.5 pt-2 text-left enabled:hover:bg-surface-soft">
+        <span className="flex items-start gap-2">
+          <Icon className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ink-secondary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 break-words leading-snug">
+            <span className="text-base font-bold text-ink">{title}</span> <span className="text-sm text-ink-secondary">{subtitle}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5 font-mono text-sm font-semibold text-ink-secondary">
+            {hour(since)}
+            {limit && level && <span className={`rounded-sm px-1.5 font-bold ${LEVEL[level].chip}`} title="Tempo desde o pedido">{formatElapsedMinutes(since, limit.now)}</span>}
+          </span>
+        </span>
+        <span className="mt-1 block space-y-0.5 border-t border-dashed border-line pt-1">
+          {items.length === 0 && <span className="block text-sm text-ink-muted">Sem pedido</span>}
+          {items.map((i) => (
+            <span key={i.id} className="block text-[15px] leading-snug text-ink">
+              {i.addedAt && <span className="mb-0.5 mt-1 block w-fit rounded-sm bg-amber-100 px-1.5 text-sm font-bold text-amber-900">Acrescentado às {hour(i.addedAt)}</span>}
+              <strong className="font-mono font-bold">{i.quantity}×</strong> {i.product_name}
+              {i.notes && <span className="block pl-6 text-sm font-semibold leading-snug text-amber-800">{i.notes}</span>}
+            </span>
+          ))}
+        </span>
+        {children}
+      </button>
+      {notice && <p className="mx-2.5 mb-1.5 flex items-center gap-2 rounded-md bg-emerald-50 px-2.5 py-1 text-sm font-bold text-emerald-800"><Bike className="h-4 w-4 shrink-0" aria-hidden="true" />{notice}</p>}
+      {(footer || action) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 pb-2">
+          {footer && <span className="flex items-center gap-1.5 text-sm text-ink-secondary">{footer}</span>}
+          {action && (
+            <button type="button" onClick={action.run} className={`flex min-h-[40px] min-w-[11.5rem] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-[15px] font-bold text-white transition-colors ${action.done ? 'bg-emerald-700 hover:bg-emerald-800' : BOARD_TONES[tone].button}`}>
+              {action.label}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
 interface OrdersBoardProps {
   now: number;
   openTabs: Tab[];
@@ -198,12 +244,13 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       ? () => void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }).then((ok) => { if (ok) notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); })
       : () => void advance(o);
     const label = stage === 'production' ? sendLabel(o) : stage === 'out' ? 'Confirmar entrega' : pickup ? (isDineInOrder(o) ? 'Concluir pedido' : 'Cliente retirou') : 'Saiu para entrega';
+    const Ticket = sanduba ? CompactTicket : OrderTicket;
     return (
-      <OrderTicket
+      <Ticket
         key={o.id}
         tone={tone}
         icon={pickup ? ShoppingBag : Bike}
-        title={`Pedido #${o.order_number}`}
+        title={sanduba ? `#${o.order_number}` : `Pedido #${o.order_number}`}
         subtitle={o.customer_name}
         since={o.created_at}
         items={o.items}
@@ -216,11 +263,11 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
         action={{ label, run, done: stage === 'out' }}
         notice={stage === 'out' ? `Saiu para entrega${o.dispatched_at ? ` às ${hour(o.dispatched_at)}` : ''}${o.driver_name ? ` com ${o.driver_name}` : ''}` : undefined}
       >
-        <span className="mt-2.5 flex items-start gap-1.5 text-sm text-ink-secondary">
+        <span className={`flex items-start gap-1.5 text-sm text-ink-secondary ${sanduba ? 'mt-1 leading-snug' : 'mt-2.5'}`}>
           <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {pickup ? localOrderLabel(o) : [`${o.address_street}, ${o.address_number}`, o.address_neighborhood].filter(Boolean).join(' · ')}
         </span>
-      </OrderTicket>
+      </Ticket>
     );
   };
 
@@ -253,7 +300,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
 
   /** Sanduba: a mesa na produção, com tudo o que falta e quem lançou. */
   const tableTicket = (r: (typeof tabRows)[number]) => (
-    <OrderTicket
+    <CompactTicket
       key={r.tab.id}
       tone="production"
       icon={UtensilsCrossed}

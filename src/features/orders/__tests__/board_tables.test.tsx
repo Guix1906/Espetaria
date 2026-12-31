@@ -131,6 +131,15 @@ describe('coluna Mesas do quadro', () => {
     expect(fillHeight(500, 205)).toBe(416);
   });
 
+  it('o cartão do Sanduba conta os minutos desde o pedido, sem "Faltam"; o da Sabor da Carne segue com o prazo', () => {
+    brand.id = 'pontox';
+    const html = board().production;
+    expect(html).toContain('>5 min<');
+    expect(html).not.toContain('Faltam');
+    brand.id = 'sabor';
+    expect(board().production).toContain('Faltam');
+  });
+
   it('Sabor da Carne não muda: cada mesa em uma coluna só', () => {
     brand.id = 'sabor';
     const b = board();
