@@ -368,7 +368,12 @@ async function panel(db: Db, req: Request, json: (body: unknown, status?: number
     if (line === 2 && (await connectionState(session)).state === 'none') {
       if (create !== true) return json({ qr: null, pairingCode: null, missing: true });
       if (caller.role !== 'MASTER') return json({ error: 'Só o dono (Master) pode abrir a segunda conexão.' });
-      await createSession(session);
+      try { await createSession(session); } catch (err) {
+        console.error(`[sanduba-whatsapp] abrir segunda conexão: ${messageOf(err)}`);
+        // A D-API tem chave da conta e chave de um número só: a de um número não abre outro
+        if (/^D-API 40[13]/.test(messageOf(err))) return json({ error: 'A chave da D-API guardada no sistema só vale para o número principal e não consegue abrir outro. Nada foi cobrado.' });
+        throw err;
+      }
       await audit(db, 'WHATSAPP_SEGUNDO_NUMERO_CRIADO', { session, by: user.user.id });
     }
     if (line === 2) await db.from('whatsapp_lines').update({ note: null }).eq('line', 2).not('note', 'is', null);

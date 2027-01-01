@@ -62,13 +62,23 @@ export async function sendText(phone: string, text: string, sessionId?: string):
   return id ? String(id) : null;
 }
 
+/** A sessão está na lista da conta? null = não deu para saber (a chave não lista, ou a D-API falhou). */
+async function sessionListed(sessionId: string): Promise<boolean | null> {
+  const r = await call('/sessions', {}, 10000);
+  const list = Array.isArray(r.body) ? r.body : r.body?.sessions ?? r.body?.data ?? r.body?.items;
+  console.log(`[d-api] sessão não encontrada; lista da conta: ${r.status}, ${Array.isArray(list) ? list.length : 'sem lista'}`);
+  if (!r.ok || !Array.isArray(list)) return null;
+  // deno-lint-ignore no-explicit-any
+  return list.some((s: any) => [s?.sessionId, s?.session_id, s?.id].includes(sessionId));
+}
+
 /** Estado da conexão. "open" quando conectado (mesmo nome da Evolution, o painel já entende). Nunca lança erro. */
 export async function connectionState(sessionId?: string): Promise<{ connected: boolean; state: string; error?: string }> {
   try {
     const { sid } = config(sessionId);
     let r = await call(`/sessions/${sid}`, {}, 10000);
-    // Sessão que ainda não foi criada na D-API
-    if (sessionId && r.status === 404) return { connected: false, state: 'none' };
+    // Sessão que ainda não foi criada: o manual diz 404, mas a D-API responde 401 (medido em 01/01/2027)
+    if (sessionId && (r.status === 404 || ([401, 403].includes(r.status) && await sessionListed(sessionId) === false))) return { connected: false, state: 'none' };
     let status = r.ok ? dapiStatusOf(r.body) : '';
     if (!status) {
       r = await call(`/sessions/${sid}/qr`, {}, 10000);

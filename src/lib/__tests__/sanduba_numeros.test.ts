@@ -81,6 +81,9 @@ const env: Record<string, string> = {
 /** Sessões da D-API: situação e número do celular ligado. */
 let dapi: any;
 let sent: any[];
+/** O manual diz 404 para sessão inexistente; a D-API de verdade responde 401. */
+let missingStatus = 401;
+let oneNumberKey = false;
 let calls: string[];
 let handler: (req: Request) => Promise<Response>;
 let background: Promise<unknown>[];
@@ -93,6 +96,7 @@ beforeAll(async () => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (url.includes('generativelanguage')) return reply({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ reply: 'Temos sim!', handoff: false }) }] } }] });
     const path = url.split('/api/v1')[1] ?? '';
+    if (path === '/sessions' && !init.method) return reply({ sessions: Object.keys(dapi).map((sessionId) => ({ sessionId })) });
     calls.push(`${init.method ?? 'GET'} ${path}`);
     const body = init.body ? JSON.parse(String(init.body)) : null;
     if (path === '/messages/send/text') {
@@ -100,10 +104,11 @@ beforeAll(async () => {
       sent.push(body);
       return reply({ id: `env${sent.length}` });
     }
+    if (path === '/sessions' && init.method === 'POST' && oneNumberKey) return reply({ error: 'Invalid API key' }, 401);
     if (path === '/sessions' && init.method === 'POST') { dapi[body.sessionId] = { status: 'connecting' }; return reply({ success: true }); }
     const [, , id, rest] = path.split('/');
     const session = dapi[id ?? ''];
-    if (!session) return reply({ error: 'Session not found' }, 404);
+    if (!session) return reply({ error: 'Invalid API key' }, missingStatus);
     if (rest === 'disconnect') { session.status = 'disconnected'; return reply({ success: true }); }
     if (rest === 'qr') return reply({ sessionId: id, status: session.status, qrCodeImage: `data:image/png;base64,QR-${id}` });
     return reply({ session: { status: session.status, phone: session.phone, webhookUrl: 'https://x/functions/v1/sanduba-whatsapp?token=segredo' } });
@@ -114,7 +119,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   for (const key of Object.keys(DB)) delete DB[key];
-  background = []; sent = []; calls = [];
+  background = []; sent = []; calls = []; missingStatus = 401; oneNumberKey = false;
   dapi = { [S1]: { status: 'connected', phone: N1 }, [S2]: { status: 'connected', phone: N2 }, [SABOR]: { status: 'connected', phone: '5599933334444' } };
   DB.restaurant_settings = [{ name: 'Sanduba do Del', whatsapp_auto_enabled: true, whatsapp_bot: { mode: 'ALL', pause_hours: 2, pause_on_human: true } }];
   DB['public.restaurant_settings'] = [{ phone: '(99) 93333-4444' }];
@@ -255,8 +260,16 @@ describe('painel: um cadastro não mexe no outro', () => {
     expect(sent.map((m) => m.sessionId)).toEqual([S2]);
   });
 
-  it('segunda conexão só é criada com o ok (ela é cobrada); depois vem o QR Code dela', async () => {
+  it('chave que só vale para um número: explica, em vez de mostrar código de erro', async () => {
+    delete dapi[S2]; oneNumberKey = true;
+    expect((await panel({ action: 'connect', line: 2, create: true })).error).toContain('só vale para o número principal');
+    expect(dapi[S2]).toBeUndefined();
+  });
+
+  it.each([401, 404])('segunda conexão só é criada com o ok (ela é cobrada); depois vem o QR Code dela (inexistente = %i)', async (status) => {
+    missingStatus = status;
     delete dapi[S2];
+    expect((await panel({ action: 'status' })).lines[1].state).toBe('none');
     expect(await panel({ action: 'connect', line: 2 })).toMatchObject({ missing: true, qr: null });
     expect(dapi[S2]).toBeUndefined();
     expect((await panel({ action: 'connect', line: 2, create: true })).qr).toBe(`data:image/png;base64,QR-${S2}`);
