@@ -20,7 +20,7 @@ import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
 import type { MeatDoneness } from '../../types/enums';
 import { useConfirmReceived } from '../cashier/confirmReceived';
-import { useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
+import { allowTap, useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
@@ -253,7 +253,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const ready = deliveries.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
   const tableRows = tabRows.filter((r) => r.stage === 'tables');
 
-  // ---- Sanduba (01/01, aprovado pelo dono): um toque espera 5 s com "Desfazer"; várias entregas saem juntas ----
+  // ---- Sanduba (01/01): em Prontos, um toque espera 5 s com "Desfazer" (a saída manda WhatsApp e entregue não volta); várias entregas saem juntas.
+  // Em produção vai na hora, sem a tarja (pedido do dono, 01/01 à noite) ----
   /** Grava só se o pedido ainda estiver como no toque: outro aparelho pode ter cancelado ou mandado antes. */
   const advanceLater = (o: DeliveryOrder, group?: string) => {
     const step = nextStep(o);
@@ -263,12 +264,11 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       if (store.deliveryOrders.find((x) => x.id === o.id)?.status === o.status) store.updateDeliveryStatus(o.id, step.to);
     }, group);
   };
-  const serveLater = (r: (typeof tabRows)[number]) => {
+  const serveNow = (r: (typeof tabRows)[number]) => {
+    if (!allowTap({ id: r.tab.id, status: 'PREPARING' }, Date.now())) return;
     const ids = new Set(r.pending.map((i) => i.id));
-    startStep(r.tab.id, 'Pronto', () => {
-      const store = useTableStore.getState();
-      store.orderItems.filter((i) => ids.has(i.id) && (i.status === 'RECEIVED' || i.status === 'IN_PREPARATION')).forEach((i) => store.updateOrderItemStatus(i.id, 'READY'));
-    });
+    const store = useTableStore.getState();
+    store.orderItems.filter((i) => ids.has(i.id) && (i.status === 'RECEIVED' || i.status === 'IN_PREPARATION')).forEach((i) => store.updateOrderItemStatus(i.id, 'READY'));
   };
   const canPick = (o: DeliveryOrder) => sanduba && o.status === 'READY' && !isPickupOrder(o) && !steps[o.id];
   const pickable = ready.filter(canPick);
@@ -311,7 +311,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     const pickup = isPickupOrder(o);
     const stage = orderStage(o.status);
     const run = stage === 'production'
-      ? () => void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }).then((ok) => { if (ok) notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); })
+      ? () => void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }).then((ok) => { if (ok && !sanduba) notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); })
       : () => void advance(o);
     const label = stage === 'production' ? sendLabel(o) : stage === 'out' ? 'Confirmar entrega' : pickup ? (isDineInOrder(o) ? 'Concluir pedido' : 'Cliente retirou') : 'Saiu para entrega';
     const Ticket = sanduba ? CompactTicket : OrderTicket;
@@ -334,7 +334,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
           <StatusTag kind={o.paid_at ? 'ready' : 'reserved'}>{o.paid_at ? 'Pago' : 'A receber'}</StatusTag>
           {flags?.change && <span className="whitespace-nowrap rounded-sm bg-amber-100 px-1.5 font-bold text-amber-900">{flags.change}</span>}
         </>}
-        action={{ label, run: sanduba ? () => { advanceLater(o); } : run, done: stage === 'out' }}
+        action={{ label, run: sanduba && stage !== 'production' ? () => { advanceLater(o); } : run, done: stage === 'out' }}
         pending={step && { label: step.label, undo: () => undoStep(o.id) }}
         pick={canPick(o) ? { checked: picked.includes(o.id), toggle: () => setPicked((list) => (list.includes(o.id) ? list.filter((id) => id !== o.id) : [...list, o.id])) } : undefined}
         notice={stage === 'out' ? sanduba
@@ -390,8 +390,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       items={r.pending}
       onOpen={openTable(r.tab, false)}
       limit={{ minutes: etaMaxMinutes(settings, true), now }}
-      action={{ label: 'Pronto para servir', run: () => serveLater(r) }}
-      pending={steps[r.tab.id] && { label: steps[r.tab.id]!.label, undo: () => undoStep(r.tab.id) }}
+      action={{ label: 'Pronto para servir', run: () => serveNow(r) }}
     />
   );
 

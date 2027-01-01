@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /**
- * Visão geral do Sanduba (01/01, pedido do dono): o toque no cartão espera alguns segundos ANTES de gravar, com "Desfazer".
+ * Visão geral do Sanduba (01/01): em "Prontos para entrega", o toque no cartão espera alguns segundos ANTES de gravar, com "Desfazer".
  * Segura antes, e não volta depois, porque a saída manda WhatsApp na hora e o banco não reabre pedido entregue.
  * Fica fora da tela de propósito: trocar de tela não perde o toque.
  */

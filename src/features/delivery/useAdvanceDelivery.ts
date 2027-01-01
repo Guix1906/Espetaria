@@ -6,7 +6,8 @@ import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import type { DeliveryOrder } from '../../types/domain';
 import { createTapGuard } from '../orders/orderBoard';
 
-const allowTap = createTapGuard();
+/** Uma trava só para o quadro todo: o cartão sai e o de baixo sobe para o mesmo lugar, então o segundo clique cairia nele. */
+export const allowTap = createTapGuard();
 
 /** Leva o pedido para a próxima etapa. Na saída para entrega pergunta quem leva (no Sanduba sai direto, pedido do dono, 21/12). */
 export function useAdvanceDelivery() {
