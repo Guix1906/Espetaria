@@ -31,7 +31,6 @@ import { billLines } from '../waiter/tableItems';
 import { WaiterDonenessModal } from '../waiter/WaiterDonenessModal';
 import { useCardLinkProven } from './useCardLinkProven';
 import { usePaymentLinks } from './paymentLinks';
-import { useLinkNotice } from './useLinkNotice';
 import { EMPTY_FORM, canReopen, customerMessage, editCart, editForm, editOrderPayload, fullMobile, isHandMarkedPix, maskPhoneInput, missingField, orderTotals, paidProblem, paymentOptions, phoneDigits, readDraft, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType } from './staffOrder';
 
 /** Rascunho próprio no carrinho do sistema: fecha sem querer e os itens continuam lá. */
@@ -284,17 +283,20 @@ export function StaffOrderDialog({
       }
       const result = data as StaffOrderResult;
       onSent?.();
-      // Link de PIX ou cartão (01/01, pedido do dono): a janela não fica aberta; o aviso do canto diz se o link saiu
-      const closing = !!result.awaiting_payment && !original && !result.duplicate && !!result.id;
-      if (!closing) setDone({ ...result, total: Number(result.total) });
+      // Lançou (01/01, pedido do dono): a janela não fica aberta em nenhuma forma de pagamento; o aviso do canto conta o que houve.
+      // Só a edição continua mostrando o resultado, porque o cliente não é avisado sozinho
+      const placed = { ...result, total: Number(result.total) };
+      if (original) setDone(placed);
       clearCart(CART);
       orderKey(scope, true);
       try { sessionStorage.removeItem(DRAFT + scope); } catch { /* nada a apagar */ }
       if (form.type === 'LOCAL') void syncService.hydrateAll(); else void useDeliveryStore.getState().pollDeliveryOrders();
-      if (closing) {
-        const sent = { ...result, total: Number(result.total) };
-        const url = `${publicAppUrl()}/#/pedido/${sent.id}`;
-        usePaymentLinks.getState().add({ id: sent.id!, orderNumber: sent.order_number, name: form.name, phone: form.phone, total: sent.total, url, whatsapp: buildWhatsAppLink(form.phone, customerMessage(form, sent, url)) });
+      if (!original) {
+        const url = `${publicAppUrl()}/#/pedido/${placed.id}`;
+        const note = placed.duplicate ? 'Já tinha entrado antes de a internet cair. Confira os itens na lista.'
+          : placed.awaiting_payment && placed.id ? undefined
+          : form.type === 'LOCAL' ? 'Já foi para a cozinha. Para receber: Salão, aba Consumo local.' : 'Já foi para a cozinha.';
+        usePaymentLinks.getState().add({ id: placed.id ?? `pedido-${placed.order_number}`, orderNumber: placed.order_number, name: form.name, phone: form.phone, total: placed.total, url, note, whatsapp: buildWhatsAppLink(form.phone, customerMessage(form, placed, url)) });
         onClose();
       }
     } catch (e) {
@@ -304,9 +306,6 @@ export function StaffOrderDialog({
 
   // Consumo no local é comanda: não tem página de acompanhamento
   const link = done?.id && form.type !== 'LOCAL' ? `${publicAppUrl()}/#/pedido/${done.id}` : null;
-  // O link de pagamento sai sozinho pelo WhatsApp da loja (059); aqui só mostra se chegou a sair
-  const notice = useLinkNotice(done?.awaiting_payment && !original ? done.id ?? null : null);
-  const restart = () => { setDone(null); setForm(emptyForm(form.type)); setUseCashback(false); setKnown(null); setCopied(false); setError(null); setLookFor(''); pickedPhone.current = ''; filled.current = null; };
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
 
@@ -330,25 +329,16 @@ export function StaffOrderDialog({
           <div className="flex-1 overflow-y-auto p-5">
             <div className="mx-auto max-w-lg space-y-4 py-6 text-center" role="status">
               <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-700" aria-hidden="true" />
-              <h3 className="font-semibold text-ink">Pedido #{done.order_number} {original ? 'alterado' : done.awaiting_payment ? 'esperando o pagamento' : 'lançado'}</h3>
-              <p className="text-ink-secondary">
-                {original ? `O cupom corrigido já foi para a impressora. O total agora é ${formatBRL(done.total)}.`
-                  : done.duplicate ? 'Este pedido já tinha entrado antes de a internet cair. Confira os itens dele na lista.'
-                  : done.awaiting_payment ? `${form.name.trim().split(' ')[0]} paga ${formatBRL(done.total)} pelo link. A cozinha recebe assim que o pagamento cair. Sem pagamento em ${settings.pix_auto_minutes ?? 30} minutos, ele é cancelado sozinho.`
-                  : form.type === 'LOCAL' ? `Já foi para a cozinha. Total de ${formatBRL(done.total)}, para receber no caixa: ele está em Salão, na aba Consumo local.`
-                  : `Já foi para a cozinha. Total de ${formatBRL(done.total)}.`}
-              </p>
-              {done.awaiting_payment && !original && <p className={`rounded-md px-3 py-2.5 text-sm font-semibold ${notice === 'SENT' ? 'bg-emerald-50 text-emerald-900' : notice === 'MANUAL' ? 'bg-amber-50 text-amber-900' : 'bg-surface-muted text-ink-secondary'}`}>
-                {notice === 'SENT' ? `Link enviado no WhatsApp ${maskPhoneInput(form.phone)}.` : notice === 'MANUAL' ? 'O link ainda não saiu sozinho. Mande pelo botão abaixo.' : 'Enviando o link para o WhatsApp do cliente...'}</p>}
+              <h3 className="font-semibold text-ink">Pedido #{done.order_number} alterado</h3>
+              <p className="text-ink-secondary">O cupom corrigido já foi para a impressora. O total agora é {formatBRL(done.total)}.</p>
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                <a className={`${done.awaiting_payment && notice === 'MANUAL' ? 'btn-primary' : 'btn-secondary'} min-h-[48px] px-4`} href={buildWhatsAppLink(form.phone, customerMessage(form, done, link, !!original))} target="_blank" rel="noreferrer">
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />{done.awaiting_payment ? (notice === 'SENT' ? 'Mandar de novo' : 'Mandar o link no WhatsApp') : 'Avisar no WhatsApp'}</a>
+                <a className="btn-secondary min-h-[48px] px-4" href={buildWhatsAppLink(form.phone, customerMessage(form, done, link, true))} target="_blank" rel="noreferrer">
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />Avisar no WhatsApp</a>
                 {link && <button type="button" className="btn-secondary min-h-[48px] px-4" onClick={() => { void navigator.clipboard?.writeText(link).then(() => setCopied(true)); }}>
                   {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}{copied ? 'Link copiado' : 'Copiar o link'}</button>}
               </div>
               <div className="flex justify-center gap-2 border-t border-line pt-4">
                 <button type="button" className="btn-ghost" onClick={onClose}>Fechar</button>
-                {!original && <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={restart}><Plus className="h-4 w-4" aria-hidden="true" />Lançar outro</button>}
               </div>
             </div>
           </div>

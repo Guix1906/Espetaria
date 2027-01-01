@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 
-/** Pedido lançado no painel com PIX ou cartão pelo link: a janela fecha e o aviso do canto acompanha o envio. */
-export interface PaymentLink { id: string; orderNumber: number; name: string; phone: string; total: number; /** Página do pedido, onde o cliente paga. */ url: string; /** Conversa com a mensagem pronta, para mandar à mão. */ whatsapp: string }
+/** Pedido lançado no painel: a janela fecha na hora e o aviso do canto diz o que aconteceu (e, com link, acompanha o envio). */
+export interface PaymentLink { id: string; orderNumber: number; name: string; phone: string; total: number; /** Página do pedido, onde o cliente paga. */ url: string; /** Conversa com a mensagem pronta, para mandar à mão. */ whatsapp: string;
+  /** Sem link de pagamento: o que dizer no aviso. */ note?: string }
 
 interface PaymentLinksState { links: PaymentLink[]; add: (link: PaymentLink) => void; remove: (id: string) => void }
 export const usePaymentLinks = create<PaymentLinksState>((set) => ({

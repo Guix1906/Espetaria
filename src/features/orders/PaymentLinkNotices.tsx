@@ -19,7 +19,7 @@ export function PaymentLinkCard({ link, notice, onClose }: { link: PaymentLink; 
         <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${notice === 'SENT' ? 'text-emerald-700' : manual ? 'text-amber-700' : 'animate-spin text-ink-muted'}`} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold leading-snug text-ink">Pedido #{link.orderNumber} · {first} · {formatBRL(link.total)}</p>
-          <p className="text-sm leading-snug text-ink-secondary">{notice === 'SENT' ? `Link de pagamento enviado no WhatsApp ${maskPhoneInput(link.phone)}.` : manual ? 'O link de pagamento não saiu sozinho. Mande pelo botão.' : 'Enviando o link de pagamento...'}</p>
+          <p className="text-sm leading-snug text-ink-secondary">{link.note ?? (notice === 'SENT' ? `Link de pagamento enviado no WhatsApp ${maskPhoneInput(link.phone)}.` : manual ? 'O link de pagamento não saiu sozinho. Mande pelo botão.' : 'Enviando o link de pagamento...')}</p>
         </div>
         <button type="button" onClick={onClose} aria-label={`Fechar o aviso do pedido ${link.orderNumber}`} className="-mr-1 -mt-1 flex h-9 !min-h-0 w-9 !min-w-0 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted"><X className="h-4 w-4" aria-hidden="true" /></button>
       </div>
@@ -35,7 +35,8 @@ export function PaymentLinkCard({ link, notice, onClose }: { link: PaymentLink; 
 }
 
 function Watched({ link }: { link: PaymentLink }) {
-  const notice = useLinkNotice(link.id);
+  const watched = useLinkNotice(link.note ? null : link.id);
+  const notice: LinkNotice = link.note ? 'SENT' : watched;
   const close = () => usePaymentLinks.getState().remove(link.id);
   useEffect(() => {
     if (notice !== 'SENT') return undefined;
@@ -45,8 +46,8 @@ function Watched({ link }: { link: PaymentLink }) {
   return <PaymentLinkCard link={link} notice={notice} onClose={close} />;
 }
 
-/** Avisos dos links de pagamento, no canto da tela (Sanduba, 01/01, pedido do dono: a janela do pedido não fica aberta). */
-export function PaymentLinkNotices({ onLaunched }: { /** Entrou um pedido com link: volta para a Visão geral. */ onLaunched: () => void }) {
+/** Avisos dos pedidos lançados, no canto da tela (Sanduba, 01/01, pedido do dono: a janela não fica aberta depois de lançar). */
+export function PaymentLinkNotices({ onLaunched }: { /** Lançou um pedido: volta para a Visão geral. */ onLaunched: () => void }) {
   const links = usePaymentLinks((s) => s.links);
   const launched = useRef(onLaunched);
   launched.current = onLaunched;

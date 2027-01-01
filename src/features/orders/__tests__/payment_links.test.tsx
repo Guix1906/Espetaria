@@ -16,6 +16,12 @@ describe('aviso do link de pagamento depois de lançar', () => {
     expect(text('MANUAL')).toContain('role="alert"');
   });
 
+  it('sem link (dinheiro, maquininha, consumo no local): só conta que entrou', () => {
+    const html = renderToStaticMarkup(<PaymentLinkCard link={{ ...link, note: 'Já foi para a cozinha.' }} notice="SENT" onClose={() => {}} />);
+    expect(html).toContain('Já foi para a cozinha.');
+    expect(html).not.toContain('ink de pagamento');
+  });
+
   it('guarda um aviso por pedido, sem repetir', () => {
     const { add, remove } = usePaymentLinks.getState();
     add(link); add({ ...link, total: 50 }); add({ ...link, id: 'p2' });
