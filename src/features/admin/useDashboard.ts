@@ -5,7 +5,8 @@ import { usePrintStore } from '../../stores/usePrintStore';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
-import { STATUS_FUNCTION } from '../whatsapp/useWhatsAppStatus';
+import { STATUS_FUNCTION, type WhatsAppStatus } from '../whatsapp/useWhatsAppStatus';
+import { droppedLines } from '../whatsapp/whatsappLines';
 import { computeDashboard } from './dashboardMetrics';
 
 /** Respostas fixas do robô (sem IA), iguais a MEDIA_REPLY/HANDOFF_FALLBACK em supabase/functions/whatsapp-bot/logic.ts. */
@@ -17,7 +18,7 @@ const BOT_CANNED_REPLIES = [
 interface BotHealth {
   /** Última falha do robô do WhatsApp (gravada pela Edge Function whatsapp-bot). */
   errorAt: string | null;
-  link: { connected: boolean | null; lastIncomingAt: string | null; botOn: boolean } | null;
+  link: { connected: boolean | null; lastIncomingAt: string | null; botOn: boolean; secondDown: boolean } | null;
 }
 
 /** Saúde do robô do WhatsApp, só para os avisos. `enabled` evita consultar em tela que não mostra avisos. */
@@ -52,19 +53,21 @@ function useBotHealth(enabled: boolean): BotHealth {
       const [settingsRes, lastInRes, connLogRes, statusRes] = await Promise.all([
         supabase.from('restaurant_settings').select('whatsapp_bot').limit(1).maybeSingle(),
         supabase.from('whatsapp_bot_messages').select('created_at').eq('direction', 'IN').order('created_at', { ascending: false }).limit(1).maybeSingle(),
-        supabase.from('audit_logs').select('new_data').eq('action', 'WHATSAPP_CONEXAO').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('audit_logs').select('new_data').eq('action', 'WHATSAPP_CONEXAO').order('created_at', { ascending: false }).limit(10),
         supabase.functions.invoke(STATUS_FUNCTION, { body: {} }).catch(() => ({ data: null, error: true })),
       ]);
       const mode = String((settingsRes.data?.whatsapp_bot as { mode?: string } | null)?.mode ?? 'OFF');
       let connected: boolean | null = null;
-      const status = statusRes as { data: { connected?: boolean; error?: string } | null; error: unknown };
+      const status = statusRes as { data: WhatsAppStatus | null; error: unknown };
       if (!status.error && status.data && typeof status.data.connected === 'boolean' && !status.data.error) connected = status.data.connected;
       else {
-        const state = String((connLogRes.data?.new_data as { state?: string } | null)?.state ?? '');
+        // Registro do segundo número não diz nada sobre o principal
+        const logs = (connLogRes.data ?? []).map((row) => row.new_data as { state?: string; line?: number } | null);
+        const state = String(logs.find((log) => log?.line !== 2)?.state ?? '');
         if (state === 'open') connected = true;
         else if (state === 'close') connected = false;
       }
-      if (alive) setLink({ connected, lastIncomingAt: lastInRes.data?.created_at ?? null, botOn: mode !== 'OFF' });
+      if (alive) setLink({ connected, lastIncomingAt: lastInRes.data?.created_at ?? null, botOn: mode !== 'OFF', secondDown: !status.error && droppedLines(status.data).some((l) => l.line === 2) });
     };
     void load();
     const id = window.setInterval(() => void load(), 180000);

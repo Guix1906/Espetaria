@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { conversationKey } from './whatsappLines';
 
 export interface WhatsAppConversation {
   phone: string;
+  /** Só no Sanduba: por qual dos dois números é a conversa. */
+  line?: number;
   customer_name: string | null;
   bot_paused_until: string | null;
   pause_reason: string | null;
@@ -22,15 +25,15 @@ function readSeen(): Record<string, string> {
 }
 
 /** Marca a conversa como lida neste aparelho. */
-export function markConversationSeen(phone: string, at: string) {
+export function markConversationSeen(key: string, at: string) {
   try {
-    localStorage.setItem(SEEN_KEY, JSON.stringify({ ...readSeen(), [phone]: at }));
+    localStorage.setItem(SEEN_KEY, JSON.stringify({ ...readSeen(), [key]: at }));
   } catch {}
   window.dispatchEvent(new Event(SEEN_EVENT));
 }
 
-export function isUnread(conversation: Pick<WhatsAppConversation, 'phone' | 'last_message_at'>, seen: Record<string, string>) {
-  const at = seen[conversation.phone];
+export function isUnread(conversation: Pick<WhatsAppConversation, 'phone' | 'line' | 'last_message_at'>, seen: Record<string, string>) {
+  const at = seen[conversationKey(conversation)];
   return !at || new Date(conversation.last_message_at).getTime() > new Date(at).getTime();
 }
 

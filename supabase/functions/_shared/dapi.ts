@@ -15,9 +15,9 @@ let store = { prefix: '', webhook: 'whatsapp-dapi-webhook' };
 export function setDapiStore(next: { prefix: string; webhook: string }) { store = next; }
 const secret = (name: string) => Deno.env.get(`${store.prefix}${name}`) || '';
 
-function config() {
+/** Sem informar a sessão, vale a dos secrets. O Sanduba tem dois números e diz em qual está falando. */
+function config(session = secret('DAPI_SESSION_ID')) {
   const key = secret('DAPI_API_KEY');
-  const session = secret('DAPI_SESSION_ID');
   if (!key || !session) throw new Error(`D-API não configurada (${store.prefix}DAPI_API_KEY, ${store.prefix}DAPI_SESSION_ID).`);
   return { key, session, sid: encodeURIComponent(session) };
 }
@@ -52,8 +52,8 @@ export function dapiStatusOf(body: any): string {
 export const isDapiConnected = (status: string) => ['connected', 'open', 'online', 'working', 'ready'].includes(status.toLowerCase());
 
 /** Envia texto. Devolve o id da mensagem; lança erro se a D-API recusar. */
-export async function sendText(phone: string, text: string): Promise<string | null> {
-  const { session } = config();
+export async function sendText(phone: string, text: string, sessionId?: string): Promise<string | null> {
+  const { session } = config(sessionId);
   const to = normalizePhone(phone);
   if (to.length < 12) throw new Error(`Telefone inválido: ${phone}`);
   const r = await call('/messages/send/text', { method: 'POST', body: JSON.stringify({ sessionId: session, to, text }) });
@@ -63,10 +63,12 @@ export async function sendText(phone: string, text: string): Promise<string | nu
 }
 
 /** Estado da conexão. "open" quando conectado (mesmo nome da Evolution, o painel já entende). Nunca lança erro. */
-export async function connectionState(): Promise<{ connected: boolean; state: string; error?: string }> {
+export async function connectionState(sessionId?: string): Promise<{ connected: boolean; state: string; error?: string }> {
   try {
-    const { sid } = config();
+    const { sid } = config(sessionId);
     let r = await call(`/sessions/${sid}`, {}, 10000);
+    // Sessão que ainda não foi criada na D-API
+    if (sessionId && r.status === 404) return { connected: false, state: 'none' };
     let status = r.ok ? dapiStatusOf(r.body) : '';
     if (!status) {
       r = await call(`/sessions/${sid}/qr`, {}, 10000);
@@ -81,9 +83,9 @@ export async function connectionState(): Promise<{ connected: boolean; state: st
 }
 
 /** Número e nome ligados à sessão (informativo, nunca lança erro). */
-export async function connectedAccount(): Promise<{ number: string | null; profileName: string | null }> {
+export async function connectedAccount(sessionId?: string): Promise<{ number: string | null; profileName: string | null }> {
   try {
-    const { sid } = config();
+    const { sid } = config(sessionId);
     const r = await call(`/sessions/${sid}`, {}, 10000);
     const b = r.body?.session ?? r.body?.data ?? r.body ?? {};
     const raw = String(b.phone ?? b.phoneNumber ?? b.jid ?? b.me?.id ?? b.wid ?? '');
@@ -95,10 +97,10 @@ export async function connectedAccount(): Promise<{ number: string | null; profi
 }
 
 /** Pede o QR Code para ligar o celular (data URL PNG). */
-export async function connectQr(): Promise<{ qr: string | null; pairingCode: string | null }> {
-  const { sid } = config();
+export async function connectQr(sessionId?: string): Promise<{ qr: string | null; pairingCode: string | null }> {
+  const { sid } = config(sessionId);
   // Garante que o webhook aponta para nós antes de ligar o celular
-  await setWebhook(dapiWebhookUrl()).catch(() => undefined);
+  await setWebhook(dapiWebhookUrl(), sessionId).catch(() => undefined);
   const r = await call(`/sessions/${sid}/qr`, {}, 20000);
   if (!r.ok) throw fail(r.status, r.body);
   const raw = String(r.body?.qrCodeImage ?? r.body?.qrImage ?? '');
@@ -107,28 +109,40 @@ export async function connectQr(): Promise<{ qr: string | null; pairingCode: str
 }
 
 /** Desliga o celular da sessão. */
-export async function logoutInstance(): Promise<void> {
-  const { sid } = config();
+export async function logoutInstance(sessionId?: string): Promise<void> {
+  const { sid } = config(sessionId);
   const r = await call(`/sessions/${sid}/disconnect`, { method: 'POST' });
   if (!r.ok) throw fail(r.status, r.body);
 }
 
+const webhookConfig = (webhookUrl: string) => ({
+  enabled: true, type: 'single',
+  events: Object.fromEntries(['messages.received', 'messages.sent', 'connection.status'].map((e) => [e, { enabled: true, webhookUrl }])),
+});
+
+/** Cria uma sessão nova (outro número) já avisando o nosso sistema. A D-API cobra por conexão: só chamar com o ok de quem paga. */
+export async function createSession(sessionId: string): Promise<void> {
+  config(sessionId);
+  const webhookUrl = dapiWebhookUrl();
+  const r = await call('/sessions', { method: 'POST', body: JSON.stringify({ sessionId, connectionMode: 'qr', webhookUrl, webhookConfig: webhookConfig(webhookUrl), ignoreGroups: true, ignoreStatus: true }) }, 25000);
+  if (!r.ok || r.body?.success === false) throw fail(r.status, r.body);
+}
+
 /** Aponta o webhook da sessão para o whatsapp-dapi-webhook, com os eventos que usamos. */
 // deno-lint-ignore no-explicit-any
-export async function setWebhook(webhookUrl: string): Promise<any> {
-  const { sid } = config();
+export async function setWebhook(webhookUrl: string, sessionId?: string): Promise<any> {
+  const { sid } = config(sessionId);
   const a = await call(`/sessions/${sid}/webhook`, { method: 'POST', body: JSON.stringify({ webhookUrl }) });
-  const events = Object.fromEntries(['messages.received', 'messages.sent', 'connection.status'].map((e) => [e, { enabled: true, webhookUrl }]));
-  const b = await call(`/sessions/${sid}/webhook-config`, { method: 'POST', body: JSON.stringify({ enabled: true, type: 'single', events }) });
+  const b = await call(`/sessions/${sid}/webhook-config`, { method: 'POST', body: JSON.stringify(webhookConfig(webhookUrl)) });
   if (!a.ok && !b.ok) throw fail(a.status, a.body);
   return { webhook: a.status, config: b.status, configBody: b.ok ? undefined : b.body };
 }
 
 /** Dados da sessão (diagnóstico, sem a chave). */
 // deno-lint-ignore no-explicit-any
-export async function getWebhook(): Promise<any> {
+export async function getWebhook(sessionId?: string): Promise<any> {
   try {
-    const { sid } = config();
+    const { sid } = config(sessionId);
     return (await call(`/sessions/${sid}`, {}, 10000)).body;
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };

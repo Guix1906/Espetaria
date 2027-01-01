@@ -4,20 +4,23 @@
 // Uma função só, com três entradas:
 //   ?token=<SANDUBA_DAPI_WEBHOOK_TOKEN>  eventos da D-API (mensagens e conexão) → robô
 //   ?fila=1                              envia os avisos de pedido pendentes (chamada pelo banco; só lê a fila)
-//   com login (Authorization)            painel: status, connect (QR), logout, send, simulate (testar o robô) — só Master/Gerente do Sanduba
+//   com login (Authorization)            painel: status, test, connect (QR), logout, send, simulate (testar o robô) — só Master/Gerente do Sanduba
+// Dois números desde 01/01/2027 (lines.ts): uma sessão da D-API para cada, o mesmo robô e os mesmos textos.
+// A resposta sai sempre pelo número em que o cliente escreveu; o `line` (1 ou 2) acompanha a conversa no banco.
 // Deploy: supabase functions deploy sanduba-whatsapp --no-verify-jwt (a função confere cada entrada)
-// Secrets: SANDUBA_DAPI_API_KEY, SANDUBA_DAPI_SESSION_ID, SANDUBA_DAPI_WEBHOOK_TOKEN,
+// Secrets: SANDUBA_DAPI_API_KEY, SANDUBA_DAPI_SESSION_ID, SANDUBA_DAPI_SESSION_ID_2 (opcional), SANDUBA_DAPI_WEBHOOK_TOKEN,
 //          GEMINI_API_KEY (ou SANDUBA_GEMINI_API_KEY), GEMINI_MODEL. Ativação: supabase/ATIVAR-WHATSAPP-SANDUBA.bat
 // ============================================================================
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { corsHeadersFor } from '../_shared/cors.ts';
-import { connectedAccount, connectionState, connectQr, logoutInstance, sendText, setDapiStore } from '../_shared/dapi.ts';
+import { connectedAccount, connectionState, connectQr, createSession, dapiWebhookUrl, getWebhook, logoutInstance, sendText, setDapiStore, setWebhook } from '../_shared/dapi.ts';
 import {
   buildGeminiRequest, HANDOFF_FALLBACK, isBotAllowedFor, MAX_BOT_REPLIES_PER_HOUR,
   parseDapiIncoming, parseGeminiResponse, phoneLookupValues, resolveBotSettings, type StoredMessage,
 } from '../whatsapp-bot/logic.ts';
 import { buildSandubaContext, deliveryPaused, firstToAnswer, handoffText, itemAnswer, mediaAnswer, menuList, menuTopic, orderMention, type PizzaSize, SANDUBA_PROMPT, sandubaClosedText, type SandubaOrder, type SandubaStore, withoutMediaLabel } from './logic.ts';
+import { healthOf, isStoreNumber, type Line, lineOfSession, lineParam, type LineRow, LINES, pickLine, secondNumberProblem, sessionsFrom } from './lines.ts';
 import { isGreetingOnly, noticeSkipReason, renderSanduba, SANDUBA_TEMPLATES, sandubaVariables, welcomeText } from './messages.ts';
 
 setDapiStore({ prefix: 'SANDUBA_', webhook: 'sanduba-whatsapp' });
@@ -44,6 +47,38 @@ const audit = (db: Db, action: string, new_data: unknown) =>
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
   .replace(/(api_key:|key=)[A-Za-z0-9._-]+/g, '$1***').replace(/\b(AIza|AQ\.)[A-Za-z0-9._-]+/g, '***');
 
+// ---------------------------------------------------------------- os dois números
+const sessions = () => sessionsFrom((name) => Deno.env.get(name));
+const sessionOf = (line: Line) => {
+  const session = sessions()[line];
+  if (!session) throw new Error('Este número ainda não foi ativado na D-API.');
+  return session;
+};
+type SavedLine = LineRow & { profile_name: string | null; note: string | null };
+const loadLines = async (db: Db): Promise<SavedLine[]> => ((await db.from('whatsapp_lines').select('line, number, profile_name, in_use, note')).data ?? []) as SavedLine[];
+
+/**
+ * Guarda o número que leu o QR Code. O segundo não pode ser o mesmo celular do principal (o cliente receberia
+ * tudo em dobro) nem o da outra loja: nesses casos ele sai na hora. O principal nunca é desligado por aqui.
+ */
+async function saveAccount(db: Db, line: Line, account: { number: string | null; profileName: string | null }, rows: SavedLine[]): Promise<string | null> {
+  if (!account.number) return null;
+  const saved = rows.find((row) => row.line === line);
+  if (saved?.in_use && saved.number === account.number && saved.profile_name === account.profileName) return null;
+  if (line === 2) {
+    // deno-lint-ignore no-explicit-any
+    const { data: other } = await (db as any).schema('public').from('restaurant_settings').select('phone').limit(1).maybeSingle();
+    const note = secondNumberProblem(account.number, rows, other?.phone ?? null);
+    if (note) {
+      await logoutInstance(sessionOf(2));
+      await db.from('whatsapp_lines').update({ number: null, profile_name: null, in_use: false, note, updated_at: new Date().toISOString() }).eq('line', 2);
+      return note;
+    }
+  }
+  await db.from('whatsapp_lines').upsert({ line, number: account.number, profile_name: account.profileName, in_use: true, note: null, updated_at: new Date().toISOString() });
+  return null;
+}
+
 // ---------------------------------------------------------------- avisos de pedido
 async function dispatch(db: Db) {
   const { data: settings } = await db.from('restaurant_settings').select('name, whatsapp_templates, whatsapp_auto_enabled').limit(1).maybeSingle();
@@ -51,7 +86,15 @@ async function dispatch(db: Db) {
   if (!settings?.whatsapp_auto_enabled || !Deno.env.get('SANDUBA_DAPI_SESSION_ID')) return 0;
   const { data: jobs, error } = await db.rpc('claim_whatsapp_messages', { p_limit: 20 });
   if (error) throw new Error(error.message);
-  type Job = { id: string; delivery_order_id: string; event: keyof typeof SANDUBA_TEMPLATES; phone: string; attempts: number; created_at: string };
+  type Job = { id: string; delivery_order_id: string; event: keyof typeof SANDUBA_TEMPLATES; phone: string; attempts: number; created_at: string; line: Line | null };
+  // Situação de cada número, perguntada uma vez só por rodada
+  const asked = new Map<Line, ReturnType<typeof connectionState>>();
+  const health = async (line: Line) => {
+    const session = sessions()[line];
+    if (!session) return 'down' as const;
+    if (!asked.has(line)) asked.set(line, connectionState(session));
+    return healthOf(await asked.get(line)!);
+  };
   for (const job of ((jobs ?? []) as Job[]).sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const finish = (patch: Record<string, unknown>) => db.from('whatsapp_outbox').update(patch).eq('id', job.id);
     try {
@@ -63,7 +106,11 @@ async function dispatch(db: Db) {
       const custom = settings.whatsapp_templates?.[job.event];
       // "Entregue" não sai: fechar o turno finaliza os pedidos e mandaria mensagem a todos
       if (!base || job.event === 'DELIVERED' || !(custom?.enabled ?? base.enabled)) { await finish({ status: 'SKIPPED', last_error: 'Mensagem desligada nas configurações.' }); continue; }
-      const id = await sendText(job.phone, renderSanduba(custom?.text?.trim() ? custom.text : base.text, sandubaVariables(order, settings.name || 'Sanduba do Del', APP_URL)));
+      // Sai pelo número com que o cliente falou por último; nova tentativa continua no mesmo número da primeira
+      const { data: last } = job.line ? { data: null } : await db.from('whatsapp_bot_messages').select('line').in('phone', phoneLookupValues(job.phone)).eq('direction', 'IN').order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const line = await pickLine(job.line ?? (last?.line as Line | undefined) ?? null, health);
+      await finish({ line });
+      const id = await sendText(job.phone, renderSanduba(custom?.text?.trim() ? custom.text : base.text, sandubaVariables(order, settings.name || 'Sanduba do Del', APP_URL)), sessionOf(line));
       await finish({ status: 'SENT', sent_at: new Date().toISOString(), last_error: null, provider_message_id: id });
     } catch (err) {
       console.error(`[sanduba-whatsapp] aviso ${job.event}: ${messageOf(err)}`);
@@ -194,49 +241,58 @@ async function think(db: Db, settings: Record<string, any>, storeInfo: string, i
   }
 }
 
-async function handleMessage(db: Db, payload: unknown) {
+async function handleMessage(db: Db, payload: unknown, line: Line) {
   const msg = parseDapiIncoming(withoutMediaLabel(payload));
   if (msg.kind === 'ignore') return;
   const arrived = Date.now();
   const now = () => new Date().toISOString();
   const data = msg.kind === 'customer' ? loadData(db, msg.phone, msg.text) : null;
   data?.catch(() => undefined);
-  const { data: settings } = await db.from('restaurant_settings').select('*').limit(1).maybeSingle();
+  const session = sessionOf(line);
+  const [{ data: settings }, saved] = await Promise.all([db.from('restaurant_settings').select('*').limit(1).maybeSingle(), loadLines(db)]);
+  let rows = saved;
+  // Número recém-ligado: descobre qual é antes de atender
+  if (!rows.find((row) => row.line === line)?.number) {
+    if (await saveAccount(db, line, await connectedAccount(session), rows)) return;
+    rows = await loadLines(db);
+  }
+  // Um número da loja falando com o outro: não vira conversa (seria robô respondendo robô)
+  if (isStoreNumber(msg.phone, rows)) return;
   const bot = resolveBotSettings(settings?.whatsapp_bot);
   const pause = (reason: string) => db.from('whatsapp_conversations')
-    .update({ bot_paused_until: new Date(Date.now() + bot.pause_hours * 3_600_000).toISOString(), pause_reason: reason }).eq('phone', msg.phone);
+    .update({ bot_paused_until: new Date(Date.now() + bot.pause_hours * 3_600_000).toISOString(), pause_reason: reason }).eq('line', line).eq('phone', msg.phone);
   const body = msg.text || `[${msg.media}]`;
 
   if (msg.kind === 'self') {
     if (msg.fromApi) return;
     if (msg.messageId) {
       const [{ data: a }, { data: b }] = await Promise.all([
-        db.from('whatsapp_bot_messages').select('id').eq('provider_message_id', msg.messageId).maybeSingle(),
+        db.from('whatsapp_bot_messages').select('id').eq('line', line).eq('provider_message_id', msg.messageId).maybeSingle(),
         db.from('whatsapp_outbox').select('id').eq('provider_message_id', msg.messageId).maybeSingle(),
       ]);
       if (a || b) return; // eco do que o sistema enviou
     }
-    const { data: echo } = await db.from('whatsapp_bot_messages').select('id').eq('phone', msg.phone).eq('direction', 'BOT').eq('body', msg.text)
+    const { data: echo } = await db.from('whatsapp_bot_messages').select('id').eq('line', line).eq('phone', msg.phone).eq('direction', 'BOT').eq('body', msg.text)
       .gte('created_at', new Date(Date.now() - 180_000).toISOString()).limit(1);
     if (echo?.length) return;
     // Alguém da equipe respondeu pelo celular: o robô sai da conversa
-    await db.from('whatsapp_conversations').upsert({ phone: msg.phone, last_message_at: now(), last_message_preview: body.slice(0, 120) }, { onConflict: 'phone' });
-    await db.from('whatsapp_bot_messages').upsert({ phone: msg.phone, direction: 'HUMAN', body, provider_message_id: msg.messageId }, { onConflict: 'provider_message_id', ignoreDuplicates: true });
+    await db.from('whatsapp_conversations').upsert({ line, phone: msg.phone, last_message_at: now(), last_message_preview: body.slice(0, 120) }, { onConflict: 'line,phone' });
+    await db.from('whatsapp_bot_messages').upsert({ line, phone: msg.phone, direction: 'HUMAN', body, provider_message_id: msg.messageId }, { onConflict: 'line,provider_message_id', ignoreDuplicates: true });
     if (bot.pause_on_human) await pause('HUMAN');
     return;
   }
 
   // Webhook repetido: grava (e responde) uma vez só
   const { data: inserted } = await db.from('whatsapp_bot_messages')
-    .upsert({ phone: msg.phone, direction: 'IN', body, provider_message_id: msg.messageId }, { onConflict: 'provider_message_id', ignoreDuplicates: true }).select('id, created_at');
+    .upsert({ line, phone: msg.phone, direction: 'IN', body, provider_message_id: msg.messageId }, { onConflict: 'line,provider_message_id', ignoreDuplicates: true }).select('id, created_at');
   if (msg.messageId && !inserted?.length) return;
   const received = inserted?.[0]?.created_at ?? now();
   const [{ data: conversation }, { count }, { data: past }] = await Promise.all([
     db.from('whatsapp_conversations').upsert({
-      phone: msg.phone, ...(msg.senderName ? { customer_name: msg.senderName } : {}), last_message_at: now(), last_message_preview: body.slice(0, 120),
-    }, { onConflict: 'phone' }).select('bot_paused_until').maybeSingle(),
-    db.from('whatsapp_bot_messages').select('id', { count: 'exact', head: true }).eq('phone', msg.phone).eq('direction', 'BOT').gte('created_at', new Date(Date.now() - 3_600_000).toISOString()),
-    db.from('whatsapp_bot_messages').select('direction, body').eq('phone', msg.phone).gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).order('created_at', { ascending: false }).limit(30),
+      line, phone: msg.phone, ...(msg.senderName ? { customer_name: msg.senderName } : {}), last_message_at: now(), last_message_preview: body.slice(0, 120),
+    }, { onConflict: 'line,phone' }).select('bot_paused_until').maybeSingle(),
+    db.from('whatsapp_bot_messages').select('id', { count: 'exact', head: true }).eq('line', line).eq('phone', msg.phone).eq('direction', 'BOT').gte('created_at', new Date(Date.now() - 3_600_000).toISOString()),
+    db.from('whatsapp_bot_messages').select('direction, body').eq('line', line).eq('phone', msg.phone).gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).order('created_at', { ascending: false }).limit(30),
   ]);
   // Fora da lista (ou robô desligado) a conversa aparece no painel, mas ninguém responde sozinho
   if (!isBotAllowedFor(msg.phone, bot)) return;
@@ -248,37 +304,38 @@ async function handleMessage(db: Db, payload: unknown) {
   const lastReply = history.map((m) => m.direction !== 'IN').lastIndexOf(true);
   const pending = history.slice(lastReply + 1).map((m) => m.body).join('\n') || msg.text;
   const send = async (text: string) => {
-    const id = await sendText(msg.phone, text);
-    await db.from('whatsapp_bot_messages').insert({ phone: msg.phone, direction: 'BOT', body: text, provider_message_id: id });
+    const id = await sendText(msg.phone, text, session);
+    await db.from('whatsapp_bot_messages').insert({ line, phone: msg.phone, direction: 'BOT', body: text, provider_message_id: id });
   };
   const answer = await think(db, settings ?? {}, bot.store_info, { phone: msg.phone, text: msg.media ? '' : pending, media: msg.media, name: msg.senderName, history }, async (text) => {
     // Duas mensagens quase juntas: só a primeira que gravar esta marca manda as boas-vindas
     const mark = `boas-vindas:${msg.phone}:${new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10)}`;
-    const { data: mine } = await db.from('whatsapp_bot_messages').upsert({ phone: msg.phone, direction: 'BOT', body: text, provider_message_id: mark }, { onConflict: 'provider_message_id', ignoreDuplicates: true }).select('id');
+    const { data: mine } = await db.from('whatsapp_bot_messages').upsert({ line, phone: msg.phone, direction: 'BOT', body: text, provider_message_id: mark }, { onConflict: 'line,provider_message_id', ignoreDuplicates: true }).select('id');
     if (!mine?.length) return;
-    try { await sendText(msg.phone, text); } catch (err) { await db.from('whatsapp_bot_messages').delete().eq('provider_message_id', mark); throw err; }
+    try { await sendText(msg.phone, text, session); } catch (err) { await db.from('whatsapp_bot_messages').delete().eq('line', line).eq('provider_message_id', mark); throw err; }
     console.log(`[tempo] boas-vindas ${Date.now() - arrived} ms`);
   }, data ?? undefined);
   // Enquanto a IA pensava, o cliente escreveu de novo (a próxima resposta junta tudo) ou alguém da equipe assumiu a conversa
   const [{ data: late }, { data: current }] = await Promise.all([
-    db.from('whatsapp_bot_messages').select('id').eq('phone', msg.phone).eq('direction', 'IN').gt('created_at', received).limit(1),
-    db.from('whatsapp_conversations').select('bot_paused_until').eq('phone', msg.phone).maybeSingle(),
+    db.from('whatsapp_bot_messages').select('id').eq('line', line).eq('phone', msg.phone).eq('direction', 'IN').gt('created_at', received).limit(1),
+    db.from('whatsapp_conversations').select('bot_paused_until').eq('line', line).eq('phone', msg.phone).maybeSingle(),
   ]);
   if (late?.length || (current?.bot_paused_until && new Date(current.bot_paused_until).getTime() > Date.now())) return;
-  if (answer.error) await audit(db, 'WHATSAPP_BOT_ERRO', { error: answer.error });
+  if (answer.error) await audit(db, 'WHATSAPP_BOT_ERRO', { error: answer.error, line });
   for (const text of answer.replies) await send(text);
   if (answer.replies.length) console.log(`[tempo] resposta ${Date.now() - arrived} ms`);
   if (answer.handoff) await pause('HANDOFF');
   // Faxina ocasional: conversa guardada por 30 dias
   if (Math.random() < 0.02) await db.from('whatsapp_bot_messages').delete().lt('created_at', new Date(Date.now() - 30 * DAY_MS).toISOString());
 }
-async function handleEvent(db: Db, payload: any) {
+async function handleEvent(db: Db, payload: any, line: Line) {
   const event = String(payload?.event ?? '');
   if (event === 'connection.status') {
     const raw = String(payload?.data?.status ?? '');
-    await audit(db, 'WHATSAPP_CONEXAO', { state: STATE[raw] ?? raw, raw, reason: payload?.data?.reason ?? null, provider: 'dapi' });
+    await audit(db, 'WHATSAPP_CONEXAO', { state: STATE[raw] ?? raw, raw, reason: payload?.data?.reason ?? null, provider: 'dapi', line });
+    if (raw === 'connected') await saveAccount(db, line, await connectedAccount(sessionOf(line)), await loadLines(db));
   } else if (event === 'messages.received' || event === 'messages.sent') {
-    await handleMessage(db, payload);
+    await handleMessage(db, payload, line);
   }
 }
 
@@ -290,8 +347,7 @@ async function panel(db: Db, req: Request, json: (body: unknown, status?: number
   const { data: caller } = await db.from('profiles').select('role, is_active').eq('id', user.user.id).maybeSingle();
   if (!caller?.is_active || !['MASTER', 'GERENTE'].includes(caller.role)) return json({ error: 'Sem permissão.' }, 403);
 
-  const session = Deno.env.get('SANDUBA_DAPI_SESSION_ID') || null;
-  const { action, phone, text, history: past } = await req.json().catch(() => ({} as Record<string, unknown>));
+  const { action, phone, text, history: past, line: asked, create } = await req.json().catch(() => ({} as Record<string, unknown>));
   // Testar o robô pelo painel: responde de verdade, mas não grava nem envia nada. Funciona antes de ligar o WhatsApp
   if (action === 'simulate') {
     const question = String(text ?? '').trim().slice(0, 1000);
@@ -300,29 +356,72 @@ async function panel(db: Db, req: Request, json: (body: unknown, status?: number
     const history = (Array.isArray(past) ? past : []).slice(-20).map((m) => ({ direction: m?.direction === 'BOT' ? 'BOT' : 'IN', body: String(m?.body ?? '').slice(0, 2000) })) as StoredMessage[];
     return json(await think(db, settings ?? {}, resolveBotSettings(settings?.whatsapp_bot).store_info, { phone: '', text: question, media: null, name: null, history: [...history, { direction: 'IN', body: question }] }));
   }
-  if (!session) {
+  if (!sessions()[1]) {
     const error = 'O WhatsApp do Sanduba ainda não foi ativado: abra o arquivo ATIVAR-WHATSAPP-SANDUBA.bat no computador.';
-    return action === 'status' || !action ? json({ connected: false, state: 'error', error, provider: 'dapi', instance: null, number: null, profileName: null }) : json({ error });
+    return action === 'status' || !action ? json({ connected: false, state: 'error', error, provider: 'dapi', instance: null, number: null, profileName: null, lines: [] }) : json({ error });
   }
-  if (action === 'connect') return json(await connectQr());
-  if (action === 'logout') { await logoutInstance(); return json({ ok: true }); }
+  const line = lineParam(asked);
+  if (!line) return json({ error: 'Número inválido.' }, 400);
+  if (action === 'connect') {
+    const session = sessionOf(line);
+    // Segunda conexão ainda não existe na D-API: cada conexão é cobrada, então só abre com o ok dado na tela
+    if (line === 2 && (await connectionState(session)).state === 'none') {
+      if (create !== true) return json({ qr: null, pairingCode: null, missing: true });
+      if (caller.role !== 'MASTER') return json({ error: 'Só o dono (Master) pode abrir a segunda conexão.' });
+      await createSession(session);
+      await audit(db, 'WHATSAPP_SEGUNDO_NUMERO_CRIADO', { session, by: user.user.id });
+    }
+    if (line === 2) await db.from('whatsapp_lines').update({ note: null }).eq('line', 2).not('note', 'is', null);
+    try { return json(await connectQr(session)); } catch (err) {
+      // Conexão recém-aberta: o código ainda está sendo gerado, a tela pede de novo
+      if (/^D-API 404/.test(messageOf(err))) return json({ qr: null, pairingCode: null });
+      throw err;
+    }
+  }
+  if (action === 'logout') {
+    await logoutInstance(sessionOf(line));
+    await db.from('whatsapp_lines').update({ number: null, profile_name: null, in_use: false, updated_at: new Date().toISOString() }).eq('line', line);
+    return json({ ok: true });
+  }
+  // "Testar": celular conectado e mensagens chegando a este sistema (conserta o endereço se alguém tiver trocado)
+  if (action === 'test') {
+    const session = sessionOf(line);
+    const state = await connectionState(session);
+    if (!state.connected) return json({ connected: false, repaired: false });
+    const ours = JSON.stringify(await getWebhook(session)).includes('/sanduba-whatsapp');
+    if (!ours) await setWebhook(dapiWebhookUrl(), session);
+    return json({ connected: true, repaired: !ours });
+  }
   if (action === 'send') {
     const to = String(phone ?? ''), body = String(text ?? '').trim().slice(0, 4000);
     if (!to || !body) return json({ error: 'Conversa ou mensagem vazia.' }, 400);
-    const { data: known } = await db.from('whatsapp_conversations').select('phone').eq('phone', to).maybeSingle();
+    const { data: known } = await db.from('whatsapp_conversations').select('phone').eq('line', line).eq('phone', to).maybeSingle();
     if (!known) return json({ error: 'Conversa não encontrada.' }, 404);
-    const id = await sendText(to, body);
-    await db.from('whatsapp_bot_messages').upsert({ phone: to, direction: 'HUMAN', body, provider_message_id: id }, { onConflict: 'provider_message_id', ignoreDuplicates: true });
+    const id = await sendText(to, body, sessionOf(line));
+    await db.from('whatsapp_bot_messages').upsert({ line, phone: to, direction: 'HUMAN', body, provider_message_id: id }, { onConflict: 'line,provider_message_id', ignoreDuplicates: true });
     const { data: settings } = await db.from('restaurant_settings').select('whatsapp_bot').limit(1).maybeSingle();
     const bot = resolveBotSettings(settings?.whatsapp_bot);
     await db.from('whatsapp_conversations').update({
       last_message_at: new Date().toISOString(), last_message_preview: body.slice(0, 120),
       ...(bot.pause_on_human ? { bot_paused_until: new Date(Date.now() + bot.pause_hours * 3_600_000).toISOString(), pause_reason: 'HUMAN' } : {}),
-    }).eq('phone', to);
+    }).eq('line', line).eq('phone', to);
     return json({ ok: true });
   }
-  const state = await connectionState();
-  return json({ provider: 'dapi', instance: session, ...state, ...(state.connected ? await connectedAccount() : { number: null, profileName: null }) });
+  // Um número com problema não esconde o outro: cada um é perguntado à parte
+  const rows = await loadLines(db);
+  const states = await Promise.all(LINES.map(async (n) => {
+    const session = sessions()[n];
+    const row = rows.find((r) => r.line === n);
+    const base = { line: n, provider: 'dapi', instance: session, number: row?.number ?? null, profileName: null as string | null, in_use: !!row?.in_use, note: row?.note ?? null };
+    if (!session) return { ...base, connected: false, state: 'none' };
+    const state = await connectionState(session);
+    if (!state.connected) return { ...base, ...state };
+    const account = await connectedAccount(session);
+    const note = await saveAccount(db, n, account, rows);
+    return note ? { ...base, connected: false, state: 'close', number: null, note } : { ...base, ...state, ...account, in_use: true, note: null };
+  }));
+  // Os campos soltos são do número principal (site antigo ainda aberto)
+  return json({ ...states[0], lines: states });
 }
 
 Deno.serve(async (req) => {
@@ -338,9 +437,10 @@ Deno.serve(async (req) => {
     if (!expected || query.get('token') !== expected) return json({ error: 'unauthorized' }, 401);
     const payload = await req.json().catch(() => null);
     // Evento de outra sessão (a da Sabor da Carne, por exemplo) nunca entra aqui
-    if (!payload || payload.sessionId !== Deno.env.get('SANDUBA_DAPI_SESSION_ID')) return json({ ignored: 'other_session' });
+    const line = payload ? lineOfSession(payload.sessionId, sessions()) : null;
+    if (!line) return json({ ignored: 'other_session' });
     // Responde na hora (a D-API reenvia se demorar) e continua em segundo plano
-    const work = handleEvent(db, payload).catch((err) => audit(db, 'WHATSAPP_BOT_ERRO', { error: messageOf(err).slice(0, 1000) }));
+    const work = handleEvent(db, payload, line).catch((err) => audit(db, 'WHATSAPP_BOT_ERRO', { error: messageOf(err).slice(0, 1000), line }));
     if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work); else await work;
     return json({ ok: true });
   }

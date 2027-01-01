@@ -11,6 +11,7 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isUnread, markConversationSeen, useWhatsAppConversations, type WhatsAppConversation } from './useWhatsAppConversations';
 import { useWhatsAppStatus, whatsAppAction } from './useWhatsAppStatus';
 import { WhatsAppConnectView } from './WhatsAppConnectView';
+import { anyConnected, conversationKey, droppedLines, HAS_TWO_NUMBERS, LINE_NAME, lineOf, lineTag } from './whatsappLines';
 
 const StaffOrderDialog = lazyNamed(() => import('../orders/StaffOrderDialog'), 'StaffOrderDialog');
 
@@ -41,11 +42,11 @@ export function WhatsAppView({ onNavigateTab: _onNavigateTab }: { onNavigateTab:
   const { status } = useWhatsAppStatus(true, 30000);
   const { conversations, seen, refresh } = useWhatsAppConversations(true);
   const [wantsConnection, setWantsConnection] = useState(false);
-  const [phone, setPhone] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [orderCustomer, setOrderCustomer] = useState<{ key: number; name?: string; phone: string } | null>(null);
 
-  if (wantsConnection || (status && !status.connected)) {
+  if (wantsConnection || (status && !anyConnected(status))) {
     return (
       <div>
         <DesktopDownload />
@@ -57,7 +58,8 @@ export function WhatsAppView({ onNavigateTab: _onNavigateTab }: { onNavigateTab:
 
   const term = search.trim().toLowerCase();
   const visible = conversations.filter((c) => !term || `${titleOf(c)} ${c.phone}`.toLowerCase().includes(term));
-  const active = conversations.find((c) => c.phone === phone) ?? null;
+  const active = conversations.find((c) => conversationKey(c) === openKey) ?? null;
+  const dropped = droppedLines(status);
 
   return (
     <div className="flex h-[calc(100dvh-var(--app-header-height)-1px)] min-h-[420px]">
@@ -68,19 +70,26 @@ export function WhatsAppView({ onNavigateTab: _onNavigateTab }: { onNavigateTab:
             <h1 className="text-xl font-semibold text-ink">Conversas</h1>
             <button type="button" className="icon-button h-11 w-11" aria-label="Conexão do celular" title="Conexão do celular" onClick={() => setWantsConnection(true)}><Settings2 className="h-4 w-4" aria-hidden="true" /></button>
           </div>
+          {dropped.map((l) => (
+            <button key={l.line} type="button" className="notice w-full border-rose-200 bg-rose-50 text-left text-sm text-rose-900" onClick={() => setWantsConnection(true)}>
+              {LINE_NAME[l.line]} desconectado. Toque para ler o QR Code de novo.
+            </button>
+          ))}
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar conversa" aria-label="Buscar conversa" className="min-h-[44px] w-full rounded-md border px-3 text-[15px]" />
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {visible.length === 0 && <li className="px-4 py-8 text-center text-sm text-ink-muted">{isSupabaseConfigured ? 'Nenhuma conversa ainda. As mensagens novas dos clientes aparecem aqui.' : 'Na demonstração não há conversas.'}</li>}
           {visible.map((c) => {
-            const unread = isUnread(c, seen) && c.phone !== phone;
+            const key = conversationKey(c);
+            const unread = isUnread(c, seen) && key !== openKey;
             return (
-              <li key={c.phone}>
-                <button type="button" onClick={() => setPhone(c.phone)} aria-current={c.phone === phone ? 'true' : undefined} className={`flex w-full items-center gap-3 border-l-[3px] px-4 py-3 text-left ${c.phone === phone ? 'border-brand-700 bg-surface-muted' : 'border-transparent hover:bg-surface-soft'}`}>
+              <li key={key}>
+                <button type="button" onClick={() => setOpenKey(key)} aria-current={key === openKey ? 'true' : undefined} className={`flex w-full items-center gap-3 border-l-[3px] px-4 py-3 text-left ${key === openKey ? 'border-brand-700 bg-surface-muted' : 'border-transparent hover:bg-surface-soft'}`}>
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-800" aria-hidden="true">{titleOf(c)[0]?.toUpperCase()}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2"><span className="truncate font-semibold text-ink">{titleOf(c)}</span><span className="shrink-0 text-xs text-ink-muted">{timeOf(c.last_message_at)}</span></span>
                     <span className="block truncate text-[13px] text-ink-muted">{c.last_message_preview || 'Sem mensagens'}</span>
+                    {HAS_TWO_NUMBERS && <span className={`block truncate text-xs font-medium ${lineOf(c) === 2 ? 'text-brand-800' : 'text-ink-muted'}`}>{lineTag(lineOf(c), status)}</span>}
                   </span>
                   {unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" role="img" aria-label="Não lida" />}
                 </button>
@@ -92,9 +101,10 @@ export function WhatsAppView({ onNavigateTab: _onNavigateTab }: { onNavigateTab:
       <div className={`min-w-0 flex-1 flex-col md:flex ${active ? 'flex' : 'hidden'}`}>
         {active ? (
           <Chat
-            key={active.phone}
+            key={conversationKey(active)}
             conversation={active}
-            onBack={() => setPhone(null)}
+            lineLabel={HAS_TWO_NUMBERS ? lineTag(lineOf(active), status) : null}
+            onBack={() => setOpenKey(null)}
             onChanged={refresh}
             onCreateOrder={() => setOrderCustomer({ key: Date.now(), name: active.customer_name?.trim() || undefined, phone: active.phone })}
           />
@@ -116,7 +126,7 @@ export function WhatsAppView({ onNavigateTab: _onNavigateTab }: { onNavigateTab:
   );
 }
 
-function Chat({ conversation, onBack, onChanged, onCreateOrder }: { conversation: WhatsAppConversation; onBack: () => void; onChanged: () => Promise<void>; onCreateOrder: () => void }) {
+function Chat({ conversation, lineLabel, onBack, onChanged, onCreateOrder }: { conversation: WhatsAppConversation; lineLabel: string | null; onBack: () => void; onChanged: () => Promise<void>; onCreateOrder: () => void }) {
   const { notify } = useFeedback();
   const settings = useSettingsStore((s) => s.settings);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -124,20 +134,24 @@ function Chat({ conversation, onBack, onChanged, onCreateOrder }: { conversation
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const { phone, last_message_at: lastAt } = conversation;
+  const line = lineOf(conversation);
+  const key = conversationKey(conversation);
   const botPaused = !!conversation.bot_paused_until && new Date(conversation.bot_paused_until).getTime() > Date.now();
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const { data, error } = await supabase.from('whatsapp_bot_messages').select('id, direction, body, created_at').eq('phone', phone).order('created_at', { ascending: false }).limit(100);
+      let query = supabase.from('whatsapp_bot_messages').select('id, direction, body, created_at').eq('phone', phone);
+      if (HAS_TWO_NUMBERS) query = query.eq('line', line);
+      const { data, error } = await query.order('created_at', { ascending: false }).limit(100);
       if (alive && !error && data) setMessages((data as Message[]).reverse());
     };
     void load();
     const id = window.setInterval(() => void load(), CHAT_REFRESH_MS);
     return () => { alive = false; window.clearInterval(id); };
-  }, [phone, lastAt]);
+  }, [phone, line, lastAt]);
 
-  useEffect(() => { markConversationSeen(phone, lastAt); }, [phone, lastAt]);
+  useEffect(() => { markConversationSeen(key, lastAt); }, [key, lastAt]);
   const lastId = messages[messages.length - 1]?.id;
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [lastId]);
 
@@ -146,7 +160,7 @@ function Chat({ conversation, onBack, onChanged, onCreateOrder }: { conversation
     if (!body || sending) return;
     setSending(true);
     try {
-      await whatsAppAction('send', { phone, text: body });
+      await whatsAppAction('send', { phone, text: body, ...(HAS_TWO_NUMBERS ? { line } : {}) });
       setDraft('');
       await onChanged();
     } catch (err) {
@@ -159,7 +173,7 @@ function Chat({ conversation, onBack, onChanged, onCreateOrder }: { conversation
   };
 
   const resumeBot = async () => {
-    await callRpc('resume_whatsapp_bot', { p_phone: phone }, 'WhatsAppBot');
+    await callRpc('resume_whatsapp_bot', { p_phone: phone, ...(HAS_TWO_NUMBERS ? { p_line: line } : {}) }, 'WhatsAppBot');
     await onChanged();
     notify('O robô volta a responder esta conversa.', 'success');
   };
@@ -178,9 +192,11 @@ function Chat({ conversation, onBack, onChanged, onCreateOrder }: { conversation
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-ink">{titleOf(conversation)}</p>
           <p className="truncate font-mono text-[13px] text-ink-muted">{conversation.phone}</p>
+          {lineLabel && <p className="hidden truncate text-xs text-ink-muted md:block">Conversa pelo {lineLabel.charAt(0).toLowerCase() + lineLabel.slice(1)}</p>}
         </div>
         {botPaused && <button type="button" className="btn-secondary min-h-[44px]" onClick={resumeBot}>Devolver ao robô</button>}
         <button type="button" className="btn-primary min-h-[44px]" onClick={onCreateOrder}><ShoppingBag className="h-4 w-4" aria-hidden="true" />Lançar entrega ou retirada</button>
+        {lineLabel && <p className="w-full text-xs text-ink-muted md:hidden">Conversa pelo {lineLabel.charAt(0).toLowerCase() + lineLabel.slice(1)}</p>}
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4 sm:p-6" aria-live="polite">
         {messages.map((m) => {

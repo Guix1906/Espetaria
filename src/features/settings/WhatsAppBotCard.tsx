@@ -8,10 +8,12 @@ import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { type BotSettings, resolveBotSettings } from '../../lib/whatsappBot';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { conversationKey, HAS_TWO_NUMBERS, LINE_NAME, lineOf } from '../whatsapp/whatsappLines';
 import { BotSimulator } from './BotSimulator';
 
 interface Conversation {
   phone: string;
+  line?: number;
   customer_name: string | null;
   bot_paused_until: string | null;
   pause_reason: string | null;
@@ -55,8 +57,8 @@ export function WhatsAppBotCard() {
     notify('Robô salvo.', 'success');
   };
 
-  const resume = async (phone: string) => {
-    await callRpc('resume_whatsapp_bot', { p_phone: phone }, 'WhatsAppBot');
+  const resume = async (c: Conversation) => {
+    await callRpc('resume_whatsapp_bot', { p_phone: c.phone, ...(HAS_TWO_NUMBERS ? { p_line: lineOf(c) } : {}) }, 'WhatsAppBot');
     await loadConversations();
     notify('O robô volta a responder esta conversa.', 'success');
   };
@@ -66,7 +68,7 @@ export function WhatsAppBotCard() {
       <header className="flex items-center justify-between gap-4 border-b border-line p-4 sm:px-5">
         <div className="min-w-0">
           <h3 id="wa-bot-title" className="text-base font-semibold text-ink">Robô de atendimento</h3>
-          <p className="text-sm text-ink-muted">Responde os clientes com o cardápio, os preços, o que está esgotado e a situação do pedido. O que ele não souber vai para um atendente.</p>
+          <p className="text-sm text-ink-muted">Responde os clientes com o cardápio, os preços, o que está esgotado e a situação do pedido. O que ele não souber vai para um atendente.{HAS_TWO_NUMBERS ? ' Vale para os dois números.' : ''}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span className="text-sm font-medium text-ink-secondary">{on ? 'Ligado' : 'Desligado'}</span>
@@ -121,12 +123,12 @@ export function WhatsAppBotCard() {
                 {conversations.map((c) => {
                   const paused = !!c.bot_paused_until && new Date(c.bot_paused_until).getTime() > Date.now();
                   return (
-                    <li key={c.phone} className="flex items-center justify-between gap-3 py-2.5">
+                    <li key={conversationKey(c)} className="flex items-center justify-between gap-3 py-2.5">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-ink">{c.customer_name || c.phone} <span className="font-normal text-ink-muted tabular-nums">· {timeOf(c.last_message_at)}</span></p>
+                        <p className="truncate text-sm font-medium text-ink">{c.customer_name || c.phone} <span className="font-normal text-ink-muted tabular-nums">· {timeOf(c.last_message_at)}{HAS_TWO_NUMBERS ? ` · ${LINE_NAME[lineOf(c)]}` : ''}</span></p>
                         <p className={`text-[13px] ${paused ? 'text-amber-800' : 'text-ink-muted'}`}>{paused ? `Com atendente (${PAUSE_LABEL[c.pause_reason ?? ''] ?? 'pausado'}) até ${timeOf(c.bot_paused_until!)}` : (c.last_message_preview || 'Robô respondendo')}</p>
                       </div>
-                      {paused && <button type="button" className="btn-secondary min-h-[40px] shrink-0 text-sm" onClick={() => void resume(c.phone)}>Devolver ao robô</button>}
+                      {paused && <button type="button" className="btn-secondary min-h-[40px] shrink-0 text-sm" onClick={() => void resume(c)}>Devolver ao robô</button>}
                     </li>
                   );
                 })}

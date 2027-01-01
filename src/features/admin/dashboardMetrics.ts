@@ -41,6 +41,8 @@ export interface BotLinkInput {
   lastIncomingAt: string | null;
   /** Robô ligado (modo diferente de OFF). */
   botOn: boolean;
+  /** Só no Sanduba: o segundo número estava em uso e saiu do ar. */
+  secondDown?: boolean;
   /** Abertura do turno atual: só cobra mensagens com a loja funcionando. */
   shiftOpenedAt: string | null;
 }
@@ -54,6 +56,14 @@ export const BOT_SILENCE_MIN = 90;
  */
 export function botLinkAlert(link: BotLinkInput | null | undefined, _now: number): DashboardAlert | null {
   if (!link || !link.botOn) return null;
+  if (link.secondDown) {
+    return {
+      id: 'bot-link', tone: 'danger', target: 'settings',
+      text: link.connected === false
+        ? 'Os dois números do WhatsApp estão desconectados: clientes não recebem resposta. Reconecte pelo QR Code em Configurações → Delivery → WhatsApp.'
+        : 'Segundo número do WhatsApp desconectado: quem escreve nele fica sem resposta (o principal continua). Reconecte pelo QR Code em Configurações → Delivery → WhatsApp.',
+    };
+  }
   if (link.connected === false) {
     return { id: 'bot-link', tone: 'danger', target: 'settings', text: 'Robô do WhatsApp desconectado: clientes não recebem resposta. Reconecte pelo QR Code em Configurações → WhatsApp.' };
   }
