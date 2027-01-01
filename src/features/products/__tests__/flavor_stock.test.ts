@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { menuFlavors, productFlavors } from '../../../lib/productAvailability';
-import { addFlavor, allFlavors, flavorGroups, flavorProblem, goneFlavor, isFlavorOn, isJuiceOn, removeFlavor, toggleFlavor, toggleJuice, toggleProduct, type FlavorChange } from '../flavorStock';
+import { addFlavor, allFlavors, flavorGroups, flavorProblem, goneFlavor, isFlavorOn, isJuiceOn, removeFlavor, stillSelling, toggleFlavor, toggleJuice, toggleProduct, type FlavorChange } from '../flavorStock';
 
 const p = (id: string, name: string, description: string | null, extra = {}) => ({ id, name, description, available: true, active: true, tracks_stock: false, flavor_list: null as string[] | null, ...extra });
 const menu = () => [
@@ -77,6 +77,22 @@ describe('sabores em falta', () => {
     const edited = { ...get(menu(), 'lata'), flavor_list: ['Coca-Cola', 'Jesus'], description: 'Sabores: Coca-Cola, Sprite' };
     expect(allFlavors(edited)).toEqual(['Coca-Cola', 'Jesus', 'Sprite']);
     expect(['Coca-Cola', 'Jesus', 'Sprite'].map((f) => isFlavorOn(edited, f))).toEqual([true, false, true]);
+  });
+
+  it('no produto, copo e jarra são separados; o combo segue o copo e a tela avisa quem continua vendendo', () => {
+    const m = run(menu(), toggleFlavor(menu(), 'copo', 'Goiaba', false));
+    expect([get(m, 'copo').description, get(m, 'jarra').description]).toEqual(['Sabores: Acerola, Caju', 'Sabores: Acerola, Cajá, Goiaba']);
+    expect(get(m, 'combo').description).toContain('Bebida: Refrigerante Mini, Suco de Caju');
+    expect(stillSelling(m, 'copo', 'Goiaba')).toEqual(['Jarra de Suco']);
+    const jarra = run(menu(), toggleFlavor(menu(), 'jarra', 'Goiaba', false));
+    expect(get(jarra, 'combo').description).toBe(get(menu(), 'combo').description);
+    expect(stillSelling(menu(), 'lata', 'Coca-Cola')).toEqual([]);
+  });
+
+  it('bebida sem sabor nenhum ganha o primeiro', () => {
+    let m = run(menu(), addFlavor(menu(), 'agua', 'Citrus'));
+    m = run(m, addFlavor(m, 'agua', 'Tônica'));
+    expect([get(m, 'agua').description, allFlavors(get(m, 'agua'))]).toEqual(['Sabores: Citrus, Tônica', ['Citrus', 'Tônica']]);
   });
 
   it('grupos da tela e sacola do cliente', () => {

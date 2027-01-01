@@ -24,7 +24,7 @@ const SECTOR_LABEL: Record<ProductionSector, string> = { GRILL: 'Churrasqueira',
 const SECTOR_ICON = { GRILL: Flame, KITCHEN: UtensilsCrossed, BAR: Beer } as Record<string, typeof Flame>;
 
 /** Menu "mais" da linha: guarda a ação de excluir longe dos botões do dia a dia. */
-function MoreMenu({ product, onDelete, onEdit, onToggle }: { product: Product; onDelete: () => void; onEdit: () => void; onToggle: () => void }) {
+function MoreMenu({ product, onDelete, onEdit, onToggle, onFlavors }: { product: Product; onDelete: () => void; onEdit: () => void; onToggle: () => void; onFlavors?: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -43,6 +43,7 @@ function MoreMenu({ product, onDelete, onEdit, onToggle }: { product: Product; o
           {/* No celular, Editar e Pausar ficam aqui para a linha não dobrar de altura */}
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onEdit(); }} className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-semibold text-ink hover:bg-surface-muted md:hidden">Editar</button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onToggle(); }} className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-semibold text-ink hover:bg-surface-muted md:hidden">{product.active ? 'Pausar' : 'Reativar'}</button>
+          {onFlavors && <button type="button" role="menuitem" onClick={() => { setOpen(false); onFlavors(); }} className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-semibold text-ink hover:bg-surface-muted">Pôr sabores</button>}
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onDelete(); }} className="flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50">
             <Trash2 className="h-4 w-4" />Excluir
           </button>
@@ -181,7 +182,7 @@ export const ProductCatalogManageView: React.FC = () => {
 
       {showQuick ? (
         <ProductQuickList products={products} categories={categories} onEdit={handleEdit} onToggle={toggleProductActive} onCreate={handleCreateNew}
-          menu={(product) => <MoreMenu product={product} onEdit={() => handleEdit(product)} onToggle={() => toggleProductActive(product.id)} onDelete={() => void handleDelete(product)} />} />
+          menu={(product, onFlavors) => <MoreMenu product={product} onFlavors={onFlavors} onEdit={() => handleEdit(product)} onToggle={() => toggleProductActive(product.id)} onDelete={() => void handleDelete(product)} />} />
       ) : showFlavors ? (
         <FlavorStockPanel search={searchTerm} />
       ) : showPrices ? (

@@ -541,3 +541,15 @@ select {
   0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.85; }
   50%      { transform: translateX(-50%) scale(0.72); opacity: 0.45; }
 }
+
+/* Sanduba no celular (01/01, os donos acompanham tudo pelo telefone): números em duas colunas, sem o ícone.
+   Letra de 16px nos campos de janela: menor que isso o iPhone dá zoom sozinho ao tocar. */
+@media (max-width: 639px) {
+  html[data-brand="pontox"] :has(> .kpi-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  html[data-brand="pontox"] :has(> .kpi-card) > .kpi-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  html[data-brand="pontox"] .kpi-card { padding: 0.75rem; }
+  html[data-brand="pontox"] .kpi-card > span:first-child { display: none; }
+  html[data-brand="pontox"] .kpi-card p:nth-child(2) { font-size: 1.25rem; }
+  html[data-brand="pontox"] :is(input:not([type='checkbox']):not([type='radio']), select, textarea):is(.text-xs, .text-sm),
+  html[data-brand="pontox"] .text-xs :is(input:not([type='checkbox']):not([type='radio']), select, textarea):not(.text-lg, .text-xl, .text-2xl, .text-3xl) { font-size: 16px; }
+}

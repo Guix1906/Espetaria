@@ -26,5 +26,7 @@ describe('lista rápida de produtos', () => {
     expect(names(visibleGroups(groups, 'b', 'tudao'))).toEqual(['Hambúrgueres: Meu Tudão']);
     expect(names(visibleGroups(groups, 'h', 'bebida'))).toEqual(['Bebidas: Suco no Copo, Pausado']);
     expect(visibleGroups(groups, ALL, 'zzz')).toEqual([]);
+    const lata = { ...item('Lata', 'b'), description: 'Sabores: Coca-Cola', flavor_list: ['Coca-Cola', 'Jesus'] } as Product;
+    expect(visibleGroups(productGroups([lata], categories), ALL, 'jesus')).toHaveLength(1);
   });
 });

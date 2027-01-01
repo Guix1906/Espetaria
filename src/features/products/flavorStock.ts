@@ -28,7 +28,11 @@ export function allFlavors(p: P): string[] {
 export const flavorsOn = (p: P) => (p.available ? productFlavors(p.description) : []);
 export const isFlavorOn = (p: P, flavor: string) => has(flavorsOn(p), flavor);
 
-const withFlavors = (description: string | null, flavors: string[]) => (description ?? '').replace(LINE, (_all, label: string) => label + flavors.join(', '));
+const withFlavors = (description: string | null, flavors: string[]) => {
+  const text = description ?? '';
+  // Produto que ainda não tinha sabor nenhum (Schweppes): a linha nasce no fim da descrição
+  return LINE.test(text) ? text.replace(LINE, (_all, label: string) => label + flavors.join(', ')) : [text.trim(), `Sabores: ${flavors.join(', ')}`].filter(Boolean).join('\n');
+};
 
 /** Deixa ligados só os sabores de `on`. Faltou o último: o produto inteiro fica em falta (sem sabor nenhum ele seria pedido sem escolher). */
 function keep(p: P, on: string[]): FlavorUpdate {
@@ -45,7 +49,10 @@ function followCombos(products: P[]): { updates: FlavorUpdate[]; stuck: string[]
   const exists = (option: string): boolean | null => {
     const juice = option.match(/^suco de (.+)$/i)?.[1];
     if (juice) {
-      const sellers = drinks.filter((p) => isJuice(p) && has(allFlavors(p), juice));
+      const all = drinks.filter((p) => isJuice(p) && has(allFlavors(p), juice));
+      // O suco do combo é um copo: se só a jarra ainda tem a fruta, o combo não promete
+      const glass = all.filter((p) => !/jarra/i.test(p.name));
+      const sellers = glass.length ? glass : all;
       return sellers.length ? sellers.some((p) => isFlavorOn(p, juice)) : null;
     }
     const product = drinks.find((p) => same(p.name, option));
@@ -77,6 +84,13 @@ export function toggleFlavor(products: P[], id: string, flavor: string, on: bool
   if (!p) return { updates: [], stuck: [] };
   const current = flavorsOn(p).filter((f) => !same(f, flavor));
   return settle(products, [keep(p, on ? [...current, flavor] : current)]);
+}
+
+/** Faltou a fruta em um suco, mas outro continua vendendo (copo × jarra): nomes para avisar quem tocou. */
+export function stillSelling(products: P[], id: string, flavor: string): string[] {
+  const me = products.find((p) => p.id === id);
+  if (!me || !isJuice(me)) return [];
+  return products.filter((p) => p.id !== id && p.active && isJuice(p) && !isComboDrink(p) && isFlavorOn(p, flavor)).map((p) => p.name);
 }
 
 /** Suco é pela fruta: falta goiaba, some do copo, da jarra e dos combos de uma vez. */
