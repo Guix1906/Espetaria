@@ -90,7 +90,7 @@ export function Header({ activeTab, onOpenShiftClick, onMenuClick, isMenuOpen, a
         </div>
 
         {/* A busca do quadro fica no vão do topo em tela larga (portal do OrdersBoard) */}
-        {overview && <div id="overview-header-search" className="hidden min-w-0 max-w-md flex-1 2xl:block" />}
+        {overview && <div id="overview-header-search" className={`hidden min-w-0 max-w-md flex-1 ${BRAND.id === 'pontox' ? 'xl:block' : '2xl:block'}`} />}
         {/* Ações da Visão geral entram aqui (portal do MasterDashboardView) */}
         {overview && <div id="overview-header-actions" className="ml-auto hidden items-center gap-2 lg:flex lg:flex-nowrap" />}
         <div className={`hidden flex-wrap items-center gap-2 sm:flex ${overview ? 'lg:hidden' : ''} ${BRAND.id === 'pontox' ? '' : 'ml-auto'}`}>

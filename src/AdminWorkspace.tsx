@@ -183,7 +183,8 @@ export function AdminWorkspace() {
   const activeDeliveriesCount = useDeliveryStore((s) => s.deliveryOrders.filter((order) => ['CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'].includes(order.status) && !isDineInOrder(order)).length);
 
   return (
-    <div className="app-shell">
+    // Sanduba (01/01, pedido do dono): na Visão geral o menu vira uma faixa de ícones, para as colunas ficarem maiores; abre ao passar o mouse
+    <div className={`app-shell ${BRAND.id === 'pontox' && activeTab === 'master' ? 'menu-slim' : ''}`}>
       {BRAND.id === 'pontox' && canTakeOrders && <NewOrderChime />}
       <a href="#main-content" className="skip-link">Pular para o conteúdo</a>
       <TopTabs

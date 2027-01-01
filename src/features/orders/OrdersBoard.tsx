@@ -293,7 +293,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   ) : (
     <div key="acoes" className="flex h-[46px] shrink-0 items-end gap-2 px-2">
       <button type="button" disabled={!pickable.length} onClick={() => setPicked(pickable.map((o) => o.id))} className={`${barButton} flex-1 border border-[#6A3BB5] bg-surface text-[#542C93] disabled:opacity-50`}>Marcar prontos</button>
-      <button type="button" disabled={!out.length} onClick={() => void finishOut()} className={`${barButton} flex-1 border border-emerald-700 bg-surface text-emerald-800 disabled:opacity-50`}><span className="sm:hidden">Finalizar saídas</span><span className="hidden sm:inline">Finalizar os que saíram</span></button>
+      <button type="button" disabled={!out.length} onClick={() => void finishOut()} className={`${barButton} flex-1 border border-emerald-700 bg-surface text-emerald-800 disabled:opacity-50`}><span className="sm:hidden lg:inline xl:hidden">Finalizar saídas</span><span className="hidden sm:inline lg:hidden xl:inline">Finalizar os que saíram</span></button>
     </div>
   );
   const needOf = (r: (typeof tabRows)[number]): TableNeed => (isTabInClosing(r.tab) ? 'received' : r.table?.status === 'AGUARDANDO_CONTA' ? 'bill' : tabInfo(r.tab).ready > 0 ? 'ready' : r.pending.length ? 'preparing' : 'none');
@@ -407,12 +407,12 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     return (
       <li key={r.tab.id} className={`overflow-hidden rounded-lg border-l-[6px] bg-surface shadow-card ${BOARD_TONES.neutral.accent}`}>
         <button type="button" onClick={open} disabled={!open} className="flex min-h-[44px] w-full items-center gap-2 px-3 py-1 text-left lg:min-h-[40px] enabled:hover:bg-surface-soft">
-          <span className="min-w-0 flex-1">
+          <span className="min-w-[4.75rem] flex-1">
             <span className="block truncate text-lg font-bold leading-tight text-ink">{local ? r.name ?? 'Consumo local' : tableLabel(r.table)}</span>
             {(local || r.name) && <span className="block truncate text-sm text-ink-secondary">{local ? 'Consumo local' : r.name}</span>}
           </span>
-          <StatusTag kind={need === 'received' || need === 'ready' ? 'ready' : need === 'bill' ? 'bill' : need === 'preparing' ? 'preparing' : 'occupied'}>{label}</StatusTag>
-          <span className="w-[4.25rem] shrink-0 text-right font-mono text-sm font-semibold text-ink-secondary">{formatElapsedMinutes(r.tab.opened_at, now)}</span>
+          <span className="flex min-w-0 shrink [&>*]:block [&>*]:max-w-full [&>*]:truncate" title={label}><StatusTag kind={need === 'received' || need === 'ready' ? 'ready' : need === 'bill' ? 'bill' : need === 'preparing' ? 'preparing' : 'occupied'}>{label}</StatusTag></span>
+          <span className="min-w-[3.25rem] shrink-0 whitespace-nowrap text-right font-mono text-sm font-semibold text-ink-secondary">{formatElapsedMinutes(r.tab.opened_at, now)}</span>
           <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
         </button>
         {received && canClose && r.table && (
@@ -437,18 +437,21 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   return (
     <div className="space-y-3">
       {searchSlot && createPortal(searchField, searchSlot)}
-      <div className="flex flex-wrap items-center gap-3">
-        <NewOrderButton label="Lançar entrega ou retirada" className="btn-secondary min-h-[40px] px-3.5" />
-        <div className={`min-w-0 flex-1 sm:max-w-sm ${searchSlot ? '2xl:hidden' : ''}`}>{searchField}</div>
-        {awaiting.length > 0 && (
+      {/* Sanduba (01/01): a busca sobe para o topo e esta linha some; "Lançar entrega" repetia o "Novo pedido" */}
+      <div className={`flex flex-wrap items-center gap-3 ${sanduba && searchSlot ? 'xl:hidden' : ''}`}>
+        {!sanduba && <NewOrderButton label="Lançar entrega ou retirada" className="btn-secondary min-h-[40px] px-3.5" />}
+        <div className={`min-w-0 flex-1 sm:max-w-sm ${searchSlot ? (sanduba ? 'xl:hidden' : '2xl:hidden') : ''}`}>{searchField}</div>
+        {!sanduba && awaiting.length > 0 && (
           <button type="button" onClick={go ? () => go('delivery') : undefined} className="min-h-[40px] rounded-md bg-amber-50 px-3 text-sm font-semibold text-amber-900">
             {awaiting.length} aguardando pagamento: {awaiting.map((o) => `#${o.order_number}`).join(', ')}
           </button>
         )}
       </div>
       {openedOrder && <DeliveryOrderDialog order={openedOrder} onClose={() => setOpened(null)} onDelivery={goDelivery(openedOrder)} />}
-      <div ref={board.ref} style={board.style} className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <BoardColumn dense={sanduba} height={columnHeight} title="Em produção" icon={ChefHat} tone="production" count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
+      <div ref={board.ref} style={board.style} className={`grid grid-cols-1 ${sanduba ? 'gap-2.5 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,0.85fr)]' : 'gap-3 lg:grid-cols-3'}`}>
+        <BoardColumn dense={sanduba} height={columnHeight} title="Em produção" icon={ChefHat} tone="production" bar={sanduba && awaiting.length > 0 && (
+          <button type="button" onClick={go ? () => go('delivery') : undefined} className="mx-2 mt-2 !min-h-[32px] shrink-0 rounded-md bg-amber-100 px-3 text-left text-sm font-bold text-amber-900">{awaiting.length} aguardando pagamento: {awaiting.map((o) => `#${o.order_number}`).join(', ')}</button>
+        )} count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
           {production.map((p) => p.card())}
         </BoardColumn>
         <BoardColumn dense={sanduba} height={columnHeight} title="Prontos para entrega" icon={PackageCheck} tone="ready" bar={readyBar} count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>

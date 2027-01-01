@@ -30,7 +30,7 @@ export function BoardColumn({ title, icon: Icon, tone, count, empty, action, bar
   const colors = BOARD_TONES[tone];
   return (
     <section aria-label={title} className={`flex min-h-[12rem] min-w-0 flex-col overflow-hidden rounded-xl ${colors.body} ${height} lg:min-h-[26rem]`}>
-      <header className={`flex min-h-[52px] items-center gap-2.5 px-4 py-2 text-white ${colors.header}`}>
+      <header className={`flex shrink-0 items-center gap-2.5 text-white ${dense ? 'min-h-[42px] px-3 py-1' : 'min-h-[52px] px-4 py-2'} ${colors.header}`}>
         <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
         <h3 className="min-w-0 flex-1 text-lg font-bold leading-tight text-white">{title}</h3>
         {action}

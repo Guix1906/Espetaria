@@ -126,7 +126,7 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
           {/* ESTOQUE DO TURNO / MISE EN PLACE */}
           {currentShift ? (
             <StockSnapshot onOpenStock={onNavigateTab ? () => onNavigateTab('stock') : undefined} />
-          ) : (
+          ) : BRAND.id === 'pontox' ? null : (
             <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
               <div className="flex items-center justify-between border-b border-line pb-2.5">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">

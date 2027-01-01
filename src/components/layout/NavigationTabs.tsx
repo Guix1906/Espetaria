@@ -83,13 +83,14 @@ export function NavigationTabs({ allowed, activeTab, onChangeTab, openTablesCoun
                     key={id}
                     type="button"
                     className="nav-item"
+                    title={mobile ? undefined : PAGE_TITLES[id]}
                     aria-current={activeTab === id ? 'page' : undefined}
                     aria-controls="main-content"
                     onClick={() => { onChangeTab(id); if (mobile) onCloseMobile(); }}
                   >
                     <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden="true" />
                     <span className="flex-1">{PAGE_TITLES[id]}</span>
-                    {count > 0 && <span className={`rounded-sm px-2 py-0.5 text-xs font-semibold tabular-nums ${needsAttention ? 'bg-brand-500 text-white' : 'bg-white/10 text-stone-200'}`} aria-label={`${count} ${id === 'stock' ? 'produtos esgotados' : 'em andamento'}`}>{count}</span>}
+                    {count > 0 && <span className={`nav-count rounded-sm px-2 py-0.5 text-xs font-semibold tabular-nums ${needsAttention ? 'bg-brand-500 text-white' : 'bg-white/10 text-stone-200'}`} aria-label={`${count} ${id === 'stock' ? 'produtos esgotados' : 'em andamento'}`}>{count}</span>}
                   </button>
                 );
               })}

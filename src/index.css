@@ -212,6 +212,16 @@ html:has(.waiter-shell) { overflow: hidden; scrollbar-gutter: auto; overscroll-b
 @media (min-width: 1024px) {
   .app-workspace { margin-left: var(--sidebar-width); }
   .floating-cart { left: var(--sidebar-width); }
+  /* Visão geral do Sanduba: menu em faixa de ícones. Passou o mouse (ou o teclado), abre por cima, sem empurrar as colunas */
+  .menu-slim .app-workspace { margin-left: 60px; }
+  .menu-slim aside.app-sidebar { z-index: 31; width: 60px; overflow: hidden; transition: width 160ms ease 60ms; }
+  .menu-slim aside.app-sidebar:hover, .menu-slim aside.app-sidebar:has(:focus-visible) { width: var(--sidebar-width); box-shadow: 12px 0 28px -12px rgb(0 0 0 / 0.5); transition-delay: 220ms; }
+  .menu-slim aside.app-sidebar nav { width: var(--sidebar-width); overflow-x: hidden; }
+  .menu-slim aside.app-sidebar .nav-item { width: 44px; padding-left: 13px; padding-right: 0; }
+  .menu-slim aside.app-sidebar .nav-item > .flex-1, .menu-slim aside.app-sidebar .nav-group-label { opacity: 0; white-space: nowrap; transition: opacity 120ms ease; }
+  .menu-slim aside.app-sidebar .nav-count { position: absolute; left: 25px; top: 0; padding: 0 4px; font-size: 11px; line-height: 15px; border-radius: 8px; background: rgb(228 228 231); color: #111111; }
+  .menu-slim aside.app-sidebar:hover .nav-item, .menu-slim aside.app-sidebar:has(:focus-visible) .nav-item { width: 100%; padding-right: 12px; }
+  .menu-slim aside.app-sidebar:hover .nav-item > .flex-1, .menu-slim aside.app-sidebar:hover .nav-group-label, .menu-slim aside.app-sidebar:has(:focus-visible) .nav-item > .flex-1, .menu-slim aside.app-sidebar:has(:focus-visible) .nav-group-label { opacity: 1; transition-delay: 240ms; }
 }
 @media (min-width: 640px) {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
