@@ -5,8 +5,8 @@ import type { CartItem } from '../../stores/useCartStore';
 import type { DeliveryOrder, DeliveryPaymentMethod, MenuExtras, PizzaSize, Product } from '../../types/domain';
 
 export type StaffOrderType = 'DELIVERY' | 'PICKUP' | 'LOCAL';
-/** PIX_LINK: o cliente paga pelo link e só então vai para a cozinha. PIX_OK: comprovante já conferido. */
-export type StaffPayment = 'DINHEIRO' | 'CARTAO_ENTREGA' | 'PIX_LINK' | 'PIX_OK';
+/** PIX_LINK e CARD_LINK: o cliente paga pelo link e só então vai para a cozinha. PIX_OK: comprovante já conferido (só ao editar, ou com o pagamento online desligado). */
+export type StaffPayment = 'DINHEIRO' | 'CARTAO_ENTREGA' | 'PIX_LINK' | 'CARD_LINK' | 'PIX_OK';
 
 export interface StaffOrderForm {
   type: StaffOrderType;
@@ -88,7 +88,7 @@ export function missingField(form: StaffOrderForm, items: unknown[], totals: Tot
 /** Corpo da RPC place_staff_order. O preço quem calcula é o banco. */
 export function staffOrderPayload(form: StaffOrderForm, items: CartItem[], key: string, cashback = 0) {
   const delivery = form.type === 'DELIVERY';
-  const method: DeliveryPaymentMethod | undefined = form.type === 'LOCAL' || !form.payment ? undefined : form.payment === 'PIX_LINK' || form.payment === 'PIX_OK' ? 'PIX' : form.payment;
+  const method: DeliveryPaymentMethod | undefined = form.type === 'LOCAL' || !form.payment ? undefined : form.payment === 'CARD_LINK' ? 'CARTAO_ONLINE' : form.payment === 'PIX_LINK' || form.payment === 'PIX_OK' ? 'PIX' : form.payment;
   const change = form.payment === 'DINHEIRO' ? parseMoney(form.changeFor) : null;
   return {
     order_type: form.type,
@@ -117,7 +117,7 @@ export function editForm(order: DeliveryOrder): StaffOrderForm {
     phone: maskPhoneInput(order.phone), name: order.customer_name,
     street: order.address_street ?? '', number: order.address_number ?? '', neighborhood: order.address_neighborhood ?? '',
     complement: order.address_complement ?? '', reference: order.address_reference ?? '', notes: order.notes ?? '',
-    // Pago não muda de forma: o valor aqui só libera o botão
+    // Pago online não muda de forma: o valor aqui só libera o botão
     payment: order.paid_at ? 'PIX_OK' : order.payment_method === 'DINHEIRO' || order.payment_method === 'CARTAO_ENTREGA' ? order.payment_method : null,
     changeFor: change ? String(change).replace('.', ',') : '',
   };
@@ -140,8 +140,12 @@ export function editCart(order: DeliveryOrder, products: Product[], sizes?: Pizz
 export const canReopen = (item: CartItem) =>
   item.product.active && (!isPizzaItemName(item.product.name) || !!item.product.pizza) && (!splitExtras(item.product.name).extras.length || !!item.product.extras?.length);
 
-/** Pedido pago não muda de valor (o banco também recusa). */
-export function paidProblem(order: DeliveryOrder, total: number): string | null {
+/** "PIX já recebido" marcado pela equipe (058): pode estar errado e ser corrigido. O que o Mercado Pago confirmou não muda. */
+export const isHandMarkedPix = (order: DeliveryOrder) => !!order.paid_at && order.payment_method === 'PIX' && !(order as { pix_provider_id?: string | null }).pix_provider_id;
+
+/** Pedido pago não muda de valor (o banco também recusa); corrigido para dinheiro ou maquininha, deixa de estar pago. */
+export function paidProblem(order: DeliveryOrder, total: number, payment: StaffPayment | null = 'PIX_OK'): string | null {
+  if (isHandMarkedPix(order) && payment !== 'PIX_OK') return null;
   const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`;
   return order.paid_at && Math.abs(order.total - total) > 0.004
     ? `Este pedido já está pago (${brl(order.total)}) e ficaria em ${brl(total)}. Para acrescentar, lance outro pedido; para diminuir, cancele, devolva o valor e lance de novo.`
@@ -162,6 +166,19 @@ export function editOrderPayload(order: DeliveryOrder, form: StaffOrderForm, ite
 }
 
 export interface StaffOrderResult { id?: string; order_number: number; total: number; awaiting_payment: boolean; duplicate: boolean }
+
+/** Formas de pagamento da tela. Com o pagamento online ligado, PIX e cartão em pedido novo só pelo link (01/01, pedido do dono). */
+export function paymentOptions({ type, editing, online, card }: { type: StaffOrderType; editing: boolean; online: boolean; card: boolean }): { id: StaffPayment; label: string; hint: string }[] {
+  const delivery = type === 'DELIVERY';
+  const link = online && !editing;
+  return [
+    ...(link ? [{ id: 'PIX_LINK' as const, label: 'PIX pelo link', hint: 'Vai para a cozinha quando pagar' }] : []),
+    ...(link && card ? [{ id: 'CARD_LINK' as const, label: 'Cartão pelo link', hint: 'Vai para a cozinha quando pagar' }] : []),
+    { id: 'DINHEIRO', label: 'Dinheiro', hint: delivery ? 'Paga ao entregador' : 'Paga na retirada' },
+    { id: 'CARTAO_ENTREGA', label: 'Maquininha', hint: delivery ? 'Cartão na entrega' : 'Cartão na retirada' },
+    ...(link ? [] : [{ id: 'PIX_OK' as const, label: 'PIX já recebido', hint: 'Só se o dinheiro já caiu' }]),
+  ];
+}
 
 /** Mensagem pronta para a atendente mandar ao cliente. */
 export function customerMessage(form: StaffOrderForm, result: StaffOrderResult, link: string | null, edited = false): string {

@@ -48,6 +48,7 @@ import { publicAppUrl } from '../../lib/publicUrl';
 type DeliveryFilter = 'ALL_ACTIVE' | 'AWAITING_PAYMENT' | 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
 
 const EVENT_LABEL: Record<WhatsAppMessage['event'], string> = {
+  PAYMENT_LINK: 'Link de pagamento',
   CONFIRMED: 'Confirmação',
   PAID: 'PIX recebido',
   PREPARING: 'Na brasa',

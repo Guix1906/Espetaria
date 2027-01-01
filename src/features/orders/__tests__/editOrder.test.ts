@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeliveryOrder, MenuExtras, PizzaSize, Product } from '../../../types/domain';
-import { canReopen, customerMessage, editCart, editForm, editOrderPayload, isEditableOrder, paidProblem } from '../staffOrder';
+import { canReopen, customerMessage, editCart, editForm, editOrderPayload, isEditableOrder, isHandMarkedPix, paidProblem } from '../staffOrder';
 
 const product = (id: string, name: string, price: number, category = 'lanches') => ({ id, name, price, category_id: category, active: true, available: true, allows_doneness: false }) as unknown as Product;
 const menu = [product('texas', 'Texas', 40), product('cam', 'Pizza de Camarão', 20, 'pizzas'), product('mb', 'Pizza Maria Bonita', 18, 'pizzas')];
@@ -56,6 +56,16 @@ describe('editar pedido em produção', () => {
     expect(paidProblem(paid, 100)).toContain('R$ 142,00');
   });
 
+  it('PIX marcado pela equipe pode virar dinheiro com troco; o do Mercado Pago nao', () => {
+    const manual = order({ payment_method: 'PIX', cash_change_for: null, paid_at: '2026-12-29T20:00:00Z' });
+    expect(isHandMarkedPix(manual)).toBe(true);
+    expect(paidProblem(manual, 100, 'DINHEIRO')).toBeNull();
+    expect(paidProblem(manual, 100, 'PIX_OK')).toContain('R$ 142,00');
+    expect(editOrderPayload(manual, { ...editForm(manual), payment: 'DINHEIRO', changeFor: '150' }, editCart(manual, menu, sizes, extras))).toMatchObject({ payment_method: 'DINHEIRO', pix_received: false, cash_change_for: 150 });
+    const online = { ...manual, pix_provider_id: '900' } as DeliveryOrder;
+    expect(isHandMarkedPix(online)).toBe(false);
+    expect(paidProblem(online, 100, 'DINHEIRO')).toContain('R$ 142,00');
+  });
   it('avisa o cliente do novo total', () => {
     expect(customerMessage(editForm(order()), { order_number: 50, total: 100, awaiting_payment: false, duplicate: false }, null, true)).toBe('Olá, Cliente! Seu pedido #50 no Sanduba do Del foi alterado como combinado. O total agora é R$ 100,00.');
   });

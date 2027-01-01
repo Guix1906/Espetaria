@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CartItem } from '../../../stores/useCartStore';
-import { EMPTY_FORM, customerMessage, maskPhoneInput, missingField, orderTotals, parseMoney, staffOrderPayload, type StaffOrderForm } from '../staffOrder';
+import { EMPTY_FORM, customerMessage, maskPhoneInput, missingField, orderTotals, parseMoney, paymentOptions, staffOrderPayload, type StaffOrderForm } from '../staffOrder';
 
 const item = (price: number, quantity = 1, extra: object = {}) => ({ id: 'i', product: { id: 'p1', name: 'Texas', price, ...extra }, quantity, doneness: null, notes: 'sem cebola' }) as unknown as CartItem;
 const form = (extra: Partial<StaffOrderForm> = {}): StaffOrderForm => ({ ...EMPTY_FORM, phone: '(99) 90000-0001', name: 'Ana Exemplo', street: 'Rua A', number: '10', neighborhood: 'Centro', payment: 'DINHEIRO', ...extra });
@@ -29,6 +29,7 @@ describe('pedido lançado no painel', () => {
     expect(paid).toMatchObject({ order_type: 'DELIVERY', phone: '99900000001', payment_method: 'PIX', pix_received: true, cash_change_for: null, address_neighborhood: 'Centro' });
     expect(paid.items[0]).toMatchObject({ product_id: 'p1', quantity: 2, notes: 'sem cebola', pizza: { size: 'grande' } });
     expect(staffOrderPayload(form({ payment: 'PIX_LINK' }), [item(32)], 'k')).toMatchObject({ payment_method: 'PIX', pix_received: false });
+    expect(staffOrderPayload(form({ payment: 'CARD_LINK' }), [item(32)], 'k')).toMatchObject({ payment_method: 'CARTAO_ONLINE', pix_received: false, cash_change_for: null });
     expect(staffOrderPayload(form({ changeFor: '50,00' }), [item(32)], 'k')).toMatchObject({ payment_method: 'DINHEIRO', cash_change_for: 50 });
     const local = staffOrderPayload(form({ type: 'LOCAL' }), [item(32)], 'k', 5);
     expect(local).not.toHaveProperty('payment_method');
@@ -36,6 +37,13 @@ describe('pedido lançado no painel', () => {
     expect(local).not.toHaveProperty('cashback');
   });
 
+  it('pedido novo com pagamento online: PIX e cartao so pelo link', () => {
+    const ids = (o: Partial<Parameters<typeof paymentOptions>[0]>) => paymentOptions({ type: 'DELIVERY', editing: false, online: true, card: true, ...o }).map((p) => p.id);
+    expect(ids({})).toEqual(['PIX_LINK', 'CARD_LINK', 'DINHEIRO', 'CARTAO_ENTREGA']);
+    expect(ids({ card: false })).toEqual(['PIX_LINK', 'DINHEIRO', 'CARTAO_ENTREGA']);
+    expect(ids({ online: false })).toEqual(['DINHEIRO', 'CARTAO_ENTREGA', 'PIX_OK']);
+    expect(ids({ editing: true })).toEqual(['DINHEIRO', 'CARTAO_ENTREGA', 'PIX_OK']);
+  });
   it('telefone, dinheiro e total', () => {
     expect(maskPhoneInput('5599984099309')).toBe('(99) 98409-9309');
     expect(maskPhoneInput('9998')).toBe('(99) 98');

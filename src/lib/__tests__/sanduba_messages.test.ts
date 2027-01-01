@@ -44,6 +44,13 @@ describe('avisos do pedido do Sanduba', () => {
     expect(write('OUT_FOR_DELIVERY', { payment_method: 'CARTAO_ENTREGA' })).toContain('Pagamento: Cartão na entrega');
   });
 
+  it('link de pagamento: leva o pedido, o valor e o link, e não sai depois de pago', () => {
+    const text = write('PAYMENT_LINK', { status: 'AWAITING_PAYMENT', payment_method: 'CARTAO_ONLINE', total: 33 });
+    expect(text).toContain('Total: *R$ 33,00*\nPagamento: Cartão online\n\nPara confirmar, pague por aqui: https://loja/#/pedido/abc');
+    expect(noticeSkipReason('PAYMENT_LINK', 'AWAITING_PAYMENT', 1000)).toBeNull();
+    for (const status of ['PREPARING', 'CANCELLED']) expect(noticeSkipReason('PAYMENT_LINK', status, 1000)).toContain('esperando o pagamento');
+  });
+
   it('cancelado: sem motivo a linha some; pago fala da devolução', () => {
     expect(write('CANCELLED')).toBe('Maria, seu pedido *#12* no Sanduba do Del foi cancelado.\n\nSe tiver alguma dúvida, é só responder esta mensagem.');
     const paid = write('CANCELLED', { cancel_reason: 'Faltou pão', paid_at: 'x' });

@@ -29,7 +29,9 @@ import type { DeliveryOrder, OrderItem, Product, RestaurantTable, Tab } from '..
 import { PizzaSheet } from '../pizza/PizzaSheet';
 import { billLines } from '../waiter/tableItems';
 import { WaiterDonenessModal } from '../waiter/WaiterDonenessModal';
-import { EMPTY_FORM, canReopen, customerMessage, editCart, editForm, editOrderPayload, fullMobile, maskPhoneInput, missingField, orderTotals, paidProblem, phoneDigits, readDraft, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType, type StaffPayment } from './staffOrder';
+import { useCardLinkProven } from './useCardLinkProven';
+import { useLinkNotice } from './useLinkNotice';
+import { EMPTY_FORM, canReopen, customerMessage, editCart, editForm, editOrderPayload, fullMobile, isHandMarkedPix, maskPhoneInput, missingField, orderTotals, paidProblem, paymentOptions, phoneDigits, readDraft, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType } from './staffOrder';
 
 /** Rascunho próprio no carrinho do sistema: fecha sem querer e os itens continuam lá. */
 const PANEL_CART = 'pedido-pelo-painel';
@@ -204,7 +206,11 @@ export function StaffOrderDialog({
   const zoneNames = useMemo(() => [...zones.map((z) => z.name), ...(agreedZone ? [agreedZone] : [])], [zones]);
   // O mínimo só é cobrado de novo se a edição diminuiu os itens ou virou entrega
   const minimum = original && original.order_type !== 'PICKUP' && subtotal >= original.subtotal ? 0 : Number(settings.min_delivery_order ?? 0);
-  const missing = comanda ? (cart.length ? null : 'Escolha pelo menos um item.') : missingField(form, cart, totals, zoneNames, minimum) ?? (original ? paidProblem(original, totals.total) : null);
+  const payments = paymentOptions({ type: form.type, editing: !!original, online: !!settings.pix_auto_enabled, card: useCardLinkProven() });
+  // Rascunho de antes pode trazer uma forma que não existe mais ("PIX já recebido"): a atendente escolhe de novo
+  const payment = payments.some((p) => p.id === form.payment) ? form.payment : null;
+  const order: StaffOrderForm = { ...form, payment };
+  const missing = comanda ? (cart.length ? null : 'Escolha pelo menos um item.') : missingField(order, cart, totals, zoneNames, minimum) ?? (original ? paidProblem(original, totals.total, payment) : null);
 
   const active = useMemo(() => products.filter((p) => p.active), [products]);
   const categories = useMemo(() => [...allCategories].filter((c) => c.active && active.some((p) => p.category_id === c.id)).sort((a, b) => a.display_order - b.display_order), [allCategories, active]);
@@ -223,13 +229,6 @@ export function StaffOrderDialog({
     if (sizesOf(p).length || p.allows_doneness || productFlavors(p.description).length || extrasFor(p, settings.menu_extras).length || /suco|jarra/i.test(p.name)) setPicking({ product: p });
     else tryCart(() => addItem(CART, p, 1));
   };
-
-  const payments: { id: StaffPayment; label: string; hint: string }[] = [
-    { id: 'DINHEIRO', label: 'Dinheiro', hint: form.type === 'DELIVERY' ? 'Paga ao entregador' : 'Paga na retirada' },
-    { id: 'CARTAO_ENTREGA', label: 'Cartão', hint: form.type === 'DELIVERY' ? 'Maquininha na entrega' : 'Maquininha na retirada' },
-    { id: 'PIX_OK', label: 'PIX já recebido', hint: 'Comprovante conferido' },
-    ...(settings.pix_auto_enabled && !original ? [{ id: 'PIX_LINK' as const, label: 'PIX pelo link', hint: 'Vai para a cozinha quando pagar' }] : []),
-  ];
 
   const local = !!comanda && isLocalTable(comanda.table);
   const customer = comanda && tabCustomerName(comanda.table, comanda.tab.customer_name);
@@ -276,8 +275,8 @@ export function StaffOrderDialog({
     try {
       if (comanda) { await sendToTab(comanda); return; }
       const { data, error: refused } = original
-        ? await supabase.rpc('edit_delivery_order', { p_order_id: original.id, p_version: original.version ?? 0, p_changes: editOrderPayload(original, form, cart) })
-        : await supabase.rpc('place_staff_order', { p_order: staffOrderPayload(form, cart, orderKey(scope), totals.cashback) });
+        ? await supabase.rpc('edit_delivery_order', { p_order_id: original.id, p_version: original.version ?? 0, p_changes: editOrderPayload(original, order, cart) })
+        : await supabase.rpc('place_staff_order', { p_order: staffOrderPayload(order, cart, orderKey(scope), totals.cashback) });
       if (refused) {
         const offline = /fetch|network|timeout|abort|load failed/i.test(refused.message);
         throw new Error(offline ? 'Sem resposta do servidor. Confira a internet e toque de novo: o pedido não sai repetido.' : /edit_delivery_order.*(find|exist)|schema cache/i.test(refused.message) ? 'A edição ainda não está ligada no banco.' : refused.message);
@@ -296,6 +295,8 @@ export function StaffOrderDialog({
 
   // Consumo no local é comanda: não tem página de acompanhamento
   const link = done?.id && form.type !== 'LOCAL' ? `${publicAppUrl()}/#/pedido/${done.id}` : null;
+  // O link de pagamento sai sozinho pelo WhatsApp da loja (059); aqui só mostra se chegou a sair
+  const notice = useLinkNotice(done?.awaiting_payment && !original ? done.id ?? null : null);
   const restart = () => { setDone(null); setForm(emptyForm(form.type)); setUseCashback(false); setKnown(null); setCopied(false); setError(null); setLookFor(''); pickedPhone.current = ''; filled.current = null; };
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
@@ -306,7 +307,7 @@ export function StaffOrderDialog({
     </label>
   );
 
-  const launchButton = <button type="button" onClick={() => void send()} disabled={sending || !shiftOpen} className="btn-primary min-h-[52px] w-full text-base lg:min-h-[48px]">{sending ? (original ? 'Salvando...' : 'Lançando...') : original ? 'Salvar alteração' : comanda ? `Lançar na ${local ? `conta de ${target.split(' ')[0]}` : target}` : form.payment === 'PIX_LINK' && form.type !== 'LOCAL' ? 'Lançar e gerar o link' : 'Lançar pedido'}</button>;
+  const launchButton = <button type="button" onClick={() => void send()} disabled={sending || !shiftOpen} className="btn-primary min-h-[52px] w-full text-base lg:min-h-[48px]">{sending ? (original ? 'Salvando...' : 'Lançando...') : original ? 'Salvar alteração' : comanda ? `Lançar na ${local ? `conta de ${target.split(' ')[0]}` : target}` : (payment === 'PIX_LINK' || payment === 'CARD_LINK') && form.type !== 'LOCAL' ? 'Lançar e gerar o link' : 'Lançar pedido'}</button>;
 
   return (
     <Dialog label={comanda ? `Lançar itens: ${target}` : original ? `Editar pedido ${original.order_number}` : 'Novo pedido'} onClose={() => void close()}>
@@ -320,17 +321,19 @@ export function StaffOrderDialog({
           <div className="flex-1 overflow-y-auto p-5">
             <div className="mx-auto max-w-lg space-y-4 py-6 text-center" role="status">
               <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-700" aria-hidden="true" />
-              <h3 className="font-semibold text-ink">Pedido #{done.order_number} {original ? 'alterado' : done.awaiting_payment ? 'esperando o PIX' : 'lançado'}</h3>
+              <h3 className="font-semibold text-ink">Pedido #{done.order_number} {original ? 'alterado' : done.awaiting_payment ? 'esperando o pagamento' : 'lançado'}</h3>
               <p className="text-ink-secondary">
                 {original ? `O cupom corrigido já foi para a impressora. O total agora é ${formatBRL(done.total)}.`
                   : done.duplicate ? 'Este pedido já tinha entrado antes de a internet cair. Confira os itens dele na lista.'
-                  : done.awaiting_payment ? `Mande o link para ${form.name.trim().split(' ')[0]} pagar ${formatBRL(done.total)}. A cozinha recebe assim que o pagamento cair. Sem pagamento em ${settings.pix_auto_minutes ?? 30} minutos, ele é cancelado sozinho.`
+                  : done.awaiting_payment ? `${form.name.trim().split(' ')[0]} paga ${formatBRL(done.total)} pelo link. A cozinha recebe assim que o pagamento cair. Sem pagamento em ${settings.pix_auto_minutes ?? 30} minutos, ele é cancelado sozinho.`
                   : form.type === 'LOCAL' ? `Já foi para a cozinha. Total de ${formatBRL(done.total)}, para receber no caixa: ele está em Salão, na aba Consumo local.`
                   : `Já foi para a cozinha. Total de ${formatBRL(done.total)}.`}
               </p>
+              {done.awaiting_payment && !original && <p className={`rounded-md px-3 py-2.5 text-sm font-semibold ${notice === 'SENT' ? 'bg-emerald-50 text-emerald-900' : notice === 'MANUAL' ? 'bg-amber-50 text-amber-900' : 'bg-surface-muted text-ink-secondary'}`}>
+                {notice === 'SENT' ? `Link enviado no WhatsApp ${maskPhoneInput(form.phone)}.` : notice === 'MANUAL' ? 'O link ainda não saiu sozinho. Mande pelo botão abaixo.' : 'Enviando o link para o WhatsApp do cliente...'}</p>}
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                <a className={`${done.awaiting_payment ? 'btn-primary' : 'btn-secondary'} min-h-[48px] px-4`} href={buildWhatsAppLink(form.phone, customerMessage(form, done, link, !!original))} target="_blank" rel="noreferrer">
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />{done.awaiting_payment ? 'Mandar o link no WhatsApp' : 'Avisar no WhatsApp'}</a>
+                <a className={`${done.awaiting_payment && notice === 'MANUAL' ? 'btn-primary' : 'btn-secondary'} min-h-[48px] px-4`} href={buildWhatsAppLink(form.phone, customerMessage(form, done, link, !!original))} target="_blank" rel="noreferrer">
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />{done.awaiting_payment ? (notice === 'SENT' ? 'Mandar de novo' : 'Mandar o link no WhatsApp') : 'Avisar no WhatsApp'}</a>
                 {link && <button type="button" className="btn-secondary min-h-[48px] px-4" onClick={() => { void navigator.clipboard?.writeText(link).then(() => setCopied(true)); }}>
                   {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}{copied ? 'Link copiado' : 'Copiar o link'}</button>}
               </div>
@@ -454,18 +457,19 @@ export function StaffOrderDialog({
                       </ul>
                     ) : <p className="rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">Ainda sem pedido.{comanda.onRelease && !cart.length && <> Abriu por engano? <button type="button" onClick={comanda.onRelease} className="font-semibold text-rose-700 underline">Liberar a mesa</button></>}</p>}
                   </div>
-                ) : original?.paid_at ? <p className="rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">Já está pago ({formatBRL(original.total)}). Dá para trocar itens, desde que o total continue o mesmo.</p>
+                ) : original?.paid_at && !isHandMarkedPix(original) ? <p className="rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">Já está pago ({formatBRL(original.total)}). Dá para trocar itens, desde que o total continue o mesmo.</p>
                   : form.type === 'LOCAL' ? <p className="rounded-md bg-surface-muted px-3 py-2.5 text-sm text-ink-secondary">Abre uma comanda no nome do cliente. O pagamento é no caixa.</p> : (
                   <div className="relative">
-                    <h3 className="mb-2 flex items-center justify-between gap-3 !text-base font-semibold text-ink lg:mb-1 lg:min-h-[32px]">Pagamento{form.payment !== 'DINHEIRO' && <span className="hidden text-[13px] font-normal text-ink-muted lg:inline">{payments.find((p) => p.id === form.payment)?.hint}</span>}</h3>
+                    <h3 className="mb-2 flex items-center justify-between gap-3 !text-base font-semibold text-ink lg:mb-1 lg:min-h-[32px]">Pagamento{payment !== 'DINHEIRO' && <span className="hidden text-[13px] font-normal text-ink-muted lg:inline">{payments.find((p) => p.id === payment)?.hint}</span>}</h3>
                     <div className={`grid grid-cols-2 gap-2 ${payments.length > 3 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`} role="group" aria-label="Forma de pagamento">
                       {payments.map((p) => (
-                        <button key={p.id} type="button" aria-pressed={form.payment === p.id} onClick={() => set({ payment: p.id })} title={p.hint} className="choice min-h-[56px] flex-col !items-start !gap-0 px-3 py-2 text-left lg:!min-h-[38px] lg:!items-center lg:px-1 lg:py-1 lg:text-center lg:!text-[13px] lg:leading-tight">
+                        <button key={p.id} type="button" aria-pressed={payment === p.id} onClick={() => set({ payment: p.id })} title={p.hint} className="choice min-h-[56px] flex-col !items-start !gap-0 px-3 py-2 text-left lg:!min-h-[38px] lg:!items-center lg:px-1 lg:py-1 lg:text-center lg:!text-[13px] lg:leading-tight">
                           {p.label}<span className="text-xs font-normal text-ink-muted lg:hidden">{p.hint}</span></button>
                       ))}
                     </div>
-                    {form.payment === 'DINHEIRO' && <label className="mt-3 block text-sm text-ink-secondary lg:absolute lg:right-0 lg:top-0 lg:mt-0 lg:flex lg:items-center lg:gap-2"><span className="lg:shrink-0">Troco para (opcional)</span>
+                    {payment === 'DINHEIRO' && <label className="mt-3 block text-sm text-ink-secondary lg:absolute lg:right-0 lg:top-0 lg:mt-0 lg:flex lg:items-center lg:gap-2"><span className="lg:shrink-0">Troco para (opcional)</span>
                       <input className={`${FIELD} lg:!mt-0 lg:!h-8 lg:!w-24`} inputMode="decimal" placeholder="Ex.: 50" value={form.changeFor} onChange={(e) => set({ changeFor: e.target.value.replace(/[^\d,.]/g, '') })} /></label>}
+                    {original && isHandMarkedPix(original) && <p role="status" className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 lg:mt-1 lg:py-1 lg:text-[13px] lg:leading-tight">{payment === 'PIX_OK' ? 'Marcado como pago no PIX. Se não caiu, troque aqui.' : 'Ao salvar, sai um cupom novo com o valor para cobrar.'}</p>}
                     {cashbackAvailable > 0 && <label className="mt-3 flex cursor-pointer items-center gap-2.5 rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900 lg:mt-2 lg:py-1.5">
                       <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={useCashback} onChange={(e) => setUseCashback(e.target.checked)} />Usar o cashback do cliente: {formatBRL(cashbackAvailable)} de desconto</label>}
                   </div>

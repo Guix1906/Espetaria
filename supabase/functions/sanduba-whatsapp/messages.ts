@@ -26,7 +26,12 @@ export interface MessageOrder {
   items?: { quantity: number; product_name: string }[];
 }
 
-export const SANDUBA_TEMPLATES: Record<'CONFIRMED' | 'PAID' | 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED', MessageTemplate> = {
+export const SANDUBA_TEMPLATES: Record<'PAYMENT_LINK' | 'CONFIRMED' | 'PAID' | 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED', MessageTemplate> = {
+  // Só no pedido lançado pela equipe para pagar online (01/01): o link vai sozinho quando a operadora finaliza
+  PAYMENT_LINK: {
+    enabled: true,
+    text: 'Olá, {nome}! Anotamos seu pedido *#{pedido}* no {loja}.\n\n{itens}\n\n{modalidade}\nTotal: *{total}*{cashback}\nPagamento: {pagamento}\n\nPara confirmar, pague por aqui: {link}\n\nAssim que o pagamento cair, seu pedido vai para a cozinha. Sem o pagamento no prazo, ele é cancelado sozinho.',
+  },
   CONFIRMED: {
     enabled: true,
     text: 'Olá, {nome}! Recebemos seu pedido *#{pedido}* no {loja}.\n\n{itens}\n\n{modalidade}\nTotal: *{total}*{cashback}\nPagamento: {cobranca}\n\n{proximo_aviso}\n\nAcompanhe: {link}',
@@ -105,6 +110,7 @@ export function renderSanduba(text: string, vars: Record<string, string>): strin
 export const NOTICE_MAX_AGE_MIN = 30;
 export function noticeSkipReason(event: string, status: string | null | undefined, ageMs: number): string | null {
   if (ageMs > NOTICE_MAX_AGE_MIN * 60_000) return 'Mensagem antiga: não enviada.';
+  if (event === 'PAYMENT_LINK') return status === 'AWAITING_PAYMENT' ? null : 'O pedido não está mais esperando o pagamento: não enviada.';
   const passed: Record<string, string[]> = {
     CONFIRMED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'], PAID: ['DELIVERED', 'CANCELLED'],
     PREPARING: ['READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'], READY: ['DELIVERED', 'CANCELLED'], OUT_FOR_DELIVERY: ['DELIVERED', 'CANCELLED'],
