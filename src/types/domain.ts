@@ -102,6 +102,8 @@ export interface Product {
   portions_per_cuba: number;
   /** Abaixo disso o produto aparece como estoque baixo (padrão 5). Coluna da migração 00033. */
   low_stock_threshold?: number | null;
+  /** Sanduba (055): todos os sabores, inclusive os em falta. A descrição diz só o que tem. */
+  flavor_list?: string[] | null;
   allows_doneness: boolean;
   allows_notes: boolean;
   display_order: number;

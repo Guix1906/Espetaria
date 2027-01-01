@@ -75,6 +75,8 @@ interface StockState {
   
   // Ações de Negócio
   setProducts: (products: Product[]) => void;
+  /** Sabores em falta (Sanduba): só na tela; quem grava é a RPC save_flavors. */
+  applyFlavors: (updates: { id: string; description?: string; available: boolean; flavor_list?: string[] }[]) => void;
   addProduct: (
     productData: ProductInput,
     options?: number | { shiftId?: string; initialShiftQuantity?: number; userId?: string }
@@ -258,6 +260,13 @@ export const useStockStore = create<StockState>((set, get) => ({
       context: 'StockStore',
       message: `Produto ${id} atualizado.`
     });
+  },
+
+  applyFlavors: (updates) => {
+    const change = (p: Product): Product => { const u = updates.find((x) => x.id === p.id); return u ? { ...p, ...u } : p; };
+    const products = get().products.map(change);
+    savePersistedProducts(products);
+    set({ products, dailyPrepStock: get().dailyPrepStock.map((s) => (s.product ? { ...s, product: change(s.product) } : s)) });
   },
 
   applyPrices: (prices) => {

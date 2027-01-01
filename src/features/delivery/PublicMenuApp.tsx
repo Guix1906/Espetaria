@@ -44,6 +44,7 @@ import { extrasFor, withExtras, withoutExtras } from '../../lib/extras';
 import type { ExtraChoice } from '../../types/domain';
 import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
 import { SandubaProductView } from './sanduba/SandubaSheets';
+import { goneFlavor } from '../products/flavorStock';
 import './sanduba/sanduba.css';
 
 const HousePicker = lazyNamed(() => import('../courier/HousePicker'), 'HousePicker');
@@ -502,6 +503,18 @@ export function PublicMenuApp() {
     if (gone.length) setCartError(`${[...new Set(gone)].join(', ')} acabou e foi tirado da sua sacola.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dailyPrepStock, products, cart, sending]);
+  // Sanduba (01/01): o sabor acabou com a bebida já na sacola. Sai e avisa, em vez de a loja receber um pedido que não tem como atender
+  useEffect(() => {
+    if (!SANDUBA || sending || !cart.length) return;
+    const gone = cart.flatMap((item) => {
+      const current = products.find((p) => p.id === item.productId);
+      const flavor = current && goneFlavor(current, item.notes);
+      if (!current || (!flavor && (current.available || current.tracks_stock))) return [];
+      useDeliveryStore.getState().removeFromCart(item.id);
+      return [flavor ? `${current.name} (${flavor})` : current.name];
+    });
+    if (gone.length) setCartError(`${[...new Set(gone)].join(', ')} acabou e foi tirado da sua sacola.`);
+  }, [products, cart, sending]);
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
   const visible = useMemo(() => {
     if (SANDUBA) {
