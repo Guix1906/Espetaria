@@ -19,7 +19,8 @@ interface SandubaMenuProps {
   setQuery: (value: string) => void;
   isSoldOut: (product: Product) => boolean;
   qtyInCart: (id: string) => number;
-  priceOf: (product: Product) => { price: number; from: boolean };
+  /** from = pizza com tamanhos (sem valor na lista); start = sucos, em que o preço muda com o sabor. */
+  priceOf: (product: Product) => { price: number; from: boolean; start?: boolean };
   onPick: (product: Product) => void;
   tracking: DeliveryOrder | null;
   onTracking: () => void;
@@ -69,8 +70,8 @@ export function SandubaMenu({ groups, isOpen, statusText, query, setQuery, isSol
 
   const closeSearch = () => { setSearching(false); setQuery(''); window.scrollTo(0, 0); };
   // Pizza com vários tamanhos: sem valor na lista (pedido do dono, 23/12); o preço aparece ao escolher o tamanho
-  const priceTag = (p: Product) => { const { price, from } = priceOf(p); return from ? null : <span className="sd-price">{formatBRL(price)}</span>; };
-  const spokenPrice = (p: Product) => { const { price, from } = priceOf(p); return from ? 'escolha o tamanho' : formatBRL(price).replace(/\s/g, ' '); };
+  const priceTag = (p: Product) => { const { price, from, start } = priceOf(p); return from ? null : <span className="sd-price">{start && <i>desde </i>}{formatBRL(price)}</span>; };
+  const spokenPrice = (p: Product) => { const { price, from, start } = priceOf(p); return from ? 'escolha o tamanho' : `${start ? 'a partir de ' : ''}${formatBRL(price).replace(/\s/g, ' ')}`; };
 
   const tile = (p: Product, pizza: boolean) => {
     const out = isSoldOut(p);

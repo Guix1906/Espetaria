@@ -192,6 +192,8 @@ const MEAT: Record<string, string> = { MAL_PASSADA: '#d8485a', AO_PONTO: '#c97a7
 
 export interface SandubaProductProps {
   closedText?: string | null;
+  /** Total quando cada unidade tem o seu preço (sucos); sem ele vale preço x quantidade. */
+  total?: number; optionDetail?: (option: string) => string; notesExample?: string;
   product: Product; editing: boolean; /** Preço de um, já com os adicionais. */ unitPrice: number;
   extras: MenuExtra[]; picked: ExtraChoice[]; onPicked: (update: (picked: ExtraChoice[]) => ExtraChoice[]) => void; qty: number; setQty: (update: (q: number) => number) => void;
   donenessOptions: { id: MeatDoneness; label: string }[]; doneness: MeatDoneness | null; onDoneness: (id: MeatDoneness) => void; flagDoneness: boolean;
@@ -203,7 +205,7 @@ export interface SandubaProductProps {
   notes: string; setNotes: (value: string) => void; error: string | null; missing: string | null; onClose: () => void; onSubmit: () => void;
 }
 
-export function SandubaProductView({ closedText, kind, kinds, onKind, flagKind, needsDoneness, writeFlavor, flagNotes, product, editing, unitPrice, extras, picked, onPicked, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
+export function SandubaProductView({ closedText, total, optionDetail, notesExample = 'Ex.: sem cebola', kind, kinds, onKind, flagKind, needsDoneness, writeFlavor, flagNotes, product, editing, unitPrice, extras, picked, onPicked, qty, setQty, donenessOptions, doneness, onDoneness, flagDoneness, flavors, choices, onChoice, flagChoice, notes, setNotes, error, missing, onClose, onSubmit }: SandubaProductProps) {
   const photo = goodPhoto(product);
   const choicesRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
@@ -243,19 +245,19 @@ export function SandubaProductView({ closedText, kind, kinds, onKind, flagKind, 
           )}
           {flavors.length > 0 && (
             <div className="sd-blk space-y-4">
-              {Array.from({ length: qty }, (_, i) => <OptionGroup key={i} title={qty > 1 ? `${choiceLabel(product.description)} do ${i + 1}º` : choiceLabel(product.description)} hint="escolha 1" options={flavors} value={choices[i] ?? null} onChange={(value) => onChoice(i, value)} />)}
+              {Array.from({ length: qty }, (_, i) => <OptionGroup key={i} title={qty > 1 ? `${choiceLabel(product.description)} do ${i + 1}º` : choiceLabel(product.description)} hint="escolha 1" options={flavors} detail={optionDetail} value={choices[i] ?? null} onChange={(value) => onChoice(i, value)} />)}
               {flagChoice && <p role="alert" className="sd-err">{choiceLabel(product.description) === 'Bebida' ? 'Escolha a bebida para continuar.' : 'Escolha o sabor para continuar.'}</p>}
             </div>
           )}
         </div>
         {extras.length > 0 && <Extras extras={extras} picked={picked} onPicked={onPicked} qty={qty} />}
-        <div className="sd-blk" ref={notesRef}><label htmlFor="pm-notes">{writeFlavor ? 'Qual sabor?' : <>Observação <i>(opcional)</i></>}</label><input id="pm-notes" value={notes} maxLength={140} onChange={(e) => setNotes(e.target.value)} placeholder={writeFlavor ? 'Escreva o sabor' : 'Ex.: sem cebola'} />{flagNotes && <p role="alert" className="sd-err">Escreva o sabor para continuar.</p>}</div>
+        <div className="sd-blk" ref={notesRef}><label htmlFor="pm-notes">{writeFlavor ? 'Qual sabor?' : <>Observação <i>(opcional)</i></>}</label><input id="pm-notes" value={notes} maxLength={140} onChange={(e) => setNotes(e.target.value)} placeholder={writeFlavor ? 'Escreva o sabor' : notesExample} />{flagNotes && <p role="alert" className="sd-err">Escreva o sabor para continuar.</p>}</div>
       </div>
       <div className="sd-foot">
         {error && <p role="alert" className="sd-err mb-2">{error}</p>}
-        {closedText ? <ClosedFoot text={closedText} total={unitPrice * qty} /> : <div className="sd-buy">
+        {closedText ? <ClosedFoot text={closedText} total={total ?? unitPrice * qty} /> : <div className="sd-buy">
           <Quantity value={qty} onChange={(d) => setQty((q) => Math.max(1, q + d))} />
-          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(unitPrice * qty)}</span></>}</button>
+          <button type="button" aria-disabled={!!missing} onClick={submit} className="sd-gold">{missing ?? <>{editing ? 'Salvar' : 'Adicionar'}<span className="sd-r">{formatBRL(total ?? unitPrice * qty)}</span></>}</button>
         </div>}
       </div>
     </Sheet>

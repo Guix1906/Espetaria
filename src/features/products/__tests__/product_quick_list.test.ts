@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Category, Product } from '../../../types/domain';
-import { ALL, PAUSED, productGroups, visibleGroups } from '../ProductQuickList';
+import { ALL, PAUSED, productGroups, visibleGroups, withJuiceBlocks } from '../ProductQuickList';
 
 const cat = (id: string, name: string, display_order: number, active = true) => ({ id, name, display_order, active }) as Category;
 const item = (name: string, category_id: string, display_order = 0, active = true) => ({ id: name, name, category_id, display_order, active, description: null }) as Product;
@@ -11,6 +11,10 @@ const names = (list: ReturnType<typeof productGroups>) => list.map((g) => `${g.n
 describe('lista rápida de produtos', () => {
   const groups = productGroups(products, categories);
 
+  it('sucos do copo viram um bloco só, na posição do primeiro; suco sozinho continua linha', () => {
+    const list = [item('Água', 'b'), item('Suco no Copo', 'b'), item('Suco de Cajá no Copo', 'b'), item('Jarra de Suco', 'b'), item('Suco de Laranja no Copo', 'b', 0, false)];
+    expect(withJuiceBlocks(list).map((x) => ('line' in x ? `${x.line}: ${x.members.length}` : x.name))).toEqual(['Água', 'Suco no Copo: 3', 'Jarra de Suco']);
+  });
   it('segue a ordem do cardápio e não esconde produto de categoria desligada', () => {
     expect(names(groups)).toEqual(['Hambúrgueres: Meu Tudão, Texas', 'Bebidas: Suco no Copo, Pausado', 'Sem categoria: Perdido']);
     expect(groups.flatMap((g) => g.items)).toHaveLength(products.length);

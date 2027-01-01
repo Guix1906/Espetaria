@@ -24,12 +24,16 @@ export function useSaveFlavors() {
 }
 
 /** Caixinha grande: marcada = tem; desmarcada = em falta. */
-export function FlavorBox({ label, on, onToggle, onRemove }: { label: string; on: boolean; onToggle: () => void; onRemove?: () => void }) {
+export function FlavorBox({ label, detail, on, onToggle, onRemove }: { label: string; /** Preço, quando muda de um sabor para o outro. */ detail?: string; on: boolean; onToggle: () => void; onRemove?: () => void }) {
   return (
     <span className={`flex min-w-0 items-stretch overflow-hidden rounded-md border ${on ? 'border-emerald-700 bg-emerald-50' : 'border-line-strong bg-surface'}`}>
       <button type="button" role="checkbox" aria-checked={on} aria-label={`${label}: ${on ? 'tem' : 'em falta'}`} onClick={onToggle} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 px-2.5 py-1 text-left text-[15px] leading-tight">
         <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 ${on ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-stone-400 bg-white'}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>
-        <span className={`min-w-0 break-words ${on ? 'font-semibold text-ink' : 'text-ink-muted line-through'}`}>{label}</span>
+        {/* No celular o preço fica embaixo do nome, senão "Abacaxi" quebra no meio */}
+        <span className="flex min-w-0 flex-col sm:flex-row sm:items-center sm:gap-2">
+          <span className={`min-w-0 break-words ${on ? 'font-semibold text-ink' : 'text-ink-muted line-through'}`}>{label}</span>
+          {detail && <span className="shrink-0 font-mono text-[13px] tabular-nums text-ink-muted">{detail}</span>}
+        </span>
       </button>
       {onRemove && <button type="button" onClick={onRemove} aria-label={`Tirar ${label} da lista`} title="Tirar da lista" className="!min-w-[36px] shrink-0 border-l border-line px-2 text-ink-muted hover:text-rose-700"><X className="mx-auto h-4 w-4" aria-hidden="true" /></button>}
     </span>
@@ -39,7 +43,7 @@ export function FlavorBox({ label, on, onToggle, onRemove }: { label: string; on
 /** No celular as caixinhas ficam em duas colunas certinhas, boas para o dedo; no computador, lado a lado. */
 export const FLAVOR_GRID = 'grid grid-cols-2 gap-2 sm:flex sm:flex-wrap';
 
-function AddFlavor({ product, onAdd, startOpen = false, onClose }: { product: Product; onAdd: (flavor: string) => void; startOpen?: boolean; onClose?: () => void }) {
+export function AddFlavor({ product, onAdd, startOpen = false, onClose }: { product: Product; onAdd: (flavor: string) => void; startOpen?: boolean; onClose?: () => void }) {
   const [open, setOpen] = useState(startOpen);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);

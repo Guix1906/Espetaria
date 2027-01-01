@@ -14,6 +14,8 @@ import { PizzaSheet } from '../pizza/PizzaSheet';
 import { flavorPrice, pizzaSizesFor } from '../../lib/pizza';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { extrasFor } from '../../lib/extras';
+import { groupJuices, juiceCard, juiceLine, juiceOptions, juicePricesDiffer } from '../../lib/juiceGroup';
+import { JuiceSheet } from './sanduba/JuiceSheet';
 
 interface TableInfo { table_number: number; waiting_bill: boolean; is_open: boolean }
 interface Line { key: string; product: Product; quantity: number; doneness: MeatDoneness | null; notes?: string }
@@ -60,7 +62,9 @@ export function TableOrderPage({ token }: { token: string }) {
   const groups = useMemo(() => {
     const byName = new Map(categories.map((c) => [c.id, c.name]));
     const map = new Map<string, Product[]>();
-    products.filter((p) => p.active && p.available && !comboBlockedByBase(p, products, stock)).forEach((p) => {
+    const shown = products.filter((p) => p.active && p.available && !comboBlockedByBase(p, products, stock));
+    // Sanduba: sucos do copo e da jarra em um item só, como no cardápio
+    (BRAND.id === 'pontox' ? groupJuices(shown, () => true) : shown).forEach((p) => {
       const name = categoryOf(p, byName.get(p.category_id));
       map.set(name, [...(map.get(name) ?? []), p]);
     });
@@ -89,6 +93,13 @@ export function TableOrderPage({ token }: { token: string }) {
       return quantity > 0 ? [{ ...l, quantity }] : [];
     }));
 
+  const juiceOf = (p: Product | null) => {
+    const line = BRAND.id === 'pontox' && p ? juiceLine(p.name) : null;
+    const canSell = (x: Product) => x.available && remaining(x) > 0;
+    const card = line && juiceCard(products, line, canSell);
+    return line && card ? { card, options: juiceOptions(products, line, canSell) } : null;
+  };
+  const juice = juiceOf(flavored);
   const total = lines.reduce((s, l) => s + l.product.price * l.quantity, 0);
   const count = lines.reduce((s, l) => s + l.quantity, 0);
 
@@ -158,7 +169,7 @@ export function TableOrderPage({ token }: { token: string }) {
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{p.name}</p>
                       {p.description && <p className="text-[13px] text-ink-muted">{p.description}</p>}
-                      {sizes.length < 2 && <p className="mt-0.5 font-mono text-sm">{formatBRL(sizes[0] ? flavorPrice(sizes[0], p)! : p.price)}</p>}
+                      {sizes.length < 2 && <p className="mt-0.5 font-mono text-sm">{juicePricesDiffer(juiceOf(p)?.options ?? []) && 'desde '}{formatBRL(sizes[0] ? flavorPrice(sizes[0], p)! : p.price)}</p>}
                     </div>
                     <button type="button" disabled={soldOut} aria-label={`Adicionar ${p.name}`} onClick={() => (sizes.length ? setPizza(p) : BRAND.id === 'pontox' && (menuFlavors(p, juices).length || extrasFor(p, menuExtras).length) ? setFlavored(p) : p.allows_doneness ? setChoosing(p) : add(p, null))} className="btn-secondary min-h-[44px] shrink-0 px-3">
                       {soldOut ? 'Limite' : <Plus className="h-4 w-4" aria-hidden="true" />}
@@ -182,7 +193,16 @@ export function TableOrderPage({ token }: { token: string }) {
           onAdd={(item, count, notes) => { if (remaining(item) < count) return 'Não há essa quantidade disponível.'; add(item, null, count, notes); return null; }} />
       )}
 
-      {flavored && (
+      {juice && (
+        <JuiceSheet card={juice.card} options={juice.options} onClose={() => setFlavored(null)}
+          onAdd={(list) => {
+            if (list.some((g) => remaining(g.product) < g.lines.reduce((s, l) => s + l.qty, 0))) return 'Não há essa quantidade disponível.';
+            list.forEach((g) => g.lines.forEach((l) => add(g.product, null, l.qty, l.notes)));
+            setFlavored(null);
+            return null;
+          }} />
+      )}
+      {flavored && !juice && (
         <ProductSheet product={flavored} riceOptions={[]} juiceOptions={juices} onClose={() => setFlavored(null)}
           onAdd={(chosen, item) => {
             if (remaining(flavored) < chosen.reduce((s, l) => s + l.qty, 0)) return 'Não há essa quantidade disponível.';

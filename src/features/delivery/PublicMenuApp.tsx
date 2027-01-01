@@ -44,6 +44,8 @@ import { extrasFor, withExtras, withoutExtras } from '../../lib/extras';
 import type { ExtraChoice } from '../../types/domain';
 import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
 import { SandubaProductView } from './sanduba/SandubaSheets';
+import { JuiceSheet } from './sanduba/JuiceSheet';
+import { groupJuices, juiceCard, juiceLine, juiceMembers, juiceOptions, juicePricesDiffer } from '../../lib/juiceGroup';
 import { goneFlavor } from '../products/flavorStock';
 import './sanduba/sanduba.css';
 
@@ -516,15 +518,17 @@ export function PublicMenuApp() {
     });
     if (gone.length) setCartError(`${[...new Set(gone)].join(', ')} acabou e foi tirado da sua sacola.`);
   }, [products, cart, sending]);
+  const canSell = (p: Product) => stockOf(p).isAvailable;
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
   const visible = useMemo(() => {
     if (SANDUBA) {
       const words = searchWords(query);
-      return products.filter((p) => p.active && matchesSearch({ name: p.name, description: p.description, category: catName.get(p.category_id) }, words));
+      // Sucos do copo e da jarra: um item só, com todos os sabores
+      return groupJuices(products, canSell).filter((p) => p.active && matchesSearch({ name: p.name, description: p.description, category: catName.get(p.category_id) }, words));
     }
     const q = query.trim().toLocaleLowerCase('pt-BR');
     return products.filter((p) => p.active && (!q || `${p.name} ${p.description || ''}`.toLocaleLowerCase('pt-BR').includes(q)));
-  }, [products, query, catName]);
+  }, [products, query, catName, dailyPrepStock]); // eslint-disable-line react-hooks/exhaustive-deps
   // Espeto com a versão "com acompanhamento": o combo sai da lista e vira opção do card
   const comboOf = useMemo(() => {
     const byName = new Map(products.filter((p) => p.active && COMBO_SUFFIX.test(p.name)).map((p) => [p.name.replace(COMBO_SUFFIX, '').trim().toLowerCase(), p]));
@@ -982,7 +986,21 @@ export function PublicMenuApp() {
 
   /* Sanduba do Del: telas próprias */
   const isPizza = (p: Product) => isPizzaCategory(catName.get(p.category_id));
-  const priceOf = (p: Product) => { const sizes = sizesOf(p); return { price: sizes.length ? minPizzaPrice(p, sizes) : p.price, from: sizes.length > 1 }; };
+  const priceOf = (p: Product) => { const sizes = sizesOf(p); const line = juiceLine(p.name); return { price: sizes.length ? minPizzaPrice(p, sizes) : p.price, from: sizes.length > 1, start: !!line && juicePricesDiffer(juiceOptions(products, line, canSell)) }; };
+  /** Janela dos sucos: null quando o item não é suco (ou só existe um produto na linha). */
+  const juiceOf = (p: Product | null | undefined) => {
+    const line = SANDUBA && p ? juiceLine(p.name) : null;
+    const card = line && juiceCard(products, line, canSell);
+    return line && card ? { card, options: juiceOptions(products, line, canSell) } : null;
+  };
+  const addGroups = (list: { product: Product; lines: { qty: number; doneness: MeatDoneness | null; notes: string }[] }[], restore: typeof cart) => {
+    for (const g of list) { const e = addLines(g.product, g.lines, restore); if (e) return e; }
+    return null;
+  };
+  /** Número no botão da lista: o item dos sucos soma todos os sabores. */
+  const qtyOnCard = (id: string) => { const line = juiceLine(products.find((p) => p.id === id)?.name ?? ''); return line ? juiceMembers(products, line).reduce((s, p) => s + qtyInCart(p.id), 0) : qtyInCart(id); };
+  const sheetJuice = juiceOf(sheetProduct);
+  const editingJuice = juiceOf(editingItem?.product);
   const changeLine = (line: BagLine, delta: number) => {
     setCartError(null);
     if (delta < 0) { updateCartQuantity(line.id, delta); return; }
@@ -1012,7 +1030,7 @@ export function PublicMenuApp() {
       isOpen={isOpen} sending={sending} error={formError ?? cartError} onBack={back} onSend={() => void send()} />;
   } else if (SANDUBA && !dineInDone) {
     const menu = (
-      <SandubaMenu groups={groups} isOpen={isOpen} query={query} setQuery={setQuery} priceOf={priceOf} qtyInCart={qtyInCart} isSoldOut={(p) => isOpen && !stockOf(p).isAvailable}
+      <SandubaMenu groups={groups} isOpen={isOpen} query={query} setQuery={setQuery} priceOf={priceOf} qtyInCart={qtyOnCard} isSoldOut={(p) => isOpen && !stockOf(p).isAvailable}
         statusText={!isOpen ? storeClosedText(now, settings.delivery_cutoff_time, settings.updated_at) : deliveryPaused ? 'Entrega pausada: só retirada e consumo local' : `Entrega em ${deliveryEta}`}
         onPick={(p) => { setMenuError(null); setSheetProduct(p); }}
         tracking={tracking} onTracking={() => go('sent')} />
@@ -1355,7 +1373,21 @@ export function PublicMenuApp() {
             return addLines(pizza, [{ qty: quantity, doneness: null, notes }], before);
           }} />
       )}
-      {editingItem && !editingItem.product.pizza && (
+      {editingItem && editingJuice && (
+        <JuiceSheet key={editingItem.id} editing card={editingJuice.card} options={editingJuice.options} initial={{ qty: editingItem.quantity, notes: editingItem.notes || '' }} onClose={() => setEditingItem(null)}
+          onAdd={(list) => {
+            const before = useDeliveryStore.getState().cart;
+            updateCartQuantity(editingItem.id, -editingItem.quantity);
+            const e = addGroups(list, before);
+            if (!e) setEditingItem(null);
+            return e;
+          }} />
+      )}
+      {sheetProduct && sheetJuice && (
+        <JuiceSheet closedText={closedText} card={sheetJuice.card} options={sheetJuice.options} initial={{ qty: 1, notes: sheetProduct.name === sheetJuice.card.name ? '' : menuFlavors(sheetProduct, juiceFlavors)[0] ?? '' }} onClose={() => setSheetProduct(null)}
+          onAdd={(list) => { const e = addGroups(list, useDeliveryStore.getState().cart); if (!e) { if (!isDesktop && step === 'menu') flyToBag(sheetProduct, false); setSheetProduct(null); } return e; }} />
+      )}
+      {editingItem && !editingItem.product.pizza && !editingJuice && (
         <ProductSheet key={editingItem.id} product={editingItem.product} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} initial={{ qty: editingItem.quantity, doneness: editingItem.doneness ?? null, notes: editingItem.notes || '' }} onClose={() => setEditingItem(null)}
           onAdd={(lines, item) => {
             // Troca o item: se o estoque recusar, a sacola volta como estava
@@ -1369,7 +1401,7 @@ export function PublicMenuApp() {
       {sheetProduct && sizesOf(sheetProduct).length > 0 && (
         <PizzaSheet publicMenu closedText={closedText} product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e && SANDUBA && !isDesktop) flyToBag(pizza, true); return e; }} />
       )}
-      {sheetProduct && !sizesOf(sheetProduct).length && (
+      {sheetProduct && !sizesOf(sheetProduct).length && !sheetJuice && (
         <ProductSheet closedText={closedText} product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
       )}
     </div>
