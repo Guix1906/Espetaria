@@ -113,7 +113,8 @@ beforeAll(async () => {
     const session = dapi[id ?? ''];
     if (!session) return reply({ error: 'Invalid API key' }, missingStatus);
     if (rest === 'disconnect') { session.status = 'disconnected'; return reply({ success: true }); }
-    if (rest === 'qr') return reply({ sessionId: id, status: session.status, qrCodeImage: `data:image/png;base64,QR-${id}` });
+    if (rest === 'restart') { session.old = false; return reply({ success: true }); }
+    if (rest === 'qr') return reply({ sessionId: id, status: session.status, ...(session.old ? { expired: true } : { qrCodeUpdatedAt: new Date().toISOString() }), qrCodeImage: `data:image/png;base64,QR-${id}` });
     return reply({ session: { status: session.status, phone: session.phone, webhookUrl: 'https://x/functions/v1/sanduba-whatsapp?token=segredo' } });
   });
   await import(/* @vite-ignore */ resolve(__dirname, '../../../supabase/functions/sanduba-whatsapp/index.ts'));
@@ -308,6 +309,26 @@ describe('painel: um cadastro não mexe no outro', () => {
       expect(keys.filter((k) => k.endsWith('/send/text')).map((k) => k.split(' ')[0])).toEqual(['k2', 'k']);
     } finally { delete env.SANDUBA_DAPI_SESSION_ID_2; delete env.SANDUBA_DAPI_API_KEY_2; }
   });
+  it('código vencido nunca aparece: reinicia só aquela conexão, uma vez, e traz o novo', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      dapi[S2] = { status: 'disconnected', old: true };
+      const asked = panel({ action: 'connect', line: 2 });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await asked).qr).toContain(`QR-${S2}`);
+      expect(calls.filter((c) => c.endsWith('/restart'))).toEqual([`POST /sessions/${S2}/restart`]);
+      dapi[S2].old = true;
+      const again = panel({ action: 'connect', line: 2 });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await again).qr).toBeNull();
+      expect(calls.filter((c) => c.endsWith('/restart'))).toHaveLength(1);
+      // Celular já conectado: nunca reinicia
+      dapi[S1].old = true;
+      await panel({ action: 'connect', line: 1 });
+      expect(calls.some((c) => c === `POST /sessions/${S1}/restart`)).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a segunda sessão nunca é a da outra loja nem a principal', () => {
     const of = (second?: string) => lines.sessionsFrom((k: string) => ({ SANDUBA_DAPI_SESSION_ID: S1, DAPI_SESSION_ID: SABOR, SANDUBA_DAPI_SESSION_ID_2: second } as Row)[k]);
     expect(of()).toEqual({ 1: S1, 2: S2 });

@@ -15,7 +15,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { corsHeadersFor } from '../_shared/cors.ts';
-import { connectedAccount, connectionState, connectQr, createSession, dapiWebhookUrl, getWebhook, logoutInstance, sendText, setDapiStore, setWebhook } from '../_shared/dapi.ts';
+import { connectedAccount, connectionState, connectQr, createSession, dapiWebhookUrl, getWebhook, logoutInstance, restartSession, sendText, setDapiStore, setWebhook } from '../_shared/dapi.ts';
 import {
   buildGeminiRequest, HANDOFF_FALLBACK, isBotAllowedFor, MAX_BOT_REPLIES_PER_HOUR,
   parseDapiIncoming, parseGeminiResponse, phoneLookupValues, resolveBotSettings, type StoredMessage,
@@ -378,11 +378,23 @@ async function panel(db: Db, req: Request, json: (body: unknown, status?: number
       await audit(db, 'WHATSAPP_SEGUNDO_NUMERO_CRIADO', { session, by: user.user.id });
     }
     if (line === 2) await db.from('whatsapp_lines').update({ note: null }).eq('line', 2).not('note', 'is', null);
-    try { return json(await connectQr(session)); } catch (err) {
-      // Conexão recém-aberta: o código ainda está sendo gerado, a tela pede de novo
-      if (/^D-API 404/.test(messageOf(err))) return json({ qr: null, pairingCode: null });
-      throw err;
+    // 404 = o código ainda está sendo gerado
+    const ask = () => connectQr(session).catch((err) => { if (/^D-API 404/.test(messageOf(err))) return { qr: null, pairingCode: null }; throw err; });
+    let code = await ask();
+    if (code.qr || code.pairingCode) return json(code);
+    // Sem código valendo (a D-API guardou o de antes): reinicia a conexão, uma vez por minuto e nunca com o celular ligado
+    const { data: recent } = await db.from('audit_logs').select('id').eq('action', `WHATSAPP_QR_REINICIADO_${line}`).gte('created_at', new Date(Date.now() - 60_000).toISOString()).limit(1);
+    if (!recent?.length) {
+      const state = await connectionState(session);
+      if (state.connected || state.state === 'error') return json(code);
+      await audit(db, `WHATSAPP_QR_REINICIADO_${line}`, { session, by: user.user.id });
+      await restartSession(session).catch((err) => console.error(`[sanduba-whatsapp] reiniciar conexão ${line}: ${messageOf(err)}`));
     }
+    for (let i = 0; i < 4 && !code.qr && !code.pairingCode; i++) {
+      await new Promise((done) => setTimeout(done, 2500));
+      code = await ask();
+    }
+    return json(code);
   }
   if (action === 'logout') {
     await logoutInstance(sessionOf(line));

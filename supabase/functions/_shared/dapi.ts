@@ -107,14 +107,33 @@ export async function connectedAccount(sessionId?: string): Promise<{ number: st
   }
 }
 
-/** Pede o QR Code para ligar o celular (data URL PNG). */
+/** O WhatsApp troca o código em até 60 s: mais velho que isso a D-API está devolvendo o de antes, já vencido. */
+const QR_MAX_AGE_MS = 75_000;
+// deno-lint-ignore no-explicit-any
+export function qrExpired(body: any, now = Date.now()): boolean {
+  if (body?.expired === true) return true;
+  const at = Date.parse(body?.qrCodeUpdatedAt ?? '');
+  return Number.isFinite(at) && now - at > QR_MAX_AGE_MS;
+}
+
+/** Reinicia a conexão na D-API para ela gerar um código novo. Nunca usar com o celular conectado. */
+export async function restartSession(sessionId?: string): Promise<void> {
+  const { sid } = config(sessionId);
+  let r = await call(sessionId, `/sessions/${sid}/restart`, { method: 'POST' }, 30000);
+  if (!r.ok) r = await call(sessionId, `/sessions/${sid}/connect`, {}, 30000);
+  if (!r.ok) throw fail(r.status, r.body);
+}
+
+/** Pede o QR Code para ligar o celular (data URL PNG). Código vencido não é devolvido: vem null. */
 export async function connectQr(sessionId?: string): Promise<{ qr: string | null; pairingCode: string | null }> {
   const { sid } = config(sessionId);
   // Garante que o webhook aponta para nós antes de ligar o celular
   await setWebhook(dapiWebhookUrl(), sessionId).catch(() => undefined);
   const r = await call(sessionId, `/sessions/${sid}/qr`, {}, 20000);
   if (!r.ok) throw fail(r.status, r.body);
-  const raw = String(r.body?.qrCodeImage ?? r.body?.qrImage ?? '');
+  const old = qrExpired(r.body);
+  console.log(`[qr] ${dapiStatusOf(r.body)} ${old ? 'vencido' : 'valendo'} ${r.body?.qrCodeUpdatedAt ?? 'sem horário'}`);
+  const raw = old ? '' : String(r.body?.qrCodeImage ?? r.body?.qrImage ?? '');
   const qr = raw ? (raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`) : null;
   return { qr, pairingCode: r.body?.pairCode ?? r.body?.pairingCode ?? null };
 }
