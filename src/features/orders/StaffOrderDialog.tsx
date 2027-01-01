@@ -30,6 +30,7 @@ import { PizzaSheet } from '../pizza/PizzaSheet';
 import { billLines } from '../waiter/tableItems';
 import { WaiterDonenessModal } from '../waiter/WaiterDonenessModal';
 import { useCardLinkProven } from './useCardLinkProven';
+import { usePaymentLinks } from './paymentLinks';
 import { useLinkNotice } from './useLinkNotice';
 import { EMPTY_FORM, canReopen, customerMessage, editCart, editForm, editOrderPayload, fullMobile, isHandMarkedPix, maskPhoneInput, missingField, orderTotals, paidProblem, paymentOptions, phoneDigits, readDraft, staffOrderPayload, type StaffOrderForm, type StaffOrderResult, type StaffOrderType } from './staffOrder';
 
@@ -283,11 +284,19 @@ export function StaffOrderDialog({
       }
       const result = data as StaffOrderResult;
       onSent?.();
-      setDone({ ...result, total: Number(result.total) });
+      // Link de PIX ou cartão (01/01, pedido do dono): a janela não fica aberta; o aviso do canto diz se o link saiu
+      const closing = !!result.awaiting_payment && !original && !result.duplicate && !!result.id;
+      if (!closing) setDone({ ...result, total: Number(result.total) });
       clearCart(CART);
       orderKey(scope, true);
       try { sessionStorage.removeItem(DRAFT + scope); } catch { /* nada a apagar */ }
       if (form.type === 'LOCAL') void syncService.hydrateAll(); else void useDeliveryStore.getState().pollDeliveryOrders();
+      if (closing) {
+        const sent = { ...result, total: Number(result.total) };
+        const url = `${publicAppUrl()}/#/pedido/${sent.id}`;
+        usePaymentLinks.getState().add({ id: sent.id!, orderNumber: sent.order_number, name: form.name, phone: form.phone, total: sent.total, url, whatsapp: buildWhatsAppLink(form.phone, customerMessage(form, sent, url)) });
+        onClose();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível lançar o pedido.');
     } finally { setSending(false); }

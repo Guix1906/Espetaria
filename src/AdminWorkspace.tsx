@@ -6,6 +6,7 @@ import { PAGE_TITLES, tabsForRole, type ActiveTab } from './components/layout/na
 import { PWAInstallBanner } from './components/pwa/PWAInstallBanner';
 import { ShiftOpenModal } from './features/shifts/ShiftOpenModal';
 import { NewOrderChime } from './features/delivery/NewOrderChime';
+import { PaymentLinkNotices } from './features/orders/PaymentLinkNotices';
 import { TopTabs } from './components/layout/TopTabs';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { BrandLoader } from './components/ui/BrandLoader';
@@ -186,6 +187,7 @@ export function AdminWorkspace() {
     // Sanduba (01/01, pedido do dono): na Visão geral o menu vira uma faixa de ícones, para as colunas ficarem maiores; abre ao passar o mouse
     <div className={`app-shell ${BRAND.id === 'pontox' && activeTab === 'master' ? 'menu-slim' : ''}`}>
       {BRAND.id === 'pontox' && canTakeOrders && <NewOrderChime />}
+      {BRAND.id === 'pontox' && canTakeOrders && <PaymentLinkNotices onLaunched={() => { if (allowedTabs.includes('master')) setActiveTab('master'); }} />}
       <a href="#main-content" className="skip-link">Pular para o conteúdo</a>
       <TopTabs
         showingWhatsApp={window.pontoDesktop ? showingWhatsApp : activeTab === 'whatsapp'}
