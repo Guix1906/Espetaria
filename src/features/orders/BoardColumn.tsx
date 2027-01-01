@@ -16,6 +16,8 @@ interface BoardColumnProps {
   count: number;
   empty: string;
   action?: ReactNode;
+  /** Linha de botões entre o cabeçalho e os cartões. */
+  bar?: ReactNode;
   /** Altura no computador (o padrão deixa espaço para os filtros da aba Delivery). */
   height?: string;
   /** Cartões mais juntos (Visão geral do Sanduba). */
@@ -24,7 +26,7 @@ interface BoardColumnProps {
 }
 
 /** Um quadro: cabeçalho colorido com a contagem e a lista rolando dentro dele. */
-export function BoardColumn({ title, icon: Icon, tone, count, empty, action, height = 'lg:h-[calc(100vh-15rem)]', dense = false, children }: BoardColumnProps) {
+export function BoardColumn({ title, icon: Icon, tone, count, empty, action, bar, height = 'lg:h-[calc(100vh-15rem)]', dense = false, children }: BoardColumnProps) {
   const colors = BOARD_TONES[tone];
   return (
     <section aria-label={title} className={`flex min-h-[12rem] min-w-0 flex-col overflow-hidden rounded-xl ${colors.body} ${height} lg:min-h-[26rem]`}>
@@ -34,6 +36,7 @@ export function BoardColumn({ title, icon: Icon, tone, count, empty, action, hei
         {action}
         <span className="shrink-0 rounded-md bg-white/20 px-2.5 py-0.5 font-mono text-lg font-bold">{count}</span>
       </header>
+      {bar}
       {count === 0
         ? <p className="m-auto max-w-[16rem] p-6 text-center text-sm text-ink-secondary">{empty}</p>
         : <ul className={`flex-1 overflow-y-auto ${dense ? 'space-y-2 p-2' : 'space-y-3 p-3'}`}>{children}</ul>}

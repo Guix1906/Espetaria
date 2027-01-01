@@ -84,3 +84,34 @@ export function deadline(createdAt: string, limitMinutes: number, now: number) {
     text: left < 0 ? `Atrasado ${-left} min` : left === 0 ? 'Vence agora' : `Faltam ${left} min`,
   };
 }
+
+/* ---------- cartão do Sanduba (01/01, aprovado pelo dono) ---------- */
+
+/** Próxima etapa do pedido e o que o cartão diz enquanto dá para desfazer. */
+export function nextStep(order: Pick<DeliveryOrder, 'status' | 'order_type' | 'notes'>): { to: 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED'; label: string } | null {
+  const kind = orderKind(order);
+  switch (orderStage(order.status)) {
+    case 'production': return { to: 'READY', label: kind === 'DELIVERY' ? 'Indo para entrega' : kind === 'PICKUP' ? 'Indo para retirada' : 'Pronto' };
+    case 'ready': return kind === 'DELIVERY' ? { to: 'OUT_FOR_DELIVERY', label: 'Saindo' } : { to: 'DELIVERED', label: kind === 'PICKUP' ? 'Retirado' : 'Concluindo' };
+    case 'out': return { to: 'DELIVERED', label: 'Entregue' };
+    default: return null;
+  }
+}
+
+/** "Troco p/ 100" e "Tem recado": o que a operadora precisa saber sem abrir o pedido. */
+export function orderFlags(order: Pick<DeliveryOrder, 'order_type' | 'notes' | 'payment_method' | 'paid_at' | 'cash_change_for' | 'total'>): { change: string | null; message: string | null } {
+  const change = Number(order.cash_change_for);
+  const needsChange = order.payment_method === 'DINHEIRO' && !order.paid_at && change > Number(order.total);
+  return {
+    change: needsChange ? `Troco p/ ${change.toLocaleString('pt-BR', { minimumFractionDigits: Number.isInteger(change) ? 0 : 2 })}` : null,
+    message: (orderKind(order) === 'DELIVERY' && order.notes?.trim()) || null,
+  };
+}
+
+/** Minutos que o pedido pronto está esperando para sair. Âmbar com 10, vermelho com 20: a comida esfria. */
+export function readyWait(readyAt: string | null | undefined, now: number): { minutes: number; level: 'ok' | 'soon' | 'late' } | null {
+  const at = Date.parse(readyAt ?? '');
+  if (!Number.isFinite(at)) return null;
+  const minutes = Math.max(0, Math.floor((now - at) / 60000));
+  return { minutes, level: minutes >= 20 ? 'late' : minutes >= 10 ? 'soon' : 'ok' };
+}
