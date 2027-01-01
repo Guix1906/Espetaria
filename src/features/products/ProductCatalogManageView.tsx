@@ -18,6 +18,7 @@ import { BRAND } from '../../lib/brand';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { EXTRAS_FILTER, MenuPricesPanel } from './MenuPricesPanel';
 import { FlavorStockPanel } from './FlavorStockPanel';
+import { ProductQuickList } from './ProductQuickList';
 
 const SECTOR_LABEL: Record<ProductionSector, string> = { GRILL: 'Churrasqueira', KITCHEN: 'Cozinha', BAR: 'Bar' } as Record<ProductionSector, string>;
 const SECTOR_ICON = { GRILL: Flame, KITCHEN: UtensilsCrossed, BAR: Beer } as Record<string, typeof Flame>;
@@ -67,6 +68,8 @@ export const ProductCatalogManageView: React.FC = () => {
   const [section, setSection] = useState<'products' | 'prices' | 'flavors'>('products');
   const showFlavors = BRAND.id === 'pontox' && section === 'flavors';
   const showPrices = BRAND.id === 'pontox' && section === 'prices';
+  /** Sanduba (01/01): categorias ao lado e linhas baixas; a busca é a da própria lista. */
+  const showQuick = BRAND.id === 'pontox' && section === 'products';
   const extrasCount = useSettingsStore((s) => s.settings.menu_extras?.items.length ?? 0);
   const changeSection = (next: typeof section) => { setSection(next); if (selectedCategoryId === EXTRAS_FILTER) setSelectedCategoryId('ALL'); };
 
@@ -109,20 +112,27 @@ export const ProductCatalogManageView: React.FC = () => {
     { id: 'ALL', label: 'Todos' }, { id: 'GRILL', label: 'Churrasqueira' }, { id: 'KITCHEN', label: 'Cozinha' }, { id: 'BAR', label: 'Bar' }, { id: 'PAUSED', label: 'Pausados' },
   ];
 
-  return (
-    <div className="page-layout">
-      <PageHeader
-        eyebrow="Cardápio"
-        title="Cadastro de produtos"
-        description="O que é cadastrado aqui aparece na hora no cardápio do garçom e no delivery."
-        icon={ChefHat}
-        actions={<>
-          {!isSupabaseConfigured && <button type="button" onClick={handleReset} className="btn-secondary min-h-[44px]" title="Restaura os produtos padrão de demonstração"><RotateCcw className="h-4 w-4" />Restaurar padrões</button>}
-          <button type="button" onClick={handleCreateNew} className="btn-primary min-h-[44px]"><PackagePlus className="h-4 w-4" />Novo produto</button>
-        </>}
-      />
+  const actions = (
+    <>
+      {!isSupabaseConfigured && <button type="button" onClick={handleReset} className="btn-secondary min-h-[44px]" title="Restaura os produtos padrão de demonstração"><RotateCcw className="h-4 w-4" />Restaurar padrões</button>}
+      <button type="button" onClick={handleCreateNew} className="btn-primary min-h-[44px]"><PackagePlus className="h-4 w-4" />Novo produto</button>
+    </>
+  );
 
-      {BRAND.id === 'pontox' && <SectionTabs label="Seções de produtos" items={[{ id: 'products', label: 'Produtos' }, { id: 'prices', label: 'Preços' }, { id: 'flavors', label: 'Sabores em falta' }]} value={section} onChange={changeSection} />}
+  return (
+    <div className={`page-layout ${BRAND.id === 'pontox' ? '!space-y-3 lg:!pt-3' : ''}`}>
+      {/* Sanduba: abas e "Novo produto" na mesma linha, sem título grande (o topo já diz Produtos), para caber mais produto */}
+      {BRAND.id !== 'pontox' ? (
+        <PageHeader
+          eyebrow="Cardápio"
+          title="Cadastro de produtos"
+          description="O que é cadastrado aqui aparece na hora no cardápio do garçom e no delivery."
+          icon={ChefHat}
+          actions={actions}
+        />
+      ) : <h1 className="sr-only">Produtos</h1>}
+
+      {BRAND.id === 'pontox' && <div className="flex flex-wrap-reverse items-end justify-between gap-2"><div className="w-full min-w-0 sm:w-auto sm:flex-1"><SectionTabs label="Seções de produtos" items={[{ id: 'products', label: 'Produtos' }, { id: 'prices', label: 'Preços' }, { id: 'flavors', label: 'Sabores em falta' }]} value={section} onChange={changeSection} /></div><div className="flex flex-wrap items-center gap-2">{actions}</div></div>}
 
       {activeCategories.length > 1 && BRAND.id !== 'pontox' && (
         <div className="filter-bar" aria-label="Filtrar por aba do cardápio">
@@ -142,7 +152,7 @@ export const ProductCatalogManageView: React.FC = () => {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {!showQuick && <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         {BRAND.id !== 'pontox' ? (
           <div className="filter-bar" aria-label="Filtrar por setor">
             {filters.map((f) => <FilterChip key={f.id} active={selectedSector === f.id} onClick={() => setSelectedSector(f.id)} count={counts[f.id as keyof typeof counts]}>{f.label}</FilterChip>)}
@@ -167,9 +177,12 @@ export const ProductCatalogManageView: React.FC = () => {
           </div>
         )}
         {BRAND.id !== 'pontox' && <SearchField value={searchTerm} onChange={setSearchTerm} label="Buscar produto" placeholder="Buscar por nome ou ingrediente" className="w-full lg:w-72" />}
-      </div>
+      </div>}
 
-      {showFlavors ? (
+      {showQuick ? (
+        <ProductQuickList products={products} categories={categories} onEdit={handleEdit} onToggle={toggleProductActive} onCreate={handleCreateNew}
+          menu={(product) => <MoreMenu product={product} onEdit={() => handleEdit(product)} onToggle={() => toggleProductActive(product.id)} onDelete={() => void handleDelete(product)} />} />
+      ) : showFlavors ? (
         <FlavorStockPanel search={searchTerm} />
       ) : showPrices ? (
         <MenuPricesPanel search={searchTerm} categoryId={selectedCategoryId} categories={activeCategories} />
