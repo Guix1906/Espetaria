@@ -53,6 +53,8 @@ export const WHATSAPP_VARIABLES: { key: string; label: string }[] = [
     { key: 'cobranca', label: 'forma de pagamento, com troco ou "já pago"' },
     { key: 'cashback', label: 'cashback usado (vazio se não tiver)' },
     { key: 'proximo_aviso', label: 'quando sai a próxima mensagem' },
+  { key: 'aviso_pronto', label: 'buscar no balcão ou já vai sair para entrega' },
+  { key: 'link_entrega', label: 'link do pedido, só na entrega' },
     { key: 'devolucao', label: 'aviso de devolução, em cancelado já pago' },
   ] : []),
 ];

@@ -44,9 +44,10 @@ export const SANDUBA_TEMPLATES: Record<'PAYMENT_LINK' | 'CONFIRMED' | 'PAID' | '
     enabled: true,
     text: '{nome}, seu pedido *#{pedido}* já está em preparo.\n{proximo_aviso}\n\nAcompanhe: {link}',
   },
+  // Entrega também recebe (01/01, pedido do dono), quando a equipe toca em "Mandar para entrega"
   READY: {
     enabled: true,
-    text: '{nome}, seu pedido *#{pedido}* está pronto. Pode buscar no balcão!\n\nTotal: *{total}*\nPagamento: {cobranca}',
+    text: '{nome}, seu pedido *#{pedido}* está pronto{aviso_pronto}\n\nTotal: *{total}*\nPagamento: {cobranca}\n\nAcompanhe: {link_entrega}',
   },
   OUT_FOR_DELIVERY: {
     enabled: true,
@@ -90,6 +91,8 @@ export function sandubaVariables(order: MessageOrder, store: string, appUrl: str
     motivo: order.cancel_reason?.trim() ?? '',
     devolucao: paid ? 'Sobre o valor já pago, nossa equipe combina a devolução com você por aqui.' : '',
     proximo_aviso: !waiting ? '' : pickup ? 'Avisamos por aqui quando estiver pronto.' : 'Avisamos por aqui quando sair para entrega.',
+    aviso_pronto: pickup ? '. Pode buscar no balcão!' : ' e já vai sair para entrega.',
+    link_entrega: pickup || !appUrl ? '' : `${appUrl.replace(/\/$/, '')}/#/pedido/${order.id}`,
     loja: store,
     link: appUrl ? `${appUrl.replace(/\/$/, '')}/#/pedido/${order.id}` : '',
   };
@@ -113,7 +116,7 @@ export function noticeSkipReason(event: string, status: string | null | undefine
   if (event === 'PAYMENT_LINK') return status === 'AWAITING_PAYMENT' ? null : 'O pedido não está mais esperando o pagamento: não enviada.';
   const passed: Record<string, string[]> = {
     CONFIRMED: ['OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'], PAID: ['DELIVERED', 'CANCELLED'],
-    PREPARING: ['READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'], READY: ['DELIVERED', 'CANCELLED'], OUT_FOR_DELIVERY: ['DELIVERED', 'CANCELLED'],
+    PREPARING: ['READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'], READY: ['OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'], OUT_FOR_DELIVERY: ['DELIVERED', 'CANCELLED'],
   };
   return passed[event]?.includes(status ?? '') ? 'O pedido já passou desta etapa: não enviada.' : null;
 }

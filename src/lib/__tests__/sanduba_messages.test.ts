@@ -38,6 +38,13 @@ describe('avisos do pedido do Sanduba', () => {
     expect(text).not.toContain('entrega');
   });
 
+  it('pronto: entrega avisa que vai sair, retirada chama para o balcão', () => {
+    expect(write('READY', { status: 'READY' })).toBe('Maria, seu pedido *#12* está pronto e já vai sair para entrega.\n\nTotal: *R$ 1.086,50*\nPagamento: Dinheiro na entrega, troco para R$ 1.100,00\n\nAcompanhe: https://loja/#/pedido/abc');
+    expect(write('READY', { status: 'READY', order_type: 'PICKUP', paid_at: 'x', payment_method: 'PIX' })).toBe('Maria, seu pedido *#12* está pronto. Pode buscar no balcão!\n\nTotal: *R$ 1.086,50*\nPagamento: PIX (já pago)');
+    expect(noticeSkipReason('READY', 'READY', 1000)).toBeNull();
+    expect(noticeSkipReason('READY', 'OUT_FOR_DELIVERY', 1000)).toContain('passou');
+  });
+
   it('saiu para entrega diz se ainda falta pagar', () => {
     expect(write('OUT_FOR_DELIVERY', { status: 'OUT_FOR_DELIVERY' })).toContain('com nosso entregador.\n\nTotal: *R$ 1.086,50*\nPagamento: Dinheiro na entrega, troco');
     expect(write('OUT_FOR_DELIVERY', { payment_method: 'PIX', paid_at: 'x' })).toContain('Pagamento: PIX (já pago)');
