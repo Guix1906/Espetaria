@@ -59,11 +59,12 @@ const CONFIRM_AFTER_MS = 3000;
 export function createTapGuard() {
   let last = -Infinity;
   const left = new Map<string, number>();
-  return (order: Pick<DeliveryOrder, 'id' | 'status'>, now: number): boolean => {
+  /** `together`: entregas que saem no mesmo toque; em todas o "Confirmar entrega" espera igual. */
+  return (order: Pick<DeliveryOrder, 'id' | 'status'>, now: number, together: string[] = []): boolean => {
     if (now - last < REPEAT_MS) return false;
     if (order.status === 'OUT_FOR_DELIVERY' && now - (left.get(order.id) ?? -Infinity) < CONFIRM_AFTER_MS) return false;
     last = now;
-    if (order.status === 'READY') left.set(order.id, now);
+    if (order.status === 'READY') [order.id, ...together].forEach((id) => left.set(id, now));
     return true;
   };
 }
@@ -87,13 +88,12 @@ export function deadline(createdAt: string, limitMinutes: number, now: number) {
 
 /* ---------- cartão do Sanduba (01/01, aprovado pelo dono) ---------- */
 
-/** Próxima etapa do pedido e o que o cartão diz enquanto dá para desfazer. */
-export function nextStep(order: Pick<DeliveryOrder, 'status' | 'order_type' | 'notes'>): { to: 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED'; label: string } | null {
-  const kind = orderKind(order);
+/** Próxima etapa do pedido. */
+export function nextStep(order: Pick<DeliveryOrder, 'status' | 'order_type' | 'notes'>): 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | null {
   switch (orderStage(order.status)) {
-    case 'production': return { to: 'READY', label: kind === 'DELIVERY' ? 'Indo para entrega' : kind === 'PICKUP' ? 'Indo para retirada' : 'Pronto' };
-    case 'ready': return kind === 'DELIVERY' ? { to: 'OUT_FOR_DELIVERY', label: 'Saindo' } : { to: 'DELIVERED', label: kind === 'PICKUP' ? 'Retirado' : 'Concluindo' };
-    case 'out': return { to: 'DELIVERED', label: 'Entregue' };
+    case 'production': return 'READY';
+    case 'ready': return orderKind(order) === 'DELIVERY' ? 'OUT_FOR_DELIVERY' : 'DELIVERED';
+    case 'out': return 'DELIVERED';
     default: return null;
   }
 }

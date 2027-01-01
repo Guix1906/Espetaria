@@ -37,6 +37,13 @@ describe('quadro de pedidos do Sanduba', () => {
     expect(allow({ id: 'a', status: 'OUT_FOR_DELIVERY' }, 13_100)).toBe(true);
   });
 
+  it('várias entregas no mesmo toque: nenhuma é confirmada por um clique repetido', () => {
+    const allow = createTapGuard();
+    expect(allow({ id: 'a', status: 'READY' }, 10_000, ['b', 'c'])).toBe(true);
+    for (const id of ['a', 'b', 'c']) expect(allow({ id, status: 'OUT_FOR_DELIVERY' }, 12_900)).toBe(false);
+    expect(allow({ id: 'c', status: 'OUT_FOR_DELIVERY' }, 13_100)).toBe(true);
+  });
+
   it('pedido sem pagamento confirmado não vai para a produção', () => {
     expect(orderStage('AWAITING_PAYMENT')).toBe('awaiting');
   });

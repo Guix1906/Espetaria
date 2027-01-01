@@ -25,8 +25,6 @@ export function isUserInteracting(): boolean {
   // Mesma chave de orderOutbox (sem importar o módulo: o cardápio do cliente também carrega este arquivo)
   if (appStorage.getItem('ponto_pedidos_a_enviar')) return true;
   if (document.querySelector('.waiter-shell #waiter-catalog')) return true;
-  // Toque no quadro de pedidos ainda no prazo de desfazer (pendingSteps)
-  if (document.documentElement?.hasAttribute?.('data-toque-pendente')) return true;
   // Modal ou gaveta aberta (diálogo na tela)
   const hasModal = Boolean(document.querySelector('dialog[open], [role="dialog"], .dialog-panel'));
   // Usuário digitando em formulário ou observação de pedido

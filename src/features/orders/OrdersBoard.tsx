@@ -1,4 +1,4 @@
-import { ArrowRight, Bike, ChefHat, ChevronRight, Clock3, MapPin, MessageSquareText, PackageCheck, Search, ShoppingBag, Undo2, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Bike, ChefHat, ChevronRight, Clock3, MapPin, MessageSquareText, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
@@ -26,7 +26,6 @@ import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
 import { DeliveryOrderDialog } from './DeliveryOrderDialog';
 import { byReadyTime, byTableNeed, deadline, isReadyColumn, nextStep, orderFlags, orderStage, readyWait, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
-import { startStep, undoGroup, undoStep, usePendingSteps } from './pendingSteps';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-800' },
@@ -62,9 +61,6 @@ function useFillHeight(on: boolean) {
   return { ref, style: height ? { height, gridTemplateRows: 'minmax(0, 1fr)' } : undefined };
 }
 
-/** Entregas que saíram no mesmo toque (para "Desfazer todas"). */
-const LEAVING = 'saida';
-
 interface CardProps {
   tone: BoardTone;
   icon: LucideIcon;
@@ -81,8 +77,6 @@ interface CardProps {
   action?: { label: string; run: () => void; done?: boolean };
   /** Faixa de aviso acima do botão (pedido que já saiu). */
   notice?: string;
-  /** Sanduba: o toque foi dado e ainda dá para desfazer. */
-  pending?: { label: string; undo: () => void };
   /** Sanduba: marcar para sair junto com outros. */
   pick?: { checked: boolean; toggle: () => void };
 }
@@ -139,7 +133,7 @@ function OrderTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, 
  * Sanduba (30/12, pedido do dono): o mesmo cartão, baixo, para caber mais pedido na tela. Nada foi tirado: número e nome na
  * mesma linha, observação ao lado do item, saída na linha do endereço e pagamento ao lado do botão. O tempo CONTA os minutos desde o pedido (não quanto falta); a cor avisa do prazo.
  */
-function CompactTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, children, limit, footer, action, notice, pending, pick }: CardProps) {
+function CompactTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen, children, limit, footer, action, notice, pick }: CardProps) {
   const level = limit ? deadline(since, limit.minutes, limit.now).level : null;
   return (
     <li className={`relative overflow-hidden rounded-lg border-l-[6px] bg-surface shadow-card ${BOARD_TONES[tone].accent} ${pick?.checked ? 'ring-2 ring-[#6A3BB5]' : ''}`}>
@@ -177,13 +171,7 @@ function CompactTicket({ tone, icon: Icon, title, subtitle, since, items, onOpen
       {(footer || action) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 pb-1.5">
           {footer && <span className="flex items-center gap-1.5 text-sm text-ink-secondary">{footer}</span>}
-          {pending && (
-            <span role="status" className="flex min-h-[40px] min-w-[11.5rem] flex-1 items-center justify-between gap-2 rounded-md bg-stone-900 pl-3 pr-1 text-[15px] font-semibold text-white lg:min-h-[34px]">
-              {pending.label}
-              <button type="button" onClick={pending.undo} className="inline-flex !min-h-[32px] items-center gap-1.5 rounded bg-white px-2.5 text-sm font-bold text-ink hover:bg-stone-200 lg:!min-h-[26px]"><Undo2 className="h-4 w-4" aria-hidden="true" />Desfazer</button>
-            </span>
-          )}
-          {action && !pending && (
+          {action && (
             <button type="button" onClick={action.run} className={`flex min-h-[40px] min-w-[11.5rem] flex-1 lg:min-h-[34px] items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-[15px] font-bold text-white transition-colors ${action.done ? 'bg-emerald-700 hover:bg-emerald-800' : BOARD_TONES[tone].button}`}>
               {action.label}<ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -211,7 +199,6 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const advance = useAdvanceDelivery();
   const confirmReceived = useConfirmReceived();
   const confirm = useConfirm();
-  const steps = usePendingSteps((s) => s.steps);
   const [picked, setPicked] = useState<string[]>([]);
   const canClose = canCloseTabs(useAuthStore((s) => s.currentProfile.role));
   // Sanduba (28/12, pedidos do dono): um cartão por mesa na produção (o que pedir depois entra nele) e a coluna Mesas resumida, com toda mesa aberta
@@ -253,16 +240,17 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const ready = deliveries.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
   const tableRows = tabRows.filter((r) => r.stage === 'tables');
 
-  // ---- Sanduba (01/01): em Prontos, um toque espera 5 s com "Desfazer" (a saída manda WhatsApp e entregue não volta); várias entregas saem juntas.
-  // Em produção vai na hora, sem a tarja (pedido do dono, 01/01 à noite) ----
-  /** Grava só se o pedido ainda estiver como no toque: outro aparelho pode ter cancelado ou mandado antes. */
-  const advanceLater = (o: DeliveryOrder, group?: string) => {
-    const step = nextStep(o);
-    if (!step) return false;
-    return startStep(o.id, step.label, () => {
+  // ---- Sanduba (01/01, pedido do dono): todo toque vale na hora, sem a tarja "Desfazer" de 5 s (não voltar). A proteção que ficou
+  // é a trava de clique repetido: 0,7 s no quadro todo e 3 s entre "Saiu para entrega" e "Confirmar entrega" do mesmo pedido ----
+  /** Grava só se o pedido ainda estiver como na tela: outro aparelho pode ter cancelado ou mandado antes. */
+  const sendNow = (list: DeliveryOrder[]) => {
+    if (!list.length || !allowTap(list[0]!, Date.now(), list.slice(1).map((o) => o.id))) return false;
+    list.forEach((o) => {
+      const to = nextStep(o);
       const store = useDeliveryStore.getState();
-      if (store.deliveryOrders.find((x) => x.id === o.id)?.status === o.status) store.updateDeliveryStatus(o.id, step.to);
-    }, group);
+      if (to && store.deliveryOrders.find((x) => x.id === o.id)?.status === o.status) store.updateDeliveryStatus(o.id, to);
+    });
+    return true;
   };
   const serveNow = (r: (typeof tabRows)[number]) => {
     if (!allowTap({ id: r.tab.id, status: 'PREPARING' }, Date.now())) return;
@@ -270,12 +258,11 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     const store = useTableStore.getState();
     store.orderItems.filter((i) => ids.has(i.id) && (i.status === 'RECEIVED' || i.status === 'IN_PREPARATION')).forEach((i) => store.updateOrderItemStatus(i.id, 'READY'));
   };
-  const canPick = (o: DeliveryOrder) => sanduba && o.status === 'READY' && !isPickupOrder(o) && !steps[o.id];
+  const canPick = (o: DeliveryOrder) => sanduba && o.status === 'READY' && !isPickupOrder(o);
   const pickable = ready.filter(canPick);
   const chosen = pickable.filter((o) => picked.includes(o.id));
-  const out = ready.filter((o) => o.status === 'OUT_FOR_DELIVERY' && !steps[o.id]);
-  const leaving = Object.values(steps).filter((s) => s.group === LEAVING).length;
-  const sendChosen = () => { chosen.forEach((o) => advanceLater(o, LEAVING)); setPicked([]); };
+  const out = ready.filter((o) => o.status === 'OUT_FOR_DELIVERY');
+  const sendChosen = () => { if (sendNow(chosen)) setPicked([]); };
   const finishOut = async () => {
     const ok = await confirm({ title: 'Finalizar entregas', message: `Marcar como entregues os pedidos que já saíram: ${out.map((o) => `#${o.order_number}`).join(', ')}?`, confirmText: 'Finalizar' });
     if (!ok) return;
@@ -286,9 +273,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   };
   const barButton = 'inline-flex !min-h-[34px] items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-sm font-bold';
   // Altura fixa e sempre presente com entrega na coluna: se aparecesse e sumisse, os cartões andariam debaixo do dedo
-  const readyBar = !sanduba || !ready.some((o) => !isPickupOrder(o)) ? null : leaving > 1 ? (
-    <div key="saindo" className="flex h-[46px] shrink-0 items-center justify-between gap-2 bg-stone-900 px-2 text-sm font-semibold text-white" role="status"><span className="pl-1">{leaving} entregas saindo</span><button type="button" onClick={() => undoGroup(LEAVING)} className={`${barButton} bg-white text-ink`}><Undo2 className="h-4 w-4" aria-hidden="true" />Desfazer todas</button></div>
-  ) : chosen.length ? (
+  const readyBar = !sanduba || !ready.some((o) => !isPickupOrder(o)) ? null : chosen.length ? (
     <div key="marcados" className="flex h-[46px] shrink-0 items-end gap-2 px-2"><button type="button" onClick={() => setPicked([])} className={`${barButton} border border-line-strong bg-surface text-ink`}>Limpar</button><button type="button" onClick={sendChosen} className={`${barButton} flex-1 text-white ${BOARD_TONES.ready.button}`}><Bike className="h-4 w-4" aria-hidden="true" />{chosen.length === 1 ? 'Saiu 1 entrega' : `Saíram ${chosen.length} entregas`}</button></div>
   ) : (
     <div key="acoes" className="flex h-[46px] shrink-0 items-end gap-2 px-2">
@@ -311,13 +296,12 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     const pickup = isPickupOrder(o);
     const stage = orderStage(o.status);
     const run = stage === 'production'
-      ? () => void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }).then((ok) => { if (ok && !sanduba) notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); })
+      ? () => void advance(o.status === 'PREPARING' ? o : { ...o, status: 'PREPARING' }).then((ok) => { if (ok) notify(`Pedido #${o.order_number} foi para o quadro Prontos para entrega.`, 'success'); })
       : () => void advance(o);
     const label = stage === 'production' ? sendLabel(o) : stage === 'out' ? 'Confirmar entrega' : pickup ? (isDineInOrder(o) ? 'Concluir pedido' : 'Cliente retirou') : 'Saiu para entrega';
     const Ticket = sanduba ? CompactTicket : OrderTicket;
     const flags = sanduba ? orderFlags(o) : null;
     const wait = sanduba && stage === 'ready' ? readyWait(o.ready_at, now) : null;
-    const step = steps[o.id];
     return (
       <Ticket
         key={o.id}
@@ -334,8 +318,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
           <StatusTag kind={o.paid_at ? 'ready' : 'reserved'}>{o.paid_at ? 'Pago' : 'A receber'}</StatusTag>
           {flags?.change && <span className="whitespace-nowrap rounded-sm bg-amber-100 px-1.5 font-bold text-amber-900">{flags.change}</span>}
         </>}
-        action={{ label, run: sanduba && stage !== 'production' ? () => { advanceLater(o); } : run, done: stage === 'out' }}
-        pending={step && { label: step.label, undo: () => undoStep(o.id) }}
+        action={{ label, run: sanduba ? () => { sendNow([o]); } : run, done: stage === 'out' }}
         pick={canPick(o) ? { checked: picked.includes(o.id), toggle: () => setPicked((list) => (list.includes(o.id) ? list.filter((id) => id !== o.id) : [...list, o.id])) } : undefined}
         notice={stage === 'out' ? sanduba
           ? ['Saiu', o.dispatched_at && ` ${hour(o.dispatched_at)}`, o.driver_name && ` · ${o.driver_name}`].filter(Boolean).join('')
