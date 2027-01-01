@@ -17,14 +17,15 @@ const secret = (name: string) => Deno.env.get(`${store.prefix}${name}`) || '';
 
 /** Sem informar a sessão, vale a dos secrets. O Sanduba tem dois números e diz em qual está falando. */
 function config(session = secret('DAPI_SESSION_ID')) {
-  const key = secret('DAPI_API_KEY');
+  // A chave da D-API pode valer para um número só: o segundo usa a dele, se houver; senão, a mesma do principal
+  const key = (session && session === secret('DAPI_SESSION_ID_2') && secret('DAPI_API_KEY_2')) || secret('DAPI_API_KEY');
   if (!key || !session) throw new Error(`D-API não configurada (${store.prefix}DAPI_API_KEY, ${store.prefix}DAPI_SESSION_ID).`);
   return { key, session, sid: encodeURIComponent(session) };
 }
 
 // deno-lint-ignore no-explicit-any
-async function call(path: string, init: RequestInit = {}, timeout = 15000): Promise<{ ok: boolean; status: number; body: any }> {
-  const { key } = config();
+async function call(sessionId: string | undefined, path: string, init: RequestInit = {}, timeout = 15000): Promise<{ ok: boolean; status: number; body: any }> {
+  const { key } = config(sessionId);
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: { Authorization: key, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
@@ -56,7 +57,7 @@ export async function sendText(phone: string, text: string, sessionId?: string):
   const { session } = config(sessionId);
   const to = normalizePhone(phone);
   if (to.length < 12) throw new Error(`Telefone inválido: ${phone}`);
-  const r = await call('/messages/send/text', { method: 'POST', body: JSON.stringify({ sessionId: session, to, text }) });
+  const r = await call(sessionId, '/messages/send/text', { method: 'POST', body: JSON.stringify({ sessionId: session, to, text }) });
   if (!r.ok || r.body?.success === false) throw fail(r.status, r.body);
   const id = r.body?.id ?? r.body?.messageId ?? r.body?.data?.id ?? r.body?.data?.messageId ?? r.body?.key?.id ?? null;
   return id ? String(id) : null;
@@ -64,7 +65,7 @@ export async function sendText(phone: string, text: string, sessionId?: string):
 
 /** A sessão está na lista da conta? null = não deu para saber (a chave não lista, ou a D-API falhou). */
 async function sessionListed(sessionId: string): Promise<boolean | null> {
-  const r = await call('/sessions', {}, 10000);
+  const r = await call(sessionId, '/sessions', {}, 10000);
   const list = Array.isArray(r.body) ? r.body : r.body?.sessions ?? r.body?.data ?? r.body?.items;
   console.log(`[d-api] sessão não encontrada; lista da conta: ${r.status}, ${Array.isArray(list) ? list.length : 'sem lista'}`);
   if (!r.ok || !Array.isArray(list)) return null;
@@ -76,12 +77,12 @@ async function sessionListed(sessionId: string): Promise<boolean | null> {
 export async function connectionState(sessionId?: string): Promise<{ connected: boolean; state: string; error?: string }> {
   try {
     const { sid } = config(sessionId);
-    let r = await call(`/sessions/${sid}`, {}, 10000);
+    let r = await call(sessionId, `/sessions/${sid}`, {}, 10000);
     // Sessão que ainda não foi criada: o manual diz 404, mas a D-API responde 401 (medido em 01/01/2027)
     if (sessionId && (r.status === 404 || ([401, 403].includes(r.status) && await sessionListed(sessionId) === false))) return { connected: false, state: 'none' };
     let status = r.ok ? dapiStatusOf(r.body) : '';
     if (!status) {
-      r = await call(`/sessions/${sid}/qr`, {}, 10000);
+      r = await call(sessionId, `/sessions/${sid}/qr`, {}, 10000);
       status = r.ok ? dapiStatusOf(r.body) : '';
     }
     if (!r.ok && !status) return { connected: false, state: 'error', error: `D-API ${r.status}` };
@@ -96,7 +97,7 @@ export async function connectionState(sessionId?: string): Promise<{ connected: 
 export async function connectedAccount(sessionId?: string): Promise<{ number: string | null; profileName: string | null }> {
   try {
     const { sid } = config(sessionId);
-    const r = await call(`/sessions/${sid}`, {}, 10000);
+    const r = await call(sessionId, `/sessions/${sid}`, {}, 10000);
     const b = r.body?.session ?? r.body?.data ?? r.body ?? {};
     const raw = String(b.phone ?? b.phoneNumber ?? b.jid ?? b.me?.id ?? b.wid ?? '');
     const number = raw ? raw.split('@')[0].split(':')[0].replace(/\D/g, '') || null : null;
@@ -111,7 +112,7 @@ export async function connectQr(sessionId?: string): Promise<{ qr: string | null
   const { sid } = config(sessionId);
   // Garante que o webhook aponta para nós antes de ligar o celular
   await setWebhook(dapiWebhookUrl(), sessionId).catch(() => undefined);
-  const r = await call(`/sessions/${sid}/qr`, {}, 20000);
+  const r = await call(sessionId, `/sessions/${sid}/qr`, {}, 20000);
   if (!r.ok) throw fail(r.status, r.body);
   const raw = String(r.body?.qrCodeImage ?? r.body?.qrImage ?? '');
   const qr = raw ? (raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`) : null;
@@ -121,7 +122,7 @@ export async function connectQr(sessionId?: string): Promise<{ qr: string | null
 /** Desliga o celular da sessão. */
 export async function logoutInstance(sessionId?: string): Promise<void> {
   const { sid } = config(sessionId);
-  const r = await call(`/sessions/${sid}/disconnect`, { method: 'POST' });
+  const r = await call(sessionId, `/sessions/${sid}/disconnect`, { method: 'POST' });
   if (!r.ok) throw fail(r.status, r.body);
 }
 
@@ -134,7 +135,7 @@ const webhookConfig = (webhookUrl: string) => ({
 export async function createSession(sessionId: string): Promise<void> {
   config(sessionId);
   const webhookUrl = dapiWebhookUrl();
-  const r = await call('/sessions', { method: 'POST', body: JSON.stringify({ sessionId, connectionMode: 'qr', webhookUrl, webhookConfig: webhookConfig(webhookUrl), ignoreGroups: true, ignoreStatus: true }) }, 25000);
+  const r = await call(sessionId, '/sessions', { method: 'POST', body: JSON.stringify({ sessionId, connectionMode: 'qr', webhookUrl, webhookConfig: webhookConfig(webhookUrl), ignoreGroups: true, ignoreStatus: true }) }, 25000);
   if (!r.ok || r.body?.success === false) throw fail(r.status, r.body);
 }
 
@@ -142,8 +143,8 @@ export async function createSession(sessionId: string): Promise<void> {
 // deno-lint-ignore no-explicit-any
 export async function setWebhook(webhookUrl: string, sessionId?: string): Promise<any> {
   const { sid } = config(sessionId);
-  const a = await call(`/sessions/${sid}/webhook`, { method: 'POST', body: JSON.stringify({ webhookUrl }) });
-  const b = await call(`/sessions/${sid}/webhook-config`, { method: 'POST', body: JSON.stringify(webhookConfig(webhookUrl)) });
+  const a = await call(sessionId, `/sessions/${sid}/webhook`, { method: 'POST', body: JSON.stringify({ webhookUrl }) });
+  const b = await call(sessionId, `/sessions/${sid}/webhook-config`, { method: 'POST', body: JSON.stringify(webhookConfig(webhookUrl)) });
   if (!a.ok && !b.ok) throw fail(a.status, a.body);
   return { webhook: a.status, config: b.status, configBody: b.ok ? undefined : b.body };
 }
@@ -153,7 +154,7 @@ export async function setWebhook(webhookUrl: string, sessionId?: string): Promis
 export async function getWebhook(sessionId?: string): Promise<any> {
   try {
     const { sid } = config(sessionId);
-    return (await call(`/sessions/${sid}`, {}, 10000)).body;
+    return (await call(sessionId, `/sessions/${sid}`, {}, 10000)).body;
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
@@ -163,7 +164,7 @@ export async function getWebhook(sessionId?: string): Promise<any> {
 export async function diagnostics(): Promise<any> {
   try {
     const { sid } = config();
-    const [session, limits] = await Promise.all([call(`/sessions/${sid}`, {}, 10000), call(`/limits/${sid}`, {}, 10000)]);
+    const [session, limits] = await Promise.all([call(undefined, `/sessions/${sid}`, {}, 10000), call(undefined, `/limits/${sid}`, {}, 10000)]);
     return { provider: 'dapi', session: session.body, sessionStatus: session.status, limits: limits.body };
   } catch (err) {
     return { provider: 'dapi', error: err instanceof Error ? err.message : String(err) };

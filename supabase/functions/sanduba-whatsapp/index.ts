@@ -8,7 +8,8 @@
 // Dois números desde 01/01/2027 (lines.ts): uma sessão da D-API para cada, o mesmo robô e os mesmos textos.
 // A resposta sai sempre pelo número em que o cliente escreveu; o `line` (1 ou 2) acompanha a conversa no banco.
 // Deploy: supabase functions deploy sanduba-whatsapp --no-verify-jwt (a função confere cada entrada)
-// Secrets: SANDUBA_DAPI_API_KEY, SANDUBA_DAPI_SESSION_ID, SANDUBA_DAPI_SESSION_ID_2 (opcional), SANDUBA_DAPI_WEBHOOK_TOKEN,
+// Secrets: SANDUBA_DAPI_API_KEY, SANDUBA_DAPI_SESSION_ID, SANDUBA_DAPI_WEBHOOK_TOKEN,
+//          SANDUBA_DAPI_SESSION_ID_2 e SANDUBA_DAPI_API_KEY_2 (segundo número; gravados por supabase/CHAVE-SEGUNDO-NUMERO-SANDUBA.bat),
 //          GEMINI_API_KEY (ou SANDUBA_GEMINI_API_KEY), GEMINI_MODEL. Ativação: supabase/ATIVAR-WHATSAPP-SANDUBA.bat
 // ============================================================================
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';

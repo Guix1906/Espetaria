@@ -85,6 +85,8 @@ let sent: any[];
 let missingStatus = 401;
 let oneNumberKey = false;
 let calls: string[];
+/** Qual chave foi usada em cada pedido à D-API. */
+let keys: string[];
 let handler: (req: Request) => Promise<Response>;
 let background: Promise<unknown>[];
 let lines: any;
@@ -97,6 +99,7 @@ beforeAll(async () => {
     if (url.includes('generativelanguage')) return reply({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ reply: 'Temos sim!', handoff: false }) }] } }] });
     const path = url.split('/api/v1')[1] ?? '';
     if (path === '/sessions' && !init.method) return reply({ sessions: Object.keys(dapi).map((sessionId) => ({ sessionId })) });
+    keys.push(`${(init.headers as Record<string, string>).Authorization} ${path}`);
     calls.push(`${init.method ?? 'GET'} ${path}`);
     const body = init.body ? JSON.parse(String(init.body)) : null;
     if (path === '/messages/send/text') {
@@ -119,7 +122,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   for (const key of Object.keys(DB)) delete DB[key];
-  background = []; sent = []; calls = []; missingStatus = 401; oneNumberKey = false;
+  background = []; sent = []; calls = []; keys = []; missingStatus = 401; oneNumberKey = false;
   dapi = { [S1]: { status: 'connected', phone: N1 }, [S2]: { status: 'connected', phone: N2 }, [SABOR]: { status: 'connected', phone: '5599933334444' } };
   DB.restaurant_settings = [{ name: 'Sanduba do Del', whatsapp_auto_enabled: true, whatsapp_bot: { mode: 'ALL', pause_hours: 2, pause_on_human: true } }];
   DB['public.restaurant_settings'] = [{ phone: '(99) 93333-4444' }];
@@ -290,6 +293,21 @@ describe('painel: um cadastro não mexe no outro', () => {
     }
   });
 
+  it('cada número com a sua chave: uma nunca é usada no outro', async () => {
+    Object.assign(env, { SANDUBA_DAPI_SESSION_ID_2: 'SANDUBA-B', SANDUBA_DAPI_API_KEY_2: 'k2' });
+    try {
+      dapi = { [S1]: dapi[S1], 'SANDUBA-B': { status: 'connecting' } };
+      expect((await panel({ action: 'connect', line: 2 })).qr).toContain('QR-SANDUBA-B');
+      dapi['SANDUBA-B'] = { status: 'connected', phone: N2 };
+      await write('SANDUBA-B', CLIENTE, 'oi'); await write(S1, CLIENTE, 'oi');
+      await panel({ action: 'status' });
+      expect(sent.map((m) => m.sessionId)).toEqual(['SANDUBA-B', S1]);
+      expect(calls).not.toContain('POST /sessions');
+      const used = (part: string) => [...new Set(keys.filter((k) => k.includes(part)).map((k) => k.split(' ')[0]))];
+      expect([used('/SANDUBA-B'), used(`/${S1}`)]).toEqual([['k2'], ['k']]);
+      expect(keys.filter((k) => k.endsWith('/send/text')).map((k) => k.split(' ')[0])).toEqual(['k2', 'k']);
+    } finally { delete env.SANDUBA_DAPI_SESSION_ID_2; delete env.SANDUBA_DAPI_API_KEY_2; }
+  });
   it('a segunda sessão nunca é a da outra loja nem a principal', () => {
     const of = (second?: string) => lines.sessionsFrom((k: string) => ({ SANDUBA_DAPI_SESSION_ID: S1, DAPI_SESSION_ID: SABOR, SANDUBA_DAPI_SESSION_ID_2: second } as Row)[k]);
     expect(of()).toEqual({ 1: S1, 2: S2 });
