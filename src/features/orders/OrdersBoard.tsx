@@ -1,4 +1,4 @@
-import { ArrowRight, Bike, ChefHat, ChevronRight, Clock3, MapPin, MessageSquareText, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Bike, CheckCheck, ChefHat, ChevronRight, Clock3, MapPin, MessageSquareText, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
@@ -20,12 +20,13 @@ import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
 import type { MeatDoneness } from '../../types/enums';
 import { useConfirmReceived } from '../cashier/confirmReceived';
-import { allowTap, useAdvanceDelivery } from '../delivery/useAdvanceDelivery';
+import { allowTap, useAdvanceDelivery, useNewOnTop } from '../delivery/useAdvanceDelivery';
 import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
+import { useLineNumbers } from './useLineNumbers';
 import { DeliveryOrderDialog } from './DeliveryOrderDialog';
-import { byReadyTime, byTableNeed, deadline, isReadyColumn, nextStep, orderFlags, orderStage, readyWait, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
+import { byReadyTime, byTableNeed, clientNotice, deadline, isReadyColumn, newestFirst, nextStep, orderFlags, orderStage, readyWait, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-800' },
@@ -208,6 +209,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const openTabIds = new Set(openTabs.map((t) => t.id));
   const { names, me } = useStaffNameMap(sanduba ? [...openTabs.map((t) => t.payment_received_by), ...orders.filter((o) => openTabIds.has(o.tab_id)).map((o) => o.created_by)] : []);
   const loaded = useDeliveryStore((s) => s.ordersLoaded);
+  const whatsappMessages = useDeliveryStore((s) => s.whatsappMessages);
+  const lineNumbers = useLineNumbers();
   const [search, setSearch] = useState('');
   // Sanduba: pedido de entrega ou retirada aberto por cima do quadro
   const [opened, setOpened] = useState<string | null>(null);
@@ -284,9 +287,10 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const needOf = (r: (typeof tabRows)[number]): TableNeed => (isTabInClosing(r.tab) ? 'received' : r.table?.status === 'AGUARDANDO_CONTA' ? 'bill' : tabInfo(r.tab).ready > 0 ? 'ready' : r.pending.length ? 'preparing' : 'none');
   const summaryRows = sanduba ? tabRows.map((row) => ({ row, need: needOf(row), number: row.table?.number ?? 0 })).sort(byTableNeed) : [];
   const production = [
-    ...inStage('production').map((order) => ({ since: order.created_at, card: () => orderCard(order, 'production') })),
-    ...tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, card: () => (sanduba ? tableTicket(row) : tabCard(row, 'production')) })),
-  ].sort((a, b) => a.since.localeCompare(b.since));
+    ...inStage('production').map((order) => ({ since: order.created_at, latest: order.created_at, card: () => orderCard(order, 'production') })),
+    ...tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, latest: row.waitingOrders.map((o) => o.created_at).sort(newestFirst)[0] ?? row.since, card: () => (sanduba ? tableTicket(row) : tabCard(row, 'production')) })),
+  ].sort((a, b) => (sanduba ? newestFirst(a.latest, b.latest) : a.since.localeCompare(b.since)));
+  useNewOnTop(production[0]?.latest, sanduba);
 
   const goDelivery = (o: DeliveryOrder) => (go ? () => { if (isDineInOrder(o)) focusOrderKind('DINE_IN'); go('delivery'); } : undefined);
   const openOrder = (o: DeliveryOrder) => (sanduba ? () => setOpened(o.id) : goDelivery(o));
@@ -302,6 +306,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     const Ticket = sanduba ? CompactTicket : OrderTicket;
     const flags = sanduba ? orderFlags(o) : null;
     const wait = sanduba && stage === 'ready' ? readyWait(o.ready_at, now) : null;
+    const told = sanduba ? clientNotice(o, whatsappMessages, lineNumbers, now) : null;
     return (
       <Ticket
         key={o.id}
@@ -329,6 +334,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
           {pickup ? localOrderLabel(o) : [`${o.address_street}, ${o.address_number}`, o.address_neighborhood, sanduba && stage === 'ready' && o.address_complement].filter(Boolean).join(' · ')}
         </span>
         {wait && <span className={`rounded-sm px-1.5 text-sm font-bold ${LEVEL[wait.level].chip}`}>Pronto há {formatElapsedMinutes(o.ready_at!, now)}</span>}
+        {told && <span title="Mensagem automática no WhatsApp do cliente" className={`flex items-center gap-1 whitespace-nowrap rounded-sm text-sm font-bold ${told.level === 'ok' ? 'text-emerald-800' : `px-1.5 ${LEVEL[told.level].chip}`}`}>{told.level === 'ok' ? <CheckCheck className="h-4 w-4 shrink-0" aria-hidden="true" /> : <MessageSquareText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}{told.text}</span>}
         {flags?.message && <span title={flags.message} className="flex items-center gap-1 rounded-sm bg-amber-100 px-1.5 text-sm font-bold text-amber-900"><MessageSquareText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Tem recado</span>}
       </Ticket>
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextStep, orderFlags, readyWait } from '../orderBoard';
+import { clientNotice, nextStep, orderFlags, readyWait } from '../orderBoard';
 
 describe('informações do cartão', () => {
   const order = (x = {}) => ({ status: 'READY', order_type: 'DELIVERY', notes: null, payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 100, total: 55, ...x }) as never;
@@ -21,6 +21,20 @@ describe('informações do cartão', () => {
     const ago = (m: number) => new Date(now - m * 60000).toISOString();
     expect([9, 10, 19, 20].map((m) => readyWait(ago(m), now)?.level)).toEqual(['ok', 'soon', 'soon', 'late']);
     expect(readyWait(null, now)).toBeNull();
+  });
+
+  it('cliente avisado: hora e número; falha aparece; pedido de antes não diz nada', () => {
+    const now = Date.parse('2027-01-01T23:36:00Z');
+    const sent = { id: 'm', delivery_order_id: 'p', event: 'READY', status: 'SENT', line: 2, attempts: 1, last_error: null, created_at: '2027-01-01T23:35:02Z', sent_at: '2027-01-01T23:35:03Z' } as const;
+    const say = (over: object, status = 'READY') => clientNotice({ id: 'p', status } as never, [{ ...sent, ...over } as never], { 1: '3828', 2: '7583' }, now);
+    expect(say({})?.text).toMatch(/^Avisado \d\d:35 pelo 7583$/);
+    expect(say({ line: null })?.text).toMatch(/^Avisado \d\d:35$/);
+    expect(say({ status: 'PENDING' })?.text).toBe('Avisando o cliente');
+    expect(say({ status: 'PENDING', created_at: '2027-01-01T23:30:00Z' })).toEqual({ text: 'Aviso ainda não saiu', level: 'soon' });
+    expect(say({ status: 'FAILED' })?.level).toBe('late');
+    expect(say({ status: 'SKIPPED' })).toBeNull();
+    expect(say({}, 'OUT_FOR_DELIVERY')).toBeNull();
+    expect(clientNotice({ id: 'outro', status: 'READY' } as never, [sent as never], {}, now)).toBeNull();
   });
 
   it('próxima etapa de cada pedido', () => {

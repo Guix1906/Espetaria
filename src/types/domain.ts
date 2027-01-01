@@ -348,6 +348,8 @@ export interface WhatsAppMessage {
   delivery_order_id: string;
   event: WhatsAppEvent | 'PAYMENT_LINK';
   status: 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
+  /** Sanduba: por qual dos dois números saiu. */
+  line?: number | null;
   attempts: number;
   last_error: string | null;
   created_at: string;

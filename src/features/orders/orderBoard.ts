@@ -1,5 +1,5 @@
 import { orderKind } from '../../lib/deliveryStatus';
-import type { DeliveryOrder, Order, OrderItem, Tab } from '../../types/domain';
+import type { DeliveryOrder, Order, OrderItem, Tab, WhatsAppMessage } from '../../types/domain';
 
 /**
  * Quadro de pedidos das duas lojas (Sanduba 21/12, Sabor da Carne 27/12): Em produção → Prontos para entrega.
@@ -21,6 +21,9 @@ export function orderStage(status: DeliveryOrder['status']): OrderStage | null {
 
 /** Quadro roxo: quem saiu continua no mesmo lugar, até alguém confirmar a entrega (pedido do dono, 21/12). */
 export const isReadyColumn = (status: DeliveryOrder['status']) => ['ready', 'out'].includes(orderStage(status) ?? '');
+
+/** Produção do Sanduba (01/01, pedido do dono): o pedido mais novo em cima. Na mesa vale o último envio, então quem pede de novo volta ao topo. */
+export const newestFirst = (a: string, b: string) => Date.parse(b) - Date.parse(a);
 
 /** Ordem de chegada no quadro roxo: os novos entram embaixo e ninguém muda de lugar. */
 export const byReadyTime = (a: Pick<DeliveryOrder, 'ready_at' | 'created_at'>, b: Pick<DeliveryOrder, 'ready_at' | 'created_at'>) => (a.ready_at ?? a.created_at).localeCompare(b.ready_at ?? b.created_at);
@@ -60,13 +63,15 @@ export function createTapGuard() {
   let last = -Infinity;
   const left = new Map<string, number>();
   /** `together`: entregas que saem no mesmo toque; em todas o "Confirmar entrega" espera igual. */
-  return (order: Pick<DeliveryOrder, 'id' | 'status'>, now: number, together: string[] = []): boolean => {
+  const allow = (order: Pick<DeliveryOrder, 'id' | 'status'>, now: number, together: string[] = []): boolean => {
     if (now - last < REPEAT_MS) return false;
     if (order.status === 'OUT_FOR_DELIVERY' && now - (left.get(order.id) ?? -Infinity) < CONFIRM_AFTER_MS) return false;
     last = now;
     if (order.status === 'READY') [order.id, ...together].forEach((id) => left.set(id, now));
     return true;
   };
+  /** Os cartões acabaram de andar sozinhos (entrou pedido novo em cima): o toque deste instante era para outro cartão. */
+  return Object.assign(allow, { moved: (now: number) => { last = Math.max(last, now); } });
 }
 
 /** Botão da produção: diz para onde o pedido vai (quadro Prontos para entrega). */
@@ -106,6 +111,21 @@ export function orderFlags(order: Pick<DeliveryOrder, 'order_type' | 'notes' | '
     change: needsChange ? `Troco p/ ${change.toLocaleString('pt-BR', { minimumFractionDigits: Number.isInteger(change) ? 0 : 2 })}` : null,
     message: (orderKind(order) === 'DELIVERY' && order.notes?.trim()) || null,
   };
+}
+
+/**
+ * O cliente já foi avisado desta etapa? (Sanduba, 01/01, pedido do dono: o aviso sai sozinho por um dos dois números e ninguém
+ * via.) `lines`: final de cada número, para saber em qual celular olhar. null = esta etapa não mandou aviso.
+ */
+export function clientNotice(order: Pick<DeliveryOrder, 'id' | 'status'>, messages: WhatsAppMessage[], lines: Record<number, string>, now: number): { text: string; level: 'ok' | 'soon' | 'late' } | null {
+  const event = order.status === 'READY' || order.status === 'OUT_FOR_DELIVERY' ? order.status : null;
+  const message = event && messages.find((m) => m.delivery_order_id === order.id && m.event === event);
+  if (!message || message.status === 'SKIPPED') return null;
+  if (message.status === 'FAILED') return { text: 'Aviso não saiu', level: 'late' };
+  if (message.status !== 'SENT') return now - Date.parse(message.created_at) < 60_000 ? { text: 'Avisando o cliente', level: 'ok' } : { text: 'Aviso ainda não saiu', level: 'soon' };
+  const at = new Date(message.sent_at ?? message.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const line = message.line ? lines[message.line] : undefined;
+  return { text: `Avisado ${at}${line ? ` pelo ${line}` : ''}`, level: 'ok' };
 }
 
 /** Minutos que o pedido pronto está esperando para sair. Âmbar com 10, vermelho com 20: a comida esfria. */

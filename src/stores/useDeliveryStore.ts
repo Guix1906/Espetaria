@@ -713,14 +713,14 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     const since = new Date(Date.now() - 18 * 60 * 60 * 1000).toISOString();
     const { data, error } = await supabase
       .from('whatsapp_outbox')
-      .select('id, delivery_order_id, event, status, attempts, last_error, created_at, sent_at')
+      .select(`id, delivery_order_id, event, status, attempts, last_error, created_at, sent_at${BRAND.id === 'pontox' ? ', line' : ''}`)
       .gte('created_at', since);
     if (error) {
       // Tabela ainda não criada (migration 00011 pendente): segue sem o status do WhatsApp
       logger.debug({ context: 'DeliveryStore', message: 'Fila de WhatsApp indisponível', error });
       return;
     }
-    set({ whatsappMessages: (data || []) as WhatsAppMessage[] });
+    set({ whatsappMessages: (data || []) as unknown as WhatsAppMessage[] });
   },
 
   applyRemoteWhatsAppMessage: (row) => {
