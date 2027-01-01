@@ -113,9 +113,11 @@ beforeAll(async () => {
     const session = dapi[id ?? ''];
     if (!session) return reply({ error: 'Invalid API key' }, missingStatus);
     if (rest === 'disconnect') { session.status = 'disconnected'; return reply({ success: true }); }
+    if (rest === 'webhook-config' && session.deaf !== undefined) { session.deaf = false; return reply({ message: 'ok' }); }
+    if (rest === 'webhook') return reply({ message: 'ok' });
     if (rest === 'restart') { session.old = false; return reply({ success: true }); }
     if (rest === 'qr') return reply({ sessionId: id, status: session.status, ...(session.old ? { expired: true } : { qrCodeUpdatedAt: new Date().toISOString() }), qrCodeImage: `data:image/png;base64,QR-${id}` });
-    return reply({ session: { status: session.status, phone: session.phone, webhookUrl: 'https://x/functions/v1/sanduba-whatsapp?token=segredo' } });
+    return reply({ session: { status: session.status, phone: session.phone, webhookUrl: 'https://x/functions/v1/sanduba-whatsapp?token=segredo', ...(session.deaf === undefined ? {} : { webhook_config: session.deaf ? null : { events: { 'messages.received': { webhookUrl: 'https://x/functions/v1/sanduba-whatsapp?token=segredo' } } } }) } });
   });
   await import(/* @vite-ignore */ resolve(__dirname, '../../../supabase/functions/sanduba-whatsapp/index.ts'));
   lines = await import(/* @vite-ignore */ resolve(__dirname, '../../../supabase/functions/sanduba-whatsapp/lines.ts'));
@@ -327,6 +329,18 @@ describe('painel: um cadastro não mexe no outro', () => {
       await panel({ action: 'connect', line: 1 });
       expect(calls.some((c) => c === `POST /sessions/${S1}/restart`)).toBe(false);
     } finally { vi.useRealTimers(); }
+  });
+
+  it('celular ligado pelo painel da D-API: o recebimento das mensagens liga sozinho, só no número surdo', async () => {
+    dapi[S2].deaf = true;
+    expect((await panel({ action: 'status' })).lines[1].connected).toBe(true);
+    expect(dapi[S2].deaf).toBe(false);
+    expect(calls.filter((c) => c.includes('webhook-config'))).toEqual([`POST /sessions/${S2}/webhook-config`]);
+    await panel({ action: 'status' });
+    expect(calls.filter((c) => c.includes('webhook-config'))).toHaveLength(1);
+    dapi[S2].deaf = true;
+    expect(await panel({ action: 'test', line: 2 })).toEqual({ connected: true, repaired: true });
+    expect(await panel({ action: 'test', line: 2 })).toEqual({ connected: true, repaired: false });
   });
 
   it('a segunda sessão nunca é a da outra loja nem a principal', () => {

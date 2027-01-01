@@ -15,7 +15,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { corsHeadersFor } from '../_shared/cors.ts';
-import { connectedAccount, connectionState, connectQr, createSession, dapiWebhookUrl, getWebhook, logoutInstance, restartSession, sendText, setDapiStore, setWebhook } from '../_shared/dapi.ts';
+import { connectedAccount, connectionState, connectQr, createSession, dapiWebhookUrl, logoutInstance, restartSession, sendText, setDapiStore, setWebhook } from '../_shared/dapi.ts';
 import {
   buildGeminiRequest, HANDOFF_FALLBACK, isBotAllowedFor, MAX_BOT_REPLIES_PER_HOUR,
   parseDapiIncoming, parseGeminiResponse, phoneLookupValues, resolveBotSettings, type StoredMessage,
@@ -329,6 +329,20 @@ async function handleMessage(db: Db, payload: unknown, line: Line) {
   // Faxina ocasional: conversa guardada por 30 dias
   if (Math.random() < 0.02) await db.from('whatsapp_bot_messages').delete().lt('created_at', new Date(Date.now() - 30 * DAY_MS).toISOString());
 }
+/** Liga o recebimento das mensagens do número neste sistema. */
+async function listenHere(line: Line) {
+  const result = await setWebhook(dapiWebhookUrl(), sessionOf(line));
+  console.log(`[sanduba-whatsapp] recebimento do número ${line} religado: ${result.config}`);
+  if (result.config >= 300) throw new Error(`A D-API não aceitou ligar o recebimento das mensagens (código ${result.config}).`);
+}
+/** Conectado, mas sem mandar as mensagens para cá: liga sozinho, no máximo uma vez a cada 5 minutos. */
+async function healListening(db: Db, line: Line) {
+  const action = `WHATSAPP_RECEBIMENTO_RELIGADO_${line}`;
+  const { data: recent } = await db.from('audit_logs').select('id').eq('action', action).gte('created_at', new Date(Date.now() - 5 * 60_000).toISOString()).limit(1);
+  if (recent?.length) return;
+  await audit(db, action, { session: sessionOf(line) });
+  await listenHere(line).catch((err) => console.error(`[sanduba-whatsapp] ${messageOf(err)}`));
+}
 async function handleEvent(db: Db, payload: any, line: Line) {
   const event = String(payload?.event ?? '');
   if (event === 'connection.status') {
@@ -406,8 +420,8 @@ async function panel(db: Db, req: Request, json: (body: unknown, status?: number
     const session = sessionOf(line);
     const state = await connectionState(session);
     if (!state.connected) return json({ connected: false, repaired: false });
-    const ours = JSON.stringify(await getWebhook(session)).includes('/sanduba-whatsapp');
-    if (!ours) await setWebhook(dapiWebhookUrl(), session);
+    const ours = (await connectedAccount(session)).listening === true;
+    if (!ours) await listenHere(line);
     return json({ connected: true, repaired: !ours });
   }
   if (action === 'send') {
@@ -434,9 +448,11 @@ async function panel(db: Db, req: Request, json: (body: unknown, status?: number
     if (!session) return { ...base, connected: false, state: 'none' };
     const state = await connectionState(session);
     if (!state.connected) return { ...base, ...state };
-    const account = await connectedAccount(session);
+    const { listening, ...account } = await connectedAccount(session);
     const note = await saveAccount(db, n, account, rows);
-    return note ? { ...base, connected: false, state: 'close', number: null, note } : { ...base, ...state, ...account, in_use: true, note: null };
+    if (note) return { ...base, connected: false, state: 'close', number: null, note };
+    if (listening === false) await healListening(db, n);
+    return { ...base, ...state, ...account, in_use: true, note: null };
   }));
   // Os campos soltos são do número principal (site antigo ainda aberto)
   return json({ ...states[0], lines: states });

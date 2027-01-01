@@ -93,15 +93,25 @@ export async function connectionState(sessionId?: string): Promise<{ connected: 
   }
 }
 
-/** Número e nome ligados à sessão (informativo, nunca lança erro). */
-export async function connectedAccount(sessionId?: string): Promise<{ number: string | null; profileName: string | null }> {
+/**
+ * As mensagens desta sessão vêm para a nossa função? Vale a configuração de eventos; o campo webhookUrl solto é antigo
+ * e a D-API não o usa no envio. Sessão ligada direto no painel da D-API nasce sem isso e o robô fica surdo.
+ */
+// deno-lint-ignore no-explicit-any
+function listens(session: any): boolean {
+  const key = ['webhookConfig', 'webhook_config'].find((k) => session && k in session);
+  return JSON.stringify((key ? session[key] : session) ?? '').includes(`/${store.webhook}`);
+}
+
+/** Número e nome ligados à sessão, e se as mensagens chegam aqui (null = não deu para saber). Nunca lança erro. */
+export async function connectedAccount(sessionId?: string): Promise<{ number: string | null; profileName: string | null; listening?: boolean | null }> {
   try {
     const { sid } = config(sessionId);
     const r = await call(sessionId, `/sessions/${sid}`, {}, 10000);
     const b = r.body?.session ?? r.body?.data ?? r.body ?? {};
     const raw = String(b.phone ?? b.phoneNumber ?? b.jid ?? b.me?.id ?? b.wid ?? '');
     const number = raw ? raw.split('@')[0].split(':')[0].replace(/\D/g, '') || null : null;
-    return { number, profileName: b.name ?? b.pushName ?? b.profileName ?? b.me?.name ?? null };
+    return { number, profileName: b.name ?? b.pushName ?? b.profileName ?? b.me?.name ?? null, listening: r.ok ? listens(b) : null };
   } catch {
     return { number: null, profileName: null };
   }
