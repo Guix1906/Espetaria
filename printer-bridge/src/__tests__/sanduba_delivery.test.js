@@ -53,7 +53,7 @@ describe('cupom do cliente no Sanduba (modelo aprovado em 23/12)', () => {
 
   it('dinheiro: mostra quanto cobrar e o troco', () => {
     const t = text(summary({ payment_method: 'DINHEIRO', paid_at: null, cash_change_for: 50 }));
-    expect(t).toContain('COBRAR R$ 44,00');
+    expect(t).toMatch(/^ COBRAR +R\$ 44,00$/m);
     expect(t).toMatch(/Troco para +R\$ 50,00\nLEVAR DE TROCO +R\$ 6,00\n/);
     expect(t).not.toContain('NÃO COBRAR');
   });
@@ -179,7 +179,7 @@ describe('peças do cupom do Sanduba', () => {
       const receipt = buildTicket(job, { ...sanduba, paperColumns: 32 });
       const t = receipt.toText();
       expect(widest(receipt)).toBeLessThanOrEqual(384);
-      if (job.kind !== 'ORDER') expect(t).toMatch(/JÁ PAGO - NÃO COBRAR|COBRAR R\$ 1180,00/);
+      if (job.kind !== 'ORDER') expect(t).toMatch(/JÁ PAGO - NÃO COBRAR|COBRAR +R\$ 1180,00/);
     }
   });
 

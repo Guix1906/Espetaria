@@ -32,10 +32,10 @@ describe('cupom com a marca do Sanduba', () => {
     const withBrand = buildTicket(bill, { ...sanduba, templates: null });
     expect(hasImage(withBrand.toBuffer())).toBe(true);
     expect(withBrand.toText()).toContain('CONTA DA MESA 3');
-    expect(withBrand.toText()).toContain('TOTAL R$ 30,00');
+    expect(withBrand.toText()).toMatch(/^ TOTAL +R\$ 30,00$/m);
     const partial = buildTicket({ ...bill, items: [{ name: 'Texas (+ Bacon, 2x Ovo)', quantity: 2, unit_price: 40 }], payload: { total: 80, paid: 30, people_count: 2 } }, { ...sanduba, templates: null }).toText();
     expect(partial).toMatch(/\+ Bacon\n +\+ 2x Ovo\n +40,00 cada/);
-    expect(partial).toContain('FALTA PAGAR R$ 50,00');
+    expect(partial).toMatch(/^ FALTA PAGAR +R\$ 50,00$/m);
     expect(partial).not.toContain('pessoas');
 
     const sabor = loadConfig({ RESTAURANT_NAME: 'Espetaria Sabor da Carne' });

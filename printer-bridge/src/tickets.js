@@ -284,6 +284,8 @@ export function hasDrink(job) {
  * número e hora, quem pediu, itens, valores.
  */
 const strip = (r, text) => r.banner(text, { size: 1 });
+/** Faixa preta com valor: o nome à esquerda e o valor na mesma coluna dos preços (pedido do dono, 01/01). */
+const stripValue = (r, label, value) => r.invert().bold().pair(` ${label}`, value).bold(false).invert(false);
 /**
  * Faixa do topo em tamanho médio, para quem enxerga mal (pedido do dono, 30/12: "nem tão grande, nem pequeno"). O tamanho 5
  * tem a altura exata de uma linha da impressora (34 pontos), e a linha vazia antes separa da logo: não encosta em nada.
@@ -505,7 +507,9 @@ export function brandedCustomerTicket(r, job, config) {
   }
   if (d.paid_at) strip(r, 'JÁ PAGO - NÃO COBRAR');
   // PIX ainda sem confirmação não diz que está pago nem manda cobrar (pedido do dono, 03/11)
-  else if (method && method !== 'PIX') strip(r, d.total != null ? `COBRAR ${brl(d.total)}` : 'COBRAR NA ENTREGA');
+  else if (method && method !== 'PIX') {
+    if (d.total != null) stripValue(r, 'COBRAR', brl(d.total)); else strip(r, 'COBRAR NA ENTREGA');
+  }
   if (!pickup && d.address_street) {
     r.feed(1).align('center').qr(mapsUrl(d, config.city));
     say(r, 'Aponte a câmera para abrir o mapa');
@@ -539,7 +543,7 @@ export function brandedBillTicket(r, job, config) {
   if (num(o.service_fee) > 0) r.pair('Taxa de serviço', brl(o.service_fee));
   if (num(o.discount) > 0) r.pair('Desconto', `- ${brl(o.discount)}`);
   if (paid > 0) r.pair('Total', brl(o.total)).pair('Já pago', brl(paid));
-  strip(r, paid > 0 ? `FALTA PAGAR ${brl(left)}` : `TOTAL ${brl(o.total)}`);
+  stripValue(r, paid > 0 ? 'FALTA PAGAR' : 'TOTAL', brl(paid > 0 ? left : o.total));
   const people = num(o.people_count);
   // Com parte já paga não dá para saber quem falta: só o valor que resta
   if (people > 1 && !paid) r.bold().pair(`Dividido por ${people} pessoas`, `${brl(left / people)} cada`).bold(false);
