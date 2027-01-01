@@ -17,6 +17,8 @@ import { SectionTabs } from '../../components/ui/SectionTabs';
 import { BRAND } from '../../lib/brand';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { EXTRAS_FILTER, MenuPricesPanel } from './MenuPricesPanel';
+import { productsNow, useSaveFlavors } from './FlavorPicker';
+import { isComboDrink, syncCombos } from './flavorStock';
 import { FlavorStockPanel } from './FlavorStockPanel';
 import { ProductQuickList } from './ProductQuickList';
 
@@ -58,6 +60,10 @@ export const ProductCatalogManageView: React.FC = () => {
   const { currentShift } = useShiftStore();
   const isShiftOpen = currentShift?.status === 'ABERTO';
   const confirm = useConfirm();
+  const saveFlavors = useSaveFlavors();
+  /** Sanduba: o combo só oferece a bebida que está ativa em Produtos (suco pausado saía da lista, mas ficava no combo). */
+  const followDrinks = () => { if (BRAND.id === 'pontox') saveFlavors(syncCombos(productsNow())); };
+  const toggleActive = (id: string) => { toggleProductActive(id); followDrinks(); };
 
   const [searchTerm, setSearchTerm] = useState('');
   const [visible, setVisible] = useState(30);
@@ -91,7 +97,7 @@ export const ProductCatalogManageView: React.FC = () => {
 
   const handleDelete = async (product: Product) => {
     const confirmed = await confirm({ title: 'Excluir produto', message: `Excluir "${product.name}" do cardápio? Para tirar só por hoje, use "Pausar".`, confirmText: 'Excluir', variant: 'danger' });
-    if (confirmed) deleteProduct(product.id);
+    if (confirmed) { deleteProduct(product.id); followDrinks(); }
   };
 
   const handleReset = async () => {
@@ -181,8 +187,8 @@ export const ProductCatalogManageView: React.FC = () => {
       </div>}
 
       {showQuick ? (
-        <ProductQuickList products={products} categories={categories} onEdit={handleEdit} onToggle={toggleProductActive} onCreate={handleCreateNew}
-          menu={(product, onFlavors) => <MoreMenu product={product} onFlavors={onFlavors} onEdit={() => handleEdit(product)} onToggle={() => toggleProductActive(product.id)} onDelete={() => void handleDelete(product)} />} />
+        <ProductQuickList products={products} categories={categories} onEdit={handleEdit} onToggle={toggleActive} onCreate={handleCreateNew}
+          menu={(product, onFlavors) => <MoreMenu product={product} onFlavors={onFlavors} onEdit={() => handleEdit(product)} onToggle={() => toggleActive(product.id)} onDelete={() => void handleDelete(product)} />} />
       ) : showFlavors ? (
         <FlavorStockPanel search={searchTerm} />
       ) : showPrices ? (
@@ -241,7 +247,7 @@ export const ProductCatalogManageView: React.FC = () => {
                   <div className="flex items-center justify-end gap-1">
                     {/* Editar à vista; pausar, reativar e excluir ficam no menu "..." */}
                     <button type="button" onClick={() => handleEdit(product)} className="btn-secondary hidden min-h-[40px] md:inline-flex">Editar</button>
-                    <MoreMenu product={product} onEdit={() => handleEdit(product)} onToggle={() => toggleProductActive(product.id)} onDelete={() => void handleDelete(product)} />
+                    <MoreMenu product={product} onEdit={() => handleEdit(product)} onToggle={() => toggleActive(product.id)} onDelete={() => void handleDelete(product)} />
                   </div>
                 </li>
               );
@@ -251,7 +257,7 @@ export const ProductCatalogManageView: React.FC = () => {
         </div>
       )}
 
-      <ProductFormModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} productToEdit={productToEdit} />
+      <ProductFormModal isOpen={isModalOpen} onClose={() => { setIsModalOpen(false); if (!productToEdit || !isComboDrink(productToEdit)) followDrinks(); }} productToEdit={productToEdit} />
     </div>
   );
 };

@@ -31,7 +31,8 @@ export function TableOrderPage({ token }: { token: string }) {
   const [choosing, setChoosing] = useState<Product | null>(null);
   const [pizza, setPizza] = useState<Product | null>(null);
   const [flavored, setFlavored] = useState<Product | null>(null);
-  const juices = useSettingsStore((s) => s.settings.daily_juice_flavors) ?? [];
+  const dailyJuices = useSettingsStore((s) => s.settings.daily_juice_flavors);
+  const juices = BRAND.id === 'pontox' ? [] : dailyJuices ?? [];
   const pizzaSizes = useSettingsStore((s) => s.settings.pizza_sizes);
   const menuExtras = useSettingsStore((s) => s.settings.menu_extras);
   const [reviewing, setReviewing] = useState(false);

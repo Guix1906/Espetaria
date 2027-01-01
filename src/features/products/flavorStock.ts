@@ -43,9 +43,9 @@ function keep(p: P, on: string[]): FlavorUpdate {
 
 const apply = (products: P[], updates: FlavorUpdate[]): P[] => products.map((p) => { const u = updates.find((x) => x.id === p.id); return u ? { ...p, ...u } : p; });
 
-/** As bebidas dos combos acompanham: "Suco de Goiaba" segue a goiaba, "Refrigerante Mini" segue o produto. */
+/** As bebidas dos combos acompanham: "Suco de Goiaba" segue a goiaba, "Refrigerante Mini" segue o produto. Pausado ou excluído em Produtos = não oferece. */
 function followCombos(products: P[]): { updates: FlavorUpdate[]; stuck: string[] } {
-  const drinks = products.filter((p) => p.active && !isComboDrink(p));
+  const drinks = products.filter((p) => !isComboDrink(p));
   const exists = (option: string): boolean | null => {
     const juice = option.match(/^suco de (.+)$/i)?.[1];
     if (juice) {
@@ -53,10 +53,10 @@ function followCombos(products: P[]): { updates: FlavorUpdate[]; stuck: string[]
       // O suco do combo é um copo: se só a jarra ainda tem a fruta, o combo não promete
       const glass = all.filter((p) => !/jarra/i.test(p.name));
       const sellers = glass.length ? glass : all;
-      return sellers.length ? sellers.some((p) => isFlavorOn(p, juice)) : null;
+      return sellers.some((p) => p.active && isFlavorOn(p, juice));
     }
     const product = drinks.find((p) => same(p.name, option));
-    return product ? product.available : null;
+    return product ? product.active && product.available : null;
   };
   const updates: FlavorUpdate[] = [];
   const stuck: string[] = [];
@@ -77,6 +77,9 @@ function settle(products: P[], updates: FlavorUpdate[]): FlavorChange {
   const combos = followCombos(apply(products, updates));
   return { updates: [...updates, ...combos.updates], stuck: combos.stuck };
 }
+
+/** Pausou, voltou, excluiu ou editou um produto: só acerta as bebidas dos combos. */
+export const syncCombos = (products: P[]): FlavorChange => settle(products, []);
 
 /** Liga ou desliga um sabor de um produto. */
 export function toggleFlavor(products: P[], id: string, flavor: string, on: boolean): FlavorChange {

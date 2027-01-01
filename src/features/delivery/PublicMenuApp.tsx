@@ -61,6 +61,7 @@ const SANDUBA = BRAND.id === 'pontox';
 type OrderMode = 'DELIVERY' | 'DINE_IN' | 'PICKUP';
 const MODE_OPTIONS: { id: OrderMode; label: string }[] = [{ id: 'DELIVERY', label: 'Entrega' }, { id: 'DINE_IN', label: 'Consumir no local' }, { id: 'PICKUP', label: 'Retirada no local' }];
 type Step = 'menu' | 'cart' | 'delivery' | 'payment' | 'review' | 'checkout' | 'sent';
+const NO_FLAVORS: string[] = [];
 const TOP_DRINKS = ['refrigerante lata', 'água mineral sem gás', 'refrigerante 1l', 'água mineral com gás', 'long neck', 'suco de maracujá'];
 export const DONENESS:{ id: MeatDoneness; label: string }[] = [
   { id: 'MAL_PASSADA', label: 'Mal passada' },
@@ -619,7 +620,8 @@ export function PublicMenuApp() {
     }
     return null;
   };
-  const juiceFlavors = settings.daily_juice_flavors ?? [];
+  // Sanduba: sabor só o que está ativo em Produtos. A lista "sucos do dia" é da outra loja e aqui nem tem tela para editar
+  const juiceFlavors = SANDUBA ? NO_FLAVORS : settings.daily_juice_flavors ?? NO_FLAVORS;
   const sizesOf = (p: Product) => pizzaSizesFor(p, categories, settings.pizza_sizes);
   const onPlus = (p: Product) => {
     setMenuError(null);

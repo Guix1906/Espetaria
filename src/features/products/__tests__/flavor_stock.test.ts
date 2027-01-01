@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { menuFlavors, productFlavors } from '../../../lib/productAvailability';
-import { addFlavor, allFlavors, flavorGroups, flavorProblem, goneFlavor, isFlavorOn, isJuiceOn, removeFlavor, stillSelling, toggleFlavor, toggleJuice, toggleProduct, type FlavorChange } from '../flavorStock';
+import { addFlavor, allFlavors, flavorGroups, flavorProblem, goneFlavor, isFlavorOn, isJuiceOn, removeFlavor, stillSelling, syncCombos, toggleFlavor, toggleJuice, toggleProduct, type FlavorChange } from '../flavorStock';
 
 const p = (id: string, name: string, description: string | null, extra = {}) => ({ id, name, description, available: true, active: true, tracks_stock: false, flavor_list: null as string[] | null, ...extra });
 const menu = () => [
@@ -87,6 +87,19 @@ describe('sabores em falta', () => {
     const jarra = run(menu(), toggleFlavor(menu(), 'jarra', 'Goiaba', false));
     expect(get(jarra, 'combo').description).toBe(get(menu(), 'combo').description);
     expect(stillSelling(menu(), 'lata', 'Coca-Cola')).toEqual([]);
+  });
+
+  it('suco ou refrigerante pausado ou excluído em Produtos sai dos combos e volta junto', () => {
+    const set = (list: Menu, id: string, active: boolean) => { const next = list.map((x) => (x.id === id ? { ...x, active } : x)); return run(next, syncCombos(next)); };
+    expect(syncCombos(menu()).updates).toEqual([]);
+    let m = set(menu(), 'copo', false);
+    expect(menuFlavors(get(m, 'combo'), [])).toEqual(['Refrigerante Mini']);
+    m = set(m, 'copo', true);
+    expect(get(m, 'combo').description).toBe(get(menu(), 'combo').description);
+    expect(menuFlavors(get(set(m, 'mini', false), 'combo'), [])).toEqual(['Suco de Goiaba', 'Suco de Caju']);
+    const gone = menu().filter((x) => x.id !== 'copo');
+    // Sem o copo, só a jarra de goiaba ativa segura o suco de goiaba
+    expect(menuFlavors(get(run(gone, syncCombos(gone)), 'combo'), [])).toEqual(['Refrigerante Mini', 'Suco de Goiaba']);
   });
 
   it('bebida sem sabor nenhum ganha o primeiro', () => {

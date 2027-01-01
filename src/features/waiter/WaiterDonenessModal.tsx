@@ -87,7 +87,7 @@ function DonenessForm({ product: given, onClose, onConfirm, maxQuantity, initial
   useEffect(() => { if (riceMissing) void useSettingsStore.getState().loadRemoteSettings(); }, [riceMissing]);
   // Sabores vêm só das Configurações do dia: sem cadastro, o grupo não aparece
   const flavors = productFlavors(product.description);
-  const choices = flavors.length ? flavors : isRiceOrCombo && riceOptions.length ? (isCombo ? [...riceOptions, NO_RICE] : riceOptions) : isJuice ? settings.daily_juice_flavors ?? [] : [];
+  const choices = flavors.length ? flavors : isRiceOrCombo && riceOptions.length ? (isCombo ? [...riceOptions, NO_RICE] : riceOptions) : isJuice && BRAND.id !== 'pontox' ? settings.daily_juice_flavors ?? [] : [];
   // Completo nunca sai sem o arroz escolhido (nem quando a lista ainda não chegou)
   const choiceRequired = flavors.length > 0 || isCombo;
 
