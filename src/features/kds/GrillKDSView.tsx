@@ -15,7 +15,7 @@ import { useShiftStore } from '../../stores/useShiftStore';
 import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
 import type { MeatDoneness } from '../../types/enums';
-import { withAdditions } from '../orders/orderBoard';
+import { newestFirst, withAdditions } from '../orders/orderBoard';
 import { GrillExhaustModal } from './GrillExhaustModal';
 import { GrillLiveSummary } from './GrillLiveSummary';
 import { KDSElapsedTimer, LEVEL_STRIP, elapsedLevel, useNow } from './KDSElapsedTimer';
@@ -31,6 +31,8 @@ interface GrillTicket {
   title: string;
   subtitle: string;
   createdAt: string;
+  /** Último envio da mesa (Sanduba): é ele que põe o cartão no topo. */
+  latest?: string;
   people?: number;
   notes: string | null;
   items: { id: string; quantity: number; name: string; doneness: MeatDoneness | null; notes: string | null; addedAt?: string }[];
@@ -160,6 +162,7 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
     return [{
       ...first,
       key: `local-${tabId}`,
+      latest: sent[sent.length - 1]!.createdAt,
       subtitle: first.subtitle.split(' · ').slice(1).join(' · ') || 'Salão',
       notes: sent.map((t) => t.notes).filter(Boolean).join(' · ') || null,
       items: items.map((i) => ({ id: i.id, quantity: i.quantity, name: i.product_name, doneness: i.doneness, notes: i.notes, addedAt: i.addedAt })),
@@ -186,8 +189,8 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
       };
     });
 
-  // Mais antigo primeiro (ordem de chegada)
-  const tickets = [...localTickets, ...remoteTickets].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Sabor da Carne: mais antigo primeiro. Sanduba (01/01, pedido do dono): mais novo primeiro
+  const tickets = [...localTickets, ...remoteTickets].sort((a, b) => (isSanduba ? newestFirst(a.latest ?? a.createdAt, b.latest ?? b.createdAt) : a.createdAt.localeCompare(b.createdAt)));
   const skewerCount = tickets.reduce((sum, t) => sum + t.items.reduce((s, i) => s + i.quantity, 0), 0);
   const grillProducts = products.filter((p) => p.active && matchesSector(p.sector));
   const countExhausted = dailyPrepStock.filter((s) => s.is_exhausted || s.current_quantity <= 0).length;
@@ -235,7 +238,7 @@ export const GrillKDSView: React.FC<{ sectorFilter?: 'GRILL' | 'KITCHEN' | 'BAR'
         .flatMap((o) => o.items.map((i) => ({ ...i, status: 'IN_PREPARATION' as const })))]} />}
 
       {tickets.length === 0 ? (
-        <EmptyState title={activeSector === 'BAR' ? 'Nada pendente no bar' : isSanduba ? 'Nada em preparo na cozinha' : 'Nada na brasa agora'} description={isSanduba ? 'Assim que um pedido for lançado pelo garçom, ele aparece aqui em ordem de chegada.' : 'Assim que um pedido com espeto for enviado, ele aparece aqui e sai na impressora.'} icon={Sparkles} />
+        <EmptyState title={activeSector === 'BAR' ? 'Nada pendente no bar' : isSanduba ? 'Nada em preparo na cozinha' : 'Nada na brasa agora'} description={isSanduba ? 'Assim que um pedido for lançado pelo garçom, ele aparece aqui, com o mais novo em cima.' : 'Assim que um pedido com espeto for enviado, ele aparece aqui e sai na impressora.'} icon={Sparkles} />
       ) : (
         <ul className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Pedidos na brasa">
           {tickets.map((ticket) => {

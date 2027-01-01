@@ -20,7 +20,7 @@ const now2 = new Date(now - 60000).toISOString();
 const tab = (n: number, extra = {}) => ({ id: `tab-${n}`, table_id: `t-${n}`, status: 'OPEN', opened_at: at, customer_name: `Mesa ${n}`, ...extra }) as never;
 
 /** Mesa 1 com pedido na cozinha, mesa 2 já servida, mesa 3 aberta sem pedido. */
-function board(second = {}, more: { orders?: object[]; items?: object[]; first?: object } = {}) {
+function board(second = {}, more: { orders?: object[]; items?: object[]; first?: object; deliveries?: object[] } = {}) {
   useTableStore.setState({
     tables: [1, 2, 3].map((number) => ({ id: `t-${number}`, number, status: 'OCUPADA' })) as never,
     orders: [...[1, 2].map((n) => ({ id: `o-${n}`, order_number: n, tab_id: `tab-${n}`, created_at: at })), ...(more.orders ?? [])] as never,
@@ -32,7 +32,7 @@ function board(second = {}, more: { orders?: object[]; items?: object[]; first?:
   });
   // No servidor o zustand entrega o estado inicial: aponta para o atual
   Object.assign(useTableStore.getInitialState(), useTableStore.getState());
-  const html = renderToStaticMarkup(<FeedbackProvider><OrdersBoard now={now} openTabs={[tab(1, more.first), tab(2, second), tab(3)]} tabInfo={() => ({ ready: 0 })} activeDeliveries={[]} /></FeedbackProvider>);
+  const html = renderToStaticMarkup(<FeedbackProvider><OrdersBoard now={now} openTabs={[tab(1, more.first), tab(2, second), tab(3)]} tabInfo={() => ({ ready: 0 })} activeDeliveries={(more.deliveries ?? []) as never} /></FeedbackProvider>);
   const column = (name: string) => html.split('<section ').find((part) => part.startsWith(`aria-label="${name}"`)) ?? '';
   const mesas = (part: string) => [...part.matchAll(/Mesa 0?(\d)</g)].map((m) => Number(m[1]));
   return { production: column('Em produção'), tables: column('Mesas'), mesas: (part: string) => [...new Set(mesas(part))] };
@@ -61,6 +61,18 @@ describe('coluna Mesas do quadro', () => {
     expect(b.production.split('Pronto para servir').length - 1).toBe(1);
     expect(b.tables.split('<li ').length - 1).toBe(3);
     expect(b.tables).not.toMatch(/Esfirra|Batata|Suco/);
+  });
+
+  it('produção: no Sanduba o mais novo em cima e a mesa que pede de novo volta ao topo; na Sabor da Carne o mais antigo em cima', () => {
+    const delivery = (n: number, min: number) => ({ id: `d-${n}`, order_number: n, order_type: 'DELIVERY', status: 'PREPARING', customer_name: `Cliente ${n}`, address_street: 'Rua A', address_number: '1', payment_method: 'PIX', total: 10, items: [], created_at: new Date(now - min * 60000).toISOString() });
+    const deliveries = [delivery(71, 9), delivery(72, 3)];
+    const order = (html: string) => [...html.matchAll(/>(?:Pedido )?(#7[12]|Mesa 01)</g)].map((m) => m[1]);
+    brand.id = 'pontox';
+    expect(order(board({}, { deliveries }).production)).toEqual(['#72', 'Mesa 01', '#71']);
+    const again = { orders: [{ id: 'o-9', order_number: 9, tab_id: 'tab-1', created_at: now2 }], items: [{ id: 'i-9', order_id: 'o-9', product_name: 'Batata', quantity: 1, sector: 'KITCHEN', status: 'RECEIVED', created_at: now2 }] };
+    expect(order(board({}, { deliveries, ...again }).production)).toEqual(['Mesa 01', '#72', '#71']);
+    brand.id = 'sabor';
+    expect(order(board({}, { deliveries }).production)).toEqual(['#71', 'Mesa 01', '#72']);
   });
 
   it('acréscimo: segue a ordem de envio, marca só o primeiro item e ignora envio cancelado', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/brand', () => ({ BRAND: { id: 'pontox', name: 'Sanduba do Del' } }));
 
-const { createTapGuard, deadline, isReadyColumn, orderStage, sendLabel } = await import('../orderBoard');
+const { createTapGuard, deadline, isReadyColumn, newestFirst, orderStage, sendLabel } = await import('../orderBoard');
 const { isOnBoardProduction } = await import('../../../lib/productionStatus');
 
 describe('quadro de pedidos do Sanduba', () => {
@@ -42,6 +42,18 @@ describe('quadro de pedidos do Sanduba', () => {
     expect(allow({ id: 'a', status: 'READY' }, 10_000, ['b', 'c'])).toBe(true);
     for (const id of ['a', 'b', 'c']) expect(allow({ id, status: 'OUT_FOR_DELIVERY' }, 12_900)).toBe(false);
     expect(allow({ id: 'c', status: 'OUT_FOR_DELIVERY' }, 13_100)).toBe(true);
+  });
+
+  it('produção: o mais novo em cima, com horário do banco ou do aparelho', () => {
+    const times = ['2027-01-01T22:00:00.000Z', '2027-01-01T22:05:00+00:00', '2027-01-01T19:10:00-03:00'];
+    expect([...times].sort(newestFirst)).toEqual([times[2], times[1], times[0]]);
+  });
+
+  it('chegou pedido novo em cima: o toque desse instante não cai no cartão errado', () => {
+    const allow = createTapGuard();
+    allow.moved(10_000);
+    expect(allow({ id: 'a', status: 'PREPARING' }, 10_300)).toBe(false);
+    expect(allow({ id: 'a', status: 'PREPARING' }, 10_800)).toBe(true);
   });
 
   it('pedido sem pagamento confirmado não vai para a produção', () => {

@@ -148,12 +148,12 @@ function WhatsAppStatus({ messages, onRetry }: { messages: WhatsAppMessage[]; on
 import { useCancelDeliveryOrder } from './useCancelDeliveryOrder';
 import { useReprintDelivery } from '../orders/useReprintDelivery';
 import { isEditableOrder } from '../orders/staffOrder';
-import { useAdvanceDelivery } from './useAdvanceDelivery';
+import { useAdvanceDelivery, useNewOnTop } from './useAdvanceDelivery';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { BoardColumn } from '../orders/BoardColumn';
 import { NewOrderButton } from '../orders/NewOrderButton';
 import { DriverLinkButton } from '../courier/DriverLinkButton';
-import { byReadyTime, isReadyColumn, orderStage, sendLabel } from '../orders/orderBoard';
+import { byReadyTime, isReadyColumn, newestFirst, orderStage, sendLabel } from '../orders/orderBoard';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { KDSElapsedTimer, LEVEL_STRIP, useNow } from '../kds/KDSElapsedTimer';
 
@@ -435,6 +435,8 @@ export const DeliveryManagementView: React.FC = () => {
   const boardOrders = [...filteredOrders].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const inStage = (stage: string) => boardOrders.filter((o) => orderStage(o.status) === stage);
   const readyOrders = boardOrders.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
+  const productionOrders = BRAND.id === 'pontox' ? inStage('production').sort((a, b) => newestFirst(a.created_at, b.created_at)) : inStage('production');
+  useNewOnTop(productionOrders[0]?.created_at, BRAND.id === 'pontox');
   const finishAll = async () => {
     const out = inStage('out');
     const ok = await confirm({ title: 'Finalizar entregas', message: `Marcar como entregues os pedidos que já saíram: ${out.map((o) => `#${o.order_number}`).join(', ')}?`, confirmText: 'Finalizar' });
@@ -536,8 +538,8 @@ export const DeliveryManagementView: React.FC = () => {
 
       {filter === 'ALL_ACTIVE' ? (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={inStage('production').length} empty={ordersLoaded ? 'Nenhum pedido em produção.' : 'Carregando os pedidos...'}>
-            {inStage('production').map(renderCard)}
+          <BoardColumn title="Em produção" icon={ChefHat} tone="production" count={productionOrders.length} empty={ordersLoaded ? 'Nenhum pedido em produção.' : 'Carregando os pedidos...'}>
+            {productionOrders.map(renderCard)}
           </BoardColumn>
           <BoardColumn
             title="Prontos para entrega" icon={PackageCheck} tone="ready" count={readyOrders.length} empty="Os pedidos mandados pela produção aparecem aqui."

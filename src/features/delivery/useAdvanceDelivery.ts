@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { BRAND } from '../../lib/brand';
 import { isPickupOrder } from '../../lib/deliveryStatus';
@@ -8,6 +9,15 @@ import { createTapGuard } from '../orders/orderBoard';
 
 /** Uma trava só para o quadro todo: o cartão sai e o de baixo sobe para o mesmo lugar, então o segundo clique cairia nele. */
 export const allowTap = createTapGuard();
+
+/** Com o mais novo em cima, pedido que chega empurra os outros para baixo: o toque desse instante não vale. */
+export function useNewOnTop(newest: string | undefined, enabled: boolean) {
+  const seen = useRef(newest);
+  useLayoutEffect(() => {
+    if (enabled && newest && (!seen.current || Date.parse(newest) > Date.parse(seen.current))) allowTap.moved(Date.now());
+    seen.current = newest;
+  }, [newest, enabled]);
+}
 
 /** Leva o pedido para a próxima etapa. Na saída para entrega pergunta quem leva (no Sanduba sai direto, pedido do dono, 21/12). */
 export function useAdvanceDelivery() {
