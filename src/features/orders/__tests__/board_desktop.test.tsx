@@ -6,7 +6,7 @@ vi.mock('../../../lib/brand', async (original) => {
   return { ...mod, BRAND: { ...mod.BRAND, id: 'pontox' } };
 });
 // Tela de computador
-vi.mock('../cardRows', async (original) => ({ ...(await original<typeof import('../cardRows')>()), useMinWidth: () => true }));
+vi.mock('../useMinWidth', () => ({ useMinWidth: () => true }));
 
 const { FeedbackProvider } = await import('../../../components/ui/FeedbackProvider');
 const { useTableStore } = await import('../../../stores/useTableStore');
@@ -17,18 +17,21 @@ const ago = (min: number) => new Date(now - min * 60000).toISOString();
 
 describe('Visão geral do Sanduba no computador', () => {
   const delivery = (n: number, min: number, extra = {}) => ({ id: `d-${n}`, order_number: n, order_type: 'DELIVERY', status: 'PREPARING', customer_name: `Cliente ${n}`, address_street: 'Rua A', address_number: '1', payment_method: 'PIX', total: 10, items: [{ id: `i-${n}`, product_name: 'Texas', quantity: 1 }], created_at: ago(min), ...extra });
-  useTableStore.setState({ tables: [{ id: 't-3', number: 3, status: 'AGUARDANDO_CONTA' }, { id: 't-901', number: 901, status: 'OCUPADA' }] as never, orders: [], orderItems: [] });
+  useTableStore.setState({ tables: [{ id: 't-3', number: 3, status: 'AGUARDANDO_CONTA' }, { id: 't-5', number: 5, status: 'OCUPADA' }, { id: 't-901', number: 901, status: 'OCUPADA' }] as never, orders: [{ id: 'o-5', order_number: 5, tab_id: 'c', created_at: ago(5) }, { id: 'o-901', order_number: 6, tab_id: 'b', created_at: ago(4) }] as never, orderItems: ['o-5', 'o-901'].map((order_id) => ({ id: `i${order_id}`, order_id, product_name: 'Esfirra', quantity: 1, sector: 'KITCHEN', status: 'RECEIVED', created_at: ago(5) })) as never });
   Object.assign(useTableStore.getInitialState(), useTableStore.getState());
-  const tabs = [{ id: 'a', table_id: 't-3', status: 'OPEN', opened_at: ago(5), customer_name: null }, { id: 'b', table_id: 't-901', status: 'OPEN', opened_at: ago(5), customer_name: 'Fulana' }];
+  const tabs = [{ id: 'a', table_id: 't-3', status: 'OPEN', opened_at: ago(5), customer_name: null }, { id: 'b', table_id: 't-901', status: 'OPEN', opened_at: ago(5), customer_name: 'Fulana' }, { id: 'c', table_id: 't-5', status: 'OPEN', opened_at: ago(5), customer_name: null }];
   const html = renderToStaticMarkup(<FeedbackProvider><OrdersBoard now={now} openTabs={tabs as never} tabInfo={() => ({ ready: 0 })} activeDeliveries={[delivery(1, 2), delivery(2, 4), delivery(3, 300), delivery(4, 30, { status: 'READY', ready_at: ago(3) })] as never} /></FeedbackProvider>);
-  const column = (name: string) => html.split('<section ').find((part) => part.startsWith(`aria-label="${name}"`)) ?? '';
+  const sections = (name: string) => html.split('<section ').filter((part) => part.startsWith(`aria-label="${name}"`));
+  const column = (name: string) => sections(name).at(-1) ?? '';
 
-  it('produção em duas fileiras, sem repetir pedido, e o aviso de atraso no cabeçalho', () => {
-    const production = column('Em produção');
-    expect(production.split('<ul').length - 1).toBe(2);
-    expect([...production.matchAll(/>(#\d)</g)].map((m) => m[1]).sort()).toEqual(['#1', '#2', '#3']);
-    expect(production).toContain('1 atrasado');
-    expect(production.split('data-late=').length - 1).toBe(1);
+  it('produção: cardápio (com o consumo no local) de um lado, mesas do outro, o mais novo em cima', () => {
+    expect(column('Em produção')).toContain('1 atrasado');
+    const menu = column('Cardápio');
+    const tables = sections('Mesas')[0]!;
+    const titles = (part: string) => [...part.matchAll(/text-ink">(#\d|Mesa \d+|Consumo local[^<]*)</g)].map((m) => m[1]!.slice(0, 13));
+    expect(titles(menu)).toEqual(['#1', '#2', 'Consumo local', '#3']);
+    expect(titles(tables)).toEqual(['Mesa 05']);
+    expect(menu.split('data-late=').length - 1).toBe(1);
   });
 
   it('os botões de entrega ficam dentro do cabeçalho, uma vez só', () => {

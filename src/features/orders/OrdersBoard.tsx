@@ -1,5 +1,5 @@
 import { ArrowRight, Bike, CheckCheck, ChefHat, ChevronRight, Clock3, MapPin, MessageSquareText, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { StatusTag } from '../../components/ui/StatusTag';
@@ -25,7 +25,7 @@ import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
 import { useLineNumbers } from './useLineNumbers';
-import { cardLines, splitRows, useMinWidth } from './cardRows';
+import { useMinWidth } from './useMinWidth';
 import { DeliveryOrderDialog } from './DeliveryOrderDialog';
 import { byReadyTime, byTableNeed, clientNotice, deadline, isReadyColumn, newestFirst, nextStep, orderFlags, orderStage, readyWait, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
 
@@ -208,9 +208,9 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const sanduba = BRAND.id === 'pontox';
   const board = useFillHeight(sanduba);
   const columnHeight = board.style ? 'lg:h-full' : HEIGHT;
-  // Sanduba no computador (02/01, prévia aprovada pelo dono): mesas em quadradinhos e, com largura, produção em duas fileiras
+  // Sanduba no computador (02/01, prévia aprovada pelo dono): mesas em quadradinhos e, com largura, produção dividida: pedidos do cardápio de um lado, mesas do outro
   const desktop = useMinWidth(1024) && sanduba;
-  const productionRows = useMinWidth(1280) && sanduba ? 2 : 1;
+  const splitProduction = useMinWidth(1280) && sanduba;
   const openTabIds = new Set(openTabs.map((t) => t.id));
   const { names, me } = useStaffNameMap(sanduba ? [...openTabs.map((t) => t.payment_received_by), ...orders.filter((o) => openTabIds.has(o.tab_id)).map((o) => o.created_by)] : []);
   const loaded = useDeliveryStore((s) => s.ordersLoaded);
@@ -292,9 +292,14 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
   const needOf = (r: (typeof tabRows)[number]): TableNeed => (isTabInClosing(r.tab) ? 'received' : r.table?.status === 'AGUARDANDO_CONTA' ? 'bill' : tabInfo(r.tab).ready > 0 ? 'ready' : r.pending.length ? 'preparing' : 'none');
   const summaryRows = sanduba ? tabRows.map((row) => ({ row, need: needOf(row), number: row.table?.number ?? 0 })).sort(byTableNeed) : [];
   const production = [
-    ...inStage('production').map((order) => ({ since: order.created_at, latest: order.created_at, limit: etaMaxMinutes(settings, isPickupOrder(order)), lines: cardLines({ items: order.items, delivery: true }), card: () => orderCard(order, 'production') })),
-    ...tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, latest: row.waitingOrders.map((o) => o.created_at).sort(newestFirst)[0] ?? row.since, limit: etaMaxMinutes(settings, true), lines: cardLines({ items: row.pending, delivery: false }), card: () => (sanduba ? tableTicket(row) : tabCard(row, 'production')) })),
+    ...inStage('production').map((order) => ({ since: order.created_at, latest: order.created_at, limit: etaMaxMinutes(settings, isPickupOrder(order)), table: false, card: () => orderCard(order, 'production') })),
+    ...tabRows.filter((r) => r.stage === 'production').map((row) => ({ since: row.since, latest: row.waitingOrders.map((o) => o.created_at).sort(newestFirst)[0] ?? row.since, limit: etaMaxMinutes(settings, true), table: !isLocalTable(row.table), card: () => (sanduba ? tableTicket(row) : tabCard(row, 'production')) })),
   ].sort((a, b) => (sanduba ? newestFirst(a.latest, b.latest) : a.since.localeCompare(b.since)));
+  // O consumo no local vem do cardápio e não ocupa mesa do salão: fica no lado do cardápio
+  const productionSide = (title: string, table: boolean, empty: string) => {
+    const cards = production.filter((p) => p.table === table);
+    return { title, count: cards.length, empty, cards: cards.map((p) => p.card()) };
+  };
   useNewOnTop(production[0]?.latest, sanduba);
   // O mais novo fica em cima, então o atrasado pode estar lá embaixo: o aviso do cabeçalho leva até ele
   const late = desktop ? production.filter((p) => deadline(p.since, p.limit, now).level === 'late').length : 0;
@@ -467,10 +472,10 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
       </div>
       {openedOrder && <DeliveryOrderDialog order={openedOrder} onClose={() => setOpened(null)} onDelivery={goDelivery(openedOrder)} />}
       <div ref={board.ref} style={board.style} className={`grid grid-cols-1 ${sanduba ? 'gap-2.5 lg:!mt-0 lg:gap-2 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,0.75fr)] xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1.1fr)_minmax(0,0.72fr)]' : 'gap-3 lg:grid-cols-3'}`}>
-        <BoardColumn dense={sanduba} height={columnHeight} title="Em produção" icon={ChefHat} tone="production" rows={productionRows} action={late > 0 && <button type="button" onClick={showLate} title="Mostrar o pedido mais atrasado" className="!min-h-[28px] shrink-0 whitespace-nowrap rounded-md bg-white px-2.5 text-[15px] font-bold text-rose-700 hover:bg-rose-50">{late === 1 ? '1 atrasado' : `${late} atrasados`}</button>} bar={sanduba && awaiting.length > 0 && (
+        <BoardColumn dense={sanduba} height={columnHeight} title="Em produção" icon={ChefHat} tone="production" sides={splitProduction ? [productionSide('Cardápio', false, 'Nenhum pedido do cardápio agora.'), productionSide('Mesas', true, 'Nenhuma mesa esperando preparo.')] : undefined} action={late > 0 && <button type="button" onClick={showLate} title="Mostrar o pedido mais atrasado" className="!min-h-[28px] shrink-0 whitespace-nowrap rounded-md bg-white px-2.5 text-[15px] font-bold text-rose-700 hover:bg-rose-50">{late === 1 ? '1 atrasado' : `${late} atrasados`}</button>} bar={sanduba && awaiting.length > 0 && (
           <button type="button" onClick={go ? () => go('delivery') : undefined} className="mx-2 mt-2 !min-h-[32px] shrink-0 rounded-md bg-amber-100 px-3 text-left text-sm font-bold text-amber-900">{awaiting.length} aguardando pagamento: {awaiting.map((o) => `#${o.order_number}`).join(', ')}</button>
         )} count={production.length} empty={term ? 'Nada encontrado aqui.' : loaded ? 'Nenhum pedido em produção. Os novos aparecem aqui sozinhos.' : 'Carregando os pedidos...'}>
-          {productionRows > 1 ? splitRows(production, productionRows).map((row, i) => <Fragment key={i}>{row.map((p) => p.card())}</Fragment>) : production.map((p) => p.card())}
+          {!splitProduction && production.map((p) => p.card())}
         </BoardColumn>
         <BoardColumn dense={sanduba} height={columnHeight} title="Prontos para entrega" icon={PackageCheck} tone="ready" shortTitle={sanduba ? 'Prontos' : undefined} action={desktop && readyBar} bar={!desktop && readyBar} count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
           {ready.map((o) => orderCard(o, 'ready'))}
