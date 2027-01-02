@@ -245,7 +245,15 @@ html:has(.waiter-shell) { overflow: hidden; scrollbar-gutter: auto; overscroll-b
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgb(var(--color-line-strong)); border: 2px solid rgb(var(--color-canvas)); border-radius: 2px; }
-
+/* Colunas do quadro do Sanduba (01/01, pedido do dono): barra grossa, na cor da coluna, para clicar e arrastar com o mouse.
+   scrollbar-width e scrollbar-color precisam ficar em auto, senão o navegador ignora o tamanho daqui. */
+@media (pointer: fine) {
+  html[data-brand='pontox'] .board-scroll { scrollbar-width: auto; scrollbar-color: auto; }
+  html[data-brand='pontox'] .board-scroll::-webkit-scrollbar { width: 18px; }
+  html[data-brand='pontox'] .board-scroll::-webkit-scrollbar-track { background: rgb(0 0 0 / .08); }
+  html[data-brand='pontox'] .board-scroll::-webkit-scrollbar-thumb { min-height: 64px; background: var(--board-bar); background-clip: padding-box; border: 3px solid transparent; border-radius: 9px; }
+  html[data-brand='pontox'] .board-scroll::-webkit-scrollbar-thumb:hover { border-width: 1px; }
+}
 
 .app-shell :is(input:not([type='checkbox']):not([type='radio']), select, textarea),
 .dialog-root :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
