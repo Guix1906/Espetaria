@@ -18,6 +18,9 @@ describe('situação de cada operação', () => {
     expect(op({ status: 'CANCELLED', updated_by: 'PIX_AUTOMATICO' })).toMatchObject({ status: 'EXPIRED', online: true });
     expect(op({ status: 'CANCELLED', cancel_reason: 'Desistiu' })).toMatchObject({ status: 'CANCELLED', detail: 'Desistiu' });
     expect(op({ status: 'CANCELLED', paid_at: '2026-12-27T22:31:00Z', pix_provider_id: '9' }).status).toBe('REFUND_DUE');
+    // Cancelado depois de 1 hora do pagamento: a loja não devolve (regra do dono, 01/01)
+    expect(op({ status: 'CANCELLED', paid_at: '2026-12-27T22:31:00Z', cancelled_at: '2026-12-27T23:31:00Z', pix_provider_id: '9' }).status).toBe('KEPT');
+    expect(op({ status: 'CANCELLED', paid_at: '2026-12-27T22:31:00Z', cancelled_at: '2026-12-27T23:30:59Z', pix_provider_id: '9' }).status).toBe('REFUND_DUE');
     // Dinheiro anulado no Financeiro não tem o que devolver no Mercado Pago
     expect(op({ status: 'CANCELLED', paid_at: '2026-12-27T22:31:00Z', payment_method: 'DINHEIRO' }).status).toBe('CANCELLED');
     expect(op({ status: 'CANCELLED', pix_provider_id: '9' }, { refunded: true }).status).toBe('REFUNDED');

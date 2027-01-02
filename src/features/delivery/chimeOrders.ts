@@ -11,6 +11,14 @@ type ChimeOrder = Pick<DeliveryOrder, 'id' | 'status' | 'notes'> & { source?: st
 export const isNewForStore = (o: ChimeOrder) => ['PENDING', 'CONFIRMED', 'PREPARING'].includes(o.status) && o.source !== 'PAINEL' && !isDineInOrder(o);
 export const ringingOrders = <T extends ChimeOrder>(orders: T[], seen: ReadonlySet<string>): T[] => orders.filter((o) => isNewForStore(o) && !seen.has(o.id));
 
+/** Pedidos que estavam em preparo nesta tela e o próprio cliente cancelou (064). `before`: cada um na leitura anterior. */
+export const cancelledByCustomer = <T extends Pick<DeliveryOrder, 'id' | 'status' | 'cancel_reason'>>(orders: T[], before: Before): T[] =>
+  orders.filter((o) => o.status === 'CANCELLED' && o.cancel_reason === 'Cancelado pelo cliente' && before.has(o.id) && before.get(o.id)!.status !== 'CANCELLED');
+/** Cancelado que deixou de constar como pago: o Mercado Pago confirmou que o dinheiro voltou. */
+export const justRefunded = <T extends Pick<DeliveryOrder, 'id' | 'status' | 'paid_at'>>(orders: T[], before: Before): T[] =>
+  orders.filter((o) => o.status === 'CANCELLED' && !o.paid_at && !!before.get(o.id)?.paid);
+export type Before = ReadonlyMap<string, { status: string; paid: boolean }>;
+
 const KEY = 'ponto_pedidos_vistos';
 const LIMIT = 200;
 /** null = primeira vez neste aparelho: o que já está na tela não toca. */

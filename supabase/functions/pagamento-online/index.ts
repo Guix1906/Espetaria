@@ -7,6 +7,8 @@
 //
 //   POST ?action=create  { order_id }  -> PIX: QR Code · cartão: endereço da página do Mercado Pago
 //   POST ?action=check   { order_id }  -> consulta o pagamento (reserva se o aviso falhar)
+//   POST ?action=cancel  { order_id }  -> cliente desiste em até 1 hora: cancela e devolve o dinheiro (064)
+//   POST ?action=refund                -> devolve o que está na fila online_refunds (o banco chama; só ele põe na fila)
 //   POST ?action=status                -> equipe: a chave está funcionando?
 //   POST ?action=webhook&token=...     -> aviso do Mercado Pago
 //
@@ -15,7 +17,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 import { buildPaymentBody, parseWebhookPaymentId, type PixOrder } from '../pix-mercadopago/logic.ts';
-import { buildPreference, detailOfPayment, methodOf, type OnlinePayment, outcomeOf, payMinutes } from './logic.ts';
+import { buildPreference, detailOfPayment, MAX_REFUND_TRIES, methodOf, type OnlinePayment, outcomeOf, payMinutes, refundStep } from './logic.ts';
 
 const MP = 'https://api.mercadopago.com';
 const APP_URL = Deno.env.get('SANDUBA_APP_URL') || 'https://sandubadodel.pontopdv.tech';
@@ -143,6 +145,55 @@ async function check(db: Db, orderId: string) {
   return json({ status: after?.status, paid: !!after?.paid_at });
 }
 
+type Refund = { order_id: string; provider_id: string; amount: number; refund_id: string | null; attempts: number };
+type MpRefund = { id?: number | string; status?: string };
+
+/** Devolve um pedido da fila. Erro fica anotado e a próxima tentativa já está marcada pelo banco. */
+async function refundOne(db: Db, row: Refund): Promise<void> {
+  const patch = async (fields: Record<string, unknown>) => {
+    const { error } = await db.from('online_refunds').update(fields).eq('order_id', row.order_id).eq('status', 'PENDING');
+    if (error) throw new Error(error.message);
+  };
+  const finish = async () => {
+    const { error } = await db.rpc('register_online_refund', { p_order_id: row.order_id, p_provider_id: row.provider_id, p_kind: 'refunded' });
+    if (error) throw new Error(error.message);
+  };
+  try {
+    const path = `/v1/payments/${encodeURIComponent(row.provider_id)}`;
+    const inProcess = { 'X-Render-In-Process-Refunds': 'true' };
+    const payment = await mp<OnlinePayment>(path);
+    const asked = row.refund_id ? await mp<MpRefund>(`${path}/refunds/${encodeURIComponent(row.refund_id)}`, { headers: inProcess }) : null;
+    const step = refundStep(payment, row.order_id, asked?.status ?? null);
+    if (step === 'done') return await finish();
+    if (step === 'wait') return;
+    if (step === 'invalid') throw new Error(`Pagamento em situação que não permite devolver: ${payment.status}`);
+    // Sem valor no corpo = devolução total
+    const sent = await mp<MpRefund>(`${path}/refunds`, { method: 'POST', headers: { ...inProcess, 'X-Idempotency-Key': `devolver-${row.order_id}-${row.attempts}` }, body: '{}' });
+    if (sent.id != null) await patch({ refund_id: String(sent.id), last_error: null });
+    if (sent.status === 'approved') await finish();
+  } catch (err) {
+    console.error('[pagamento-online] devolução', row.order_id, err);
+    await patch({ last_error: String((err as Error).message ?? err).slice(0, 300), ...(row.attempts >= MAX_REFUND_TRIES ? { status: 'FAILED' } : {}) });
+  }
+}
+
+async function refundPending(db: Db, orderId: string | null): Promise<number> {
+  const { data, error } = await db.rpc('claim_online_refunds', { p_order_id: orderId });
+  if (error) throw new Error(error.message);
+  for (const row of (data ?? []) as Refund[]) await refundOne(db, row);
+  return (data ?? []).length;
+}
+
+/** O cliente desistiu: as regras (1 hora, ainda em preparo) são do banco. */
+async function cancel(db: Db, orderId: string) {
+  const { data, error } = await db.rpc('customer_cancel_paid_order', { p_order_id: orderId });
+  if (error) throw new Error(error.message);
+  if (!data?.ok) return json({ ok: false, message: data?.message ?? 'Não foi possível cancelar.' });
+  // Já cancelou: se a devolução falhar agora, a fila tenta de novo sozinha
+  await refundPending(db, orderId).catch((err) => console.error('[pagamento-online] devolução na hora', orderId, err));
+  return json({ ok: true });
+}
+
 async function status(db: Db, req: Request) {
   const { data } = await db.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, ''));
   if (!data.user) return json({ error: 'Entre no sistema.' }, 401);
@@ -182,10 +233,13 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (action === 'refund') return json({ tried: await refundPending(db, null) });
+
     const { order_id: orderId } = await req.json().catch(() => ({}));
     if (typeof orderId !== 'string' || !/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: 'Pedido inválido.' }, 400);
     if (action === 'create') return await create(db, orderId);
     if (action === 'check') return await check(db, orderId);
+    if (action === 'cancel') return await cancel(db, orderId);
     return json({ error: 'Ação inválida.' }, 400);
   } catch (err) {
     console.error('[pagamento-online]', err);

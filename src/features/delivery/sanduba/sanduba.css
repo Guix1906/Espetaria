@@ -327,6 +327,10 @@
 .sd-track span { white-space: nowrap; }
 .sd-track time { min-height: 1.25em; font-weight: 500; color: var(--sd-soft); font-variant-numeric: tabular-nums; }
 @media (max-width: 350px) { .sd-track { padding-inline: 4px; } .sd-track li { font-size: 12px; letter-spacing: -.03em; } }
+.sd-now .sd-back { color: var(--sd-gold); font-weight: 700; }
+.sdel .sd-drop { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 8px; width: 100%; min-height: 44px; margin-bottom: -14px; padding: 6px 0; color: var(--sd-ivory); font-size: 16px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.sd-now.sd-ask { padding: 86px 20px 24px; }
+.sd-drop small { font-size: 15px; font-weight: 500; color: var(--sd-soft); }
 .sd-now.is-brief { padding-top: 12px; }
 .sdel .sd-now.is-brief h1 { font-size: 32px; }
 .sd-now.is-brief p { margin-top: 3px; font-size: 16px; line-height: 1.35; }

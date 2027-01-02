@@ -62,7 +62,12 @@ describe('avisos do pedido do Sanduba', () => {
     expect(write('CANCELLED')).toBe('Maria, seu pedido *#12* no Sanduba do Del foi cancelado.\n\nSe tiver alguma dúvida, é só responder esta mensagem.');
     const paid = write('CANCELLED', { cancel_reason: 'Faltou pão', paid_at: 'x' });
     expect(paid).toContain('Motivo: Faltou pão');
-    expect(paid).toContain('devolução');
+    expect(paid).toContain('Sobre o valor já pago');
+    // Dentro de 1 hora do pagamento o dinheiro volta sozinho, mesmo que o sistema já tenha baixado o pagamento
+    expect(write('CANCELLED', { refunding: true, payment_method: 'PIX' })).toContain('voltando para você automaticamente. Ele cai na conta que fez o PIX.');
+    expect(write('CANCELLED', { refunding: true, payment_method: 'CREDITO', paid_at: 'x' })).toContain('aparece na fatura');
+    expect(write('REFUNDED', { status: 'CANCELLED', payment_method: 'PIX', total: 45 })).toBe('Maria, o valor de *R$ 45,00* do pedido *#12* no Sanduba do Del foi devolvido.\nO dinheiro voltou para a conta que fez o PIX.');
+    expect(noticeSkipReason('REFUNDED', 'CANCELLED', 1000)).toBeNull();
   });
 
   it('nenhum texto sai com palavra sem trocar, linha vazia sobrando ou emoji', () => {

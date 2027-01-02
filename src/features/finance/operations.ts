@@ -5,15 +5,16 @@ import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useTableStore } from '../../stores/useTableStore';
+import { cancelledTooLate } from '../delivery/onlineRefund';
 import { fetchByIds, groupBy, type Row } from '../fiscal/fiscalSales';
 
 /**
  * Financeiro → Operações (27/12, pedido do dono, começou pelo Sanduba): uma linha por PAGAMENTO, para conferir de onde veio
  * cada real do dia. Mesa paga em duas formas são duas linhas. Mesma regra de "recebido" do resto do Financeiro.
  */
-export type OperationStatus = 'PAID' | 'PENDING' | 'WAITING' | 'EXPIRED' | 'CANCELLED' | 'REFUND_DUE' | 'REFUNDED';
+export type OperationStatus = 'PAID' | 'PENDING' | 'WAITING' | 'EXPIRED' | 'CANCELLED' | 'REFUND_DUE' | 'KEPT' | 'REFUNDED';
 export const OPERATION_STATUS: Record<OperationStatus, string> = {
-  PAID: 'Pago', PENDING: 'A receber', WAITING: 'Aguardando pagamento', EXPIRED: 'Não pago no prazo', CANCELLED: 'Cancelado', REFUND_DUE: 'Cancelado: devolver', REFUNDED: 'Devolvido',
+  PAID: 'Pago', PENDING: 'A receber', WAITING: 'Aguardando pagamento', EXPIRED: 'Não pago no prazo', CANCELLED: 'Cancelado', REFUND_DUE: 'Cancelado: devolver', KEPT: 'Cancelado após 1 hora', REFUNDED: 'Devolvido',
 };
 
 export interface Operation {
@@ -61,7 +62,7 @@ export function operationFromPayment(p: PaymentInput, tab: TabInfo | undefined, 
 
 export interface DeliveryInput {
   id: string; order_number: number; order_type?: string | null; status: string; customer_name: string; phone?: string | null; created_at: string; total: number; payment_method: string;
-  paid_at?: string | null; delivered_at?: string | null; cancel_reason?: string | null; updated_by?: string | null; pix_provider_id?: string | null;
+  paid_at?: string | null; delivered_at?: string | null; cancelled_at?: string | null; cancel_reason?: string | null; updated_by?: string | null; pix_provider_id?: string | null;
 }
 /** O que o Mercado Pago contou sobre o pagamento (audit_logs). */
 export interface OnlineDetail { brand?: string | null; last4?: string | null; net?: number | null; refunded?: boolean }
@@ -75,13 +76,13 @@ export function operationFromDelivery(d: DeliveryInput, detail: OnlineDetail = {
   const online = Boolean(d.pix_provider_id) || d.payment_method === 'CARTAO_ONLINE' || d.status === 'AWAITING_PAYMENT' || expired;
   const received = d.paid_at ?? (d.status === 'DELIVERED' ? d.delivered_at ?? d.created_at : null);
   const status: OperationStatus = detail.refunded ? 'REFUNDED' : expired ? 'EXPIRED' : d.status === 'AWAITING_PAYMENT' ? 'WAITING'
-    : d.status === 'CANCELLED' ? (d.paid_at && d.pix_provider_id ? 'REFUND_DUE' : 'CANCELLED') : received ? 'PAID' : 'PENDING';
+    : d.status === 'CANCELLED' ? (d.paid_at && d.pix_provider_id ? (cancelledTooLate(d) ? 'KEPT' : 'REFUND_DUE') : 'CANCELLED') : received ? 'PAID' : 'PENDING';
   return {
-    key: `DELIVERY:${d.id}`, at: status === 'PAID' || status === 'REFUND_DUE' ? received ?? d.created_at : d.created_at, number: `#${d.order_number}`,
+    key: `DELIVERY:${d.id}`, at: status === 'PAID' || status === 'REFUND_DUE' || status === 'KEPT' ? received ?? d.created_at : d.created_at, number: `#${d.order_number}`,
     customer: d.customer_name || null, phone: d.phone || null, place: d.order_type === 'PICKUP' ? 'Retirada' : 'Entrega', staff: null, method: d.payment_method, online,
     brand: detail.brand ?? null, last4: detail.last4 ?? null, amount: num(d.total), net: detail.net ?? null, status,
     // O número do PIX existe desde o QR Code; só vale como comprovante quando houve pagamento
-    providerId: ['PAID', 'REFUND_DUE', 'REFUNDED'].includes(status) ? d.pix_provider_id ?? null : null, detail: expired ? null : d.cancel_reason || null,
+    providerId: ['PAID', 'REFUND_DUE', 'KEPT', 'REFUNDED'].includes(status) ? d.pix_provider_id ?? null : null, detail: expired ? null : d.cancel_reason || null,
   };
 }
 
@@ -94,7 +95,7 @@ const sum = (list: Operation[], of: (o: Operation) => number = (o) => o.amount) 
 export function operationTotals(list: Operation[]) {
   const paid = list.filter((o) => o.status === 'PAID');
   const open = list.filter((o) => o.status === 'PENDING' || o.status === 'WAITING');
-  const lost = list.filter((o) => ['CANCELLED', 'EXPIRED', 'REFUNDED', 'REFUND_DUE'].includes(o.status));
+  const lost = list.filter((o) => ['CANCELLED', 'EXPIRED', 'REFUNDED', 'REFUND_DUE', 'KEPT'].includes(o.status));
   const byMethod = [...new Set(paid.map((o) => o.method))].map((method) => { const mine = paid.filter((o) => o.method === method); return { method, count: mine.length, total: sum(mine) }; }).sort((a, b) => b.total - a.total);
   const withNet = paid.filter((o) => o.net != null);
   return {
@@ -140,7 +141,7 @@ export async function loadOperations(from: string, to: string): Promise<Operatio
   if (!isSupabaseConfigured) return demoOperations(start, end);
   const [payments, deliveries, tables, profiles] = await Promise.all([
     fetchAll<Row>((a, b) => supabase.from('payments').select('id, tab_id, amount, method, status, notes, received_by, paid_at').gte('paid_at', start).lte('paid_at', end).order('id').range(a, b)),
-    fetchAll<Row>((a, b) => supabase.from('delivery_orders').select('id, order_number, order_type, status, customer_name, phone, created_at, total, payment_method, paid_at, delivered_at, cancel_reason, updated_by, pix_provider_id').gte('created_at', start).lte('created_at', end).order('id').range(a, b)),
+    fetchAll<Row>((a, b) => supabase.from('delivery_orders').select('id, order_number, order_type, status, customer_name, phone, created_at, total, payment_method, paid_at, delivered_at, cancelled_at, cancel_reason, updated_by, pix_provider_id').gte('created_at', start).lte('created_at', end).order('id').range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('restaurant_tables').select('id, number').order('id').range(a, b)),
     fetchAll<Row>((a, b) => supabase.from('profiles').select('id, name').order('id').range(a, b)),
   ]);

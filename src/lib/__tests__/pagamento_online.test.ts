@@ -21,6 +21,18 @@ describe('Pagamento online do Sanduba do Del', () => {
     expect(pay.outcomeOf({ ...paid, status: 'charged_back' }, order)).toBe('refund');
   });
 
+  it('devolução: só do pagamento deste pedido, e nunca duas vezes', () => {
+    const step = (p: object, refund: string | null = null) => pay.refundStep({ ...paid, ...p }, order.id, refund);
+    expect(step({})).toBe('send');
+    expect(step({}, 'in_process')).toBe('wait');
+    expect(step({}, 'approved')).toBe('done');
+    expect(step({}, 'rejected')).toBe('send');
+    expect(step({ status: 'refunded' })).toBe('done');
+    expect(step({ status: 'pending' })).toBe('invalid');
+    expect(step({ external_reference: 'outro' })).toBe('invalid');
+    expect(step({ external_reference: 'outro', status: 'refunded' })).toBe('invalid');
+  });
+
   it('grava crédito, débito ou PIX', () => {
     expect(pay.methodOf(paid)).toBe('CREDITO');
     expect(pay.methodOf({ ...paid, payment_type_id: 'debit_card' })).toBe('DEBITO');

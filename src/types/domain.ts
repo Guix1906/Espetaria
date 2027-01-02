@@ -346,7 +346,7 @@ export type WhatsAppEvent = 'CONFIRMED' | 'PAID' | 'PREPARING' | 'READY' | 'OUT_
 export interface WhatsAppMessage {
   id: string;
   delivery_order_id: string;
-  event: WhatsAppEvent | 'PAYMENT_LINK';
+  event: WhatsAppEvent | 'PAYMENT_LINK' | 'REFUNDED';
   status: 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
   /** Sanduba: por qual dos dois números saiu. */
   line?: number | null;

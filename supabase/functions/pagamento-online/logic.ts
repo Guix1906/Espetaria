@@ -45,6 +45,21 @@ export function outcomeOf(p: OnlinePayment, order: Pick<PixOrder, 'id' | 'total'
   return isApprovedFor(p, order) && (p.currency_id ?? 'BRL') === 'BRL' ? 'release' : 'ignore';
 }
 
+/** Desistir depois disto: o painel volta a pedir que a equipe devolva à mão. */
+export const MAX_REFUND_TRIES = 10;
+export type RefundStep = 'done' | 'wait' | 'send' | 'invalid';
+
+/**
+ * Próximo passo da devolução (064). Nunca manda outra enquanto o Mercado Pago ainda processa a primeira, e nunca devolve
+ * pagamento que não seja deste pedido. `refundStatus`: situação da devolução já pedida (null = nenhuma).
+ */
+export function refundStep(p: OnlinePayment, orderId: string, refundStatus: string | null): RefundStep {
+  if (p.external_reference !== orderId) return 'invalid';
+  if (p.status === 'refunded' || p.status === 'charged_back' || refundStatus === 'approved') return 'done';
+  if (refundStatus && refundStatus !== 'rejected' && refundStatus !== 'cancelled') return 'wait';
+  return p.status === 'approved' ? 'send' : 'invalid';
+}
+
 /** Página de cartão do Mercado Pago (Checkout Pro): aprova ou recusa na hora, sem parcelar. */
 export function buildPreference(order: PixOrder & { created_at: string }, opts: { notificationUrl: string; appUrl: string; minutes: number; storeName: string }) {
   const back = `${opts.appUrl.replace(/\/$/, '')}/?pedido=${order.id}`;

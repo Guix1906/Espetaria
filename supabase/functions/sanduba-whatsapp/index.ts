@@ -101,6 +101,10 @@ async function dispatch(db: Db) {
     try {
       const { data: order } = await db.from('delivery_orders').select('*, items:delivery_order_items(product_name, quantity)').eq('id', job.delivery_order_id).single();
       if (!order) throw new Error('Pedido não encontrado.');
+      if (job.event === 'CANCELLED') {
+        const { data: refund } = await db.from('online_refunds').select('status').eq('order_id', job.delivery_order_id).maybeSingle();
+        order.refunding = refund?.status === 'PENDING' || refund?.status === 'DONE';
+      }
       const skip = noticeSkipReason(job.event, order.status, Date.now() - new Date(job.created_at).getTime());
       if (skip) { await finish({ status: 'SKIPPED', last_error: skip }); continue; }
       const base = SANDUBA_TEMPLATES[job.event];

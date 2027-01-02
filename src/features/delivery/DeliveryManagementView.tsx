@@ -49,6 +49,7 @@ type DeliveryFilter = 'ALL_ACTIVE' | 'AWAITING_PAYMENT' | 'READY' | 'OUT_FOR_DEL
 
 const EVENT_LABEL: Record<WhatsAppMessage['event'], string> = {
   PAYMENT_LINK: 'Link de pagamento',
+  REFUNDED: 'Pagamento devolvido',
   CONFIRMED: 'Confirmação',
   PAID: 'PIX recebido',
   PREPARING: 'Na brasa',
@@ -145,6 +146,7 @@ function WhatsAppStatus({ messages, onRetry }: { messages: WhatsAppMessage[]; on
   );
 }
 
+import { RefundNotices } from './RefundNotices';
 import { useCancelDeliveryOrder } from './useCancelDeliveryOrder';
 import { useReprintDelivery } from '../orders/useReprintDelivery';
 import { isEditableOrder } from '../orders/staffOrder';
@@ -507,11 +509,7 @@ export const DeliveryManagementView: React.FC = () => {
         <DriverPayoutsView />
       ) : (
       <>
-      {canCancel && toRefund.length > 0 && (
-        <div role="alert" className="notice border-rose-200 bg-rose-50 text-rose-800">
-          <p><strong>Devolver pagamento no Mercado Pago:</strong> {toRefund.map((o) => `#${o.order_number} ${o.customer_name} (${formatBRL(o.total)})`).join(', ')}. O pedido foi cancelado, mas o cliente pagou.</p>
-        </div>
-      )}
+      {canCancel && <RefundNotices orders={toRefund} />}
       {/* Tipo do pedido e etapa em faixas limpas sem barra horizontal */}
       <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-1 self-start rounded-xl bg-surface-muted p-1" role="group" aria-label="Tipo de pedido">

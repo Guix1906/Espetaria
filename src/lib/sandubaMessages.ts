@@ -23,10 +23,12 @@ export interface MessageOrder {
   address_neighborhood?: string | null;
   driver_name?: string | null;
   cancel_reason?: string | null;
+  /** Cancelado em até 1 hora do pagamento online: o dinheiro volta sozinho (064). */
+  refunding?: boolean;
   items?: { quantity: number; product_name: string }[];
 }
 
-export const SANDUBA_TEMPLATES: Record<'PAYMENT_LINK' | 'CONFIRMED' | 'PAID' | 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED', MessageTemplate> = {
+export const SANDUBA_TEMPLATES: Record<'PAYMENT_LINK' | 'CONFIRMED' | 'PAID' | 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED' | 'REFUNDED', MessageTemplate> = {
   // Só no pedido lançado pela equipe para pagar online (01/01): o link vai sozinho quando a operadora finaliza
   PAYMENT_LINK: {
     enabled: true,
@@ -59,6 +61,11 @@ export const SANDUBA_TEMPLATES: Record<'PAYMENT_LINK' | 'CONFIRMED' | 'PAID' | '
     enabled: true,
     text: '{nome}, seu pedido *#{pedido}* no {loja} foi cancelado.\nMotivo: {motivo}\n{devolucao}\n\nSe tiver alguma dúvida, é só responder esta mensagem.',
   },
+  // O Mercado Pago confirmou a devolução (064)
+  REFUNDED: {
+    enabled: true,
+    text: '{nome}, o valor de *{total}* do pedido *#{pedido}* no {loja} foi devolvido.\n{destino_devolucao}',
+  },
 };
 
 const brl = (value: unknown) => `R$ ${(Number(value) || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.')}`;
@@ -89,7 +96,8 @@ export function sandubaVariables(order: MessageOrder, store: string, appUrl: str
     modalidade: pickup ? place : `Entrega em: ${address} (${fee})`,
     entregador: order.driver_name?.trim() || 'nosso entregador',
     motivo: order.cancel_reason?.trim() ?? '',
-    devolucao: paid ? 'Sobre o valor já pago, nossa equipe combina a devolução com você por aqui.' : '',
+    devolucao: order.refunding ? `O valor pago está voltando para você automaticamente. ${order.payment_method === 'PIX' ? 'Ele cai na conta que fez o PIX.' : 'No cartão, aparece na fatura.'}` : paid ? 'Sobre o valor já pago, fale com a gente por aqui.' : '',
+    destino_devolucao: order.payment_method === 'PIX' ? 'O dinheiro voltou para a conta que fez o PIX.' : 'No cartão, a devolução aparece na fatura.',
     proximo_aviso: !waiting ? '' : pickup ? 'Avisamos por aqui quando estiver pronto.' : 'Avisamos por aqui quando sair para entrega.',
     aviso_pronto: pickup ? '. Pode buscar no balcão!' : ' e já vai sair para entrega.',
     link_entrega: pickup || !appUrl ? '' : `${appUrl.replace(/\/$/, '')}/#/pedido/${order.id}`,

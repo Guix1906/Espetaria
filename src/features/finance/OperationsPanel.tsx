@@ -18,7 +18,7 @@ import {
 const PAGE = 100;
 const REFRESH_MS = 30_000;
 const EMPTY: OperationFilters = { method: '', status: '', search: '' };
-const KIND: Record<OperationStatus, StatusKind> = { PAID: 'ready', PENDING: 'preparing', WAITING: 'preparing', EXPIRED: 'reserved', CANCELLED: 'alert', REFUND_DUE: 'alert', REFUNDED: 'reserved' };
+const KIND: Record<OperationStatus, StatusKind> = { PAID: 'ready', PENDING: 'preparing', WAITING: 'preparing', EXPIRED: 'reserved', CANCELLED: 'alert', REFUND_DUE: 'alert', KEPT: 'reserved', REFUNDED: 'reserved' };
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const dayTitle = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase());
 const counts = (o: Operation) => o.status === 'PAID';

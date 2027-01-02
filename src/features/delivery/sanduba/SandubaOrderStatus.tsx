@@ -10,7 +10,9 @@ import type { DeliveryOrder } from '../../../types/domain';
 import { useLoyaltyCard } from '../../loyalty/LoyaltyNotice';
 import { DeliveryPixPanel, openRestaurantWhatsApp } from '../DeliveryTrackingModal';
 import { OrderPixBlock, PAY_LABEL, addMin, buildSteps, hhmm, statusTitle } from '../OrderStatusView';
+import { REFUND_TEXT, useCancellation } from '../onlineRefund';
 import { itemParts } from './art';
+import { CancelPaidOrder } from './CancelPaidOrder';
 import { SCENES, type SceneKey } from './scenes';
 import './sanduba.css';
 
@@ -33,7 +35,11 @@ export function sceneFor(order: DeliveryOrder): SceneKey {
  * Acompanhamento do Sanduba, compacto (pedido do dono, 27/12): desenho menor, horário no título, endereço e total sempre à vista.
  * Etapas e horários sempre visíveis, na horizontal; só os itens e o cartão fidelidade abrem ao tocar.
  */
-export function SandubaOrderStatus({ order, onBack, backLabel }: { order: DeliveryOrder; onBack: () => void; backLabel: string }) {
+export function SandubaOrderStatus({ order: live, onBack, backLabel }: { order: DeliveryOrder; onBack: () => void; backLabel: string }) {
+  // Acabou de cancelar: mostra na hora, sem esperar a próxima consulta. Guarda QUAL pedido: o próximo do mesmo cliente não é este
+  const [cancelledId, setCancelledId] = useState<string | null>(null);
+  const order = useMemo<DeliveryOrder>(() => (cancelledId === live.id ? { ...live, status: 'CANCELLED', cancel_reason: 'Cancelado por você' } : live), [live, cancelledId]);
+  const { info: cancellation } = useCancellation(order);
   const settings = useSettingsStore((s) => s.settings);
   const pickup = isPickupOrder(order);
   const { steps, current } = buildSteps(order, true);
@@ -99,6 +105,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
       <div className="sd-top"><button type="button" onClick={onBack} aria-label="Voltar" className="sd-round"><ChevronLeft className="sd-ic" /></button><h1>Pedido {order.order_number}</h1></div>
       <div className="sd-now" role="status">
         <h1>{awaiting ? payTitle : 'Pedido cancelado'}</h1>
+        {cancellation?.refund && cancelled && <p className="sd-back">{REFUND_TEXT[cancellation.refund](formatBRL(cancellation.amount), order.payment_method === 'PIX')}</p>}
         <p>{awaiting ? 'Falta só isto. Seu pedido vai para o preparo assim que o pagamento for confirmado.' : order.cancel_reason ? `Motivo: ${order.cancel_reason}` : 'Se tiver dúvida, fale com a loja pelo WhatsApp.'}</p>
       </div>
       {awaiting && <><div className="sd-pad pt-5"><OrderPixBlock order={order} /></div><p className="sd-wait"><i aria-hidden="true" />Aguardando a confirmação do pagamento</p></>}
@@ -148,6 +155,7 @@ export function SandubaOrderStatus({ order, onBack, backLabel }: { order: Delive
           </details>
         </section>
       )}
+      {cancellation?.until && <CancelPaidOrder order={order} info={cancellation} onCancelled={() => setCancelledId(order.id)} />}
       {buttons}
     </div>
   );
