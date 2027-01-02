@@ -29,6 +29,13 @@ describe('aviso do link de pagamento depois de lançar', () => {
     expect(html).not.toContain('Mandar o link');
   });
 
+  it('pedido sem WhatsApp: só dá para copiar o link, e ninguém é avisado', () => {
+    const html = renderToStaticMarkup(<PaymentLinkCard link={{ ...link, phone: '' }} notice="MANUAL" onClose={() => {}} />);
+    expect(html).toContain('Copiar o link');
+    expect(html).not.toContain('wa.me');
+    expect(renderToStaticMarkup(<PaymentLinkCard link={{ ...link, phone: '', note: 'ok', edited: true }} notice="SENT" onClose={() => {}} />)).not.toContain('Avisar no WhatsApp');
+  });
+
   it('lançar (entrega ou mesa) volta para a Visão geral; alterar um pedido não troca de tela', () => {
     const { add, finish, remove } = usePaymentLinks.getState();
     const at = () => usePaymentLinks.getState().launched;

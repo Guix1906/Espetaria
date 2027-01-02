@@ -68,7 +68,8 @@ export function orderTotals(items: Pick<CartItem, 'product' | 'quantity'>[], fee
 export function missingField(form: StaffOrderForm, items: unknown[], totals: Totals, zones: string[], minDelivery: number): string | null {
   if (!items.length) return 'Escolha pelo menos um item.';
   const phone = phoneDigits(form.phone);
-  if (phone.length < 10 || phone.length > 11) return 'Confira o WhatsApp do cliente, com DDD.';
+  // Sem número pode (01/01, pedido do dono); pela metade não, senão o aviso vai para outra pessoa
+  if (phone && (phone.length < 10 || phone.length > 11)) return 'Confira o WhatsApp do cliente, com DDD, ou apague o número.';
   if (form.name.trim().length < 2) return 'Informe o nome do cliente.';
   if (form.type === 'DELIVERY') {
     if (!zones.includes(form.neighborhood)) return 'Escolha o bairro.';

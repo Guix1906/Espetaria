@@ -21,16 +21,16 @@ export function PaymentLinkCard({ link, notice, onClose }: { link: PaymentLink; 
         <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${notice === 'SENT' ? 'text-emerald-700' : manual ? 'text-amber-700' : 'animate-spin text-ink-muted'}`} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold leading-snug text-ink">Pedido #{link.orderNumber}{link.edited ? ' alterado' : ''} · {first} · {formatBRL(link.total)}</p>
-          <p className="text-sm leading-snug text-ink-secondary">{link.note ?? (notice === 'SENT' ? `Link de pagamento enviado no WhatsApp ${maskPhoneInput(link.phone)}.` : manual ? 'O link de pagamento não saiu sozinho. Mande pelo botão.' : 'Enviando o link de pagamento...')}</p>
+          <p className="text-sm leading-snug text-ink-secondary">{link.note ?? (notice === 'SENT' ? `Link de pagamento enviado no WhatsApp ${maskPhoneInput(link.phone)}.` : manual ? (link.phone ? 'O link de pagamento não saiu sozinho. Mande pelo botão.' : 'Pedido sem WhatsApp: copie o link de pagamento e mande ao cliente.') : 'Enviando o link de pagamento...')}</p>
         </div>
         <button type="button" onClick={onClose} aria-label={`Fechar o aviso do pedido ${link.orderNumber}`} className="-mr-1 -mt-1 flex h-9 !min-h-0 w-9 !min-w-0 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted"><X className="h-4 w-4" aria-hidden="true" /></button>
       </div>
-      {link.edited && <a href={link.whatsapp} target="_blank" rel="noreferrer" onClick={onClose} className="btn-secondary mt-2.5 min-h-[44px] w-full px-3"><MessageCircle className="h-4 w-4" aria-hidden="true" />Avisar no WhatsApp</a>}
+      {link.edited && link.phone && <a href={link.whatsapp} target="_blank" rel="noreferrer" onClick={onClose} className="btn-secondary mt-2.5 min-h-[44px] w-full px-3"><MessageCircle className="h-4 w-4" aria-hidden="true" />Avisar no WhatsApp</a>}
       {manual && (
         <div className="mt-2.5 flex gap-2">
-          <a href={link.whatsapp} target="_blank" rel="noreferrer" className="btn-primary min-h-[44px] flex-1 px-3"><MessageCircle className="h-4 w-4" aria-hidden="true" />Mandar o link</a>
-          <button type="button" className="btn-secondary min-h-[44px] px-3" onClick={() => { void navigator.clipboard?.writeText(link.url).then(() => setCopied(true)); }}>
-            {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}{copied ? 'Copiado' : 'Copiar'}</button>
+          {link.phone && <a href={link.whatsapp} target="_blank" rel="noreferrer" className="btn-primary min-h-[44px] flex-1 px-3"><MessageCircle className="h-4 w-4" aria-hidden="true" />Mandar o link</a>}
+          <button type="button" className={`min-h-[44px] px-3 ${link.phone ? 'btn-secondary' : 'btn-primary flex-1'}`} onClick={() => { void navigator.clipboard?.writeText(link.url).then(() => setCopied(true)); }}>
+            {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}{copied ? 'Copiado' : link.phone ? 'Copiar' : 'Copiar o link'}</button>
         </div>
       )}
     </div>
@@ -38,8 +38,8 @@ export function PaymentLinkCard({ link, notice, onClose }: { link: PaymentLink; 
 }
 
 function Watched({ link }: { link: PaymentLink }) {
-  const watched = useLinkNotice(link.note ? null : link.id);
-  const notice: LinkNotice = link.note ? 'SENT' : watched;
+  const watched = useLinkNotice(link.note || !link.phone ? null : link.id);
+  const notice: LinkNotice = link.note ? 'SENT' : link.phone ? watched : 'MANUAL';
   const close = () => usePaymentLinks.getState().remove(link.id);
   useEffect(() => {
     if (notice !== 'SENT') return undefined;

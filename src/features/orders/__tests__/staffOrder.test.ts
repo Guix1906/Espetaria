@@ -19,6 +19,12 @@ describe('pedido lançado no painel', () => {
     expect(check(form({ changeFor: '50' }))).toBeNull();
   });
 
+  it('sem WhatsApp também lança; número pela metade não', () => {
+    for (const type of ['DELIVERY', 'PICKUP', 'LOCAL'] as const) expect(check(form({ type, phone: '' }))).toBeNull();
+    expect(check(form({ phone: '(99) 9840' }))).toMatch(/apague o número/);
+    expect(staffOrderPayload(form({ phone: '' }), [item(32)], 'k').phone).toBe('');
+  });
+
   it('retirada não pede endereço nem mínimo; consumo no local também não pede pagamento', () => {
     expect(check(form({ type: 'PICKUP', street: '', number: '', neighborhood: '' }), [item(8)])).toBeNull();
     expect(check(form({ type: 'LOCAL', street: '', number: '', neighborhood: '', payment: null }), [item(8)])).toBeNull();

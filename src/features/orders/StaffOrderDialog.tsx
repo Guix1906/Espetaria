@@ -368,14 +368,14 @@ export function StaffOrderDialog({
                 <div className="relative space-y-3 lg:space-y-2">
                   {!comanda && <div data-cliente="" className="space-y-3 lg:space-y-0" onBlur={(e) => leaveSuggestions(e.relatedTarget)}>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-2">
-                    <label className={LABEL}>WhatsApp
+                    <label className={LABEL}>WhatsApp (opcional)
                       <input className={FIELD} type="tel" inputMode="tel" autoComplete="off" placeholder="(99) 90000-0000" value={maskPhoneInput(form.phone)} onChange={(e) => { set({ phone: e.target.value }); setLookFor(e.target.value); }} />
                     </label>
                     {input('name', 'Nome')}
                   </div>
                   {!original && <CustomerSuggestions query={lookFor} form={form} onPick={pickCustomer} onDismiss={() => setLookFor('')} />}
                   </div>}
-                  {initialCustomer && !customerPhone && !phone && <p role="status" className="text-sm text-amber-900">O WhatsApp não mostrou o número deste contato. Digite aqui.</p>}
+                  {initialCustomer && !customerPhone && !phone && <p role="status" className="text-sm text-amber-900">O WhatsApp não mostrou o número deste contato. Digite aqui ou lance sem número.</p>}
                   {known && <p role="status" className="text-sm font-semibold text-emerald-800 lg:text-[13px] lg:leading-tight">{known}</p>}
                   {!comanda && form.type === 'DELIVERY' && (
                     <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3 lg:grid-cols-[168px_minmax(0,1fr)_76px] lg:gap-2">

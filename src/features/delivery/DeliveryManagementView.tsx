@@ -253,6 +253,8 @@ export const DeliveryManagementView: React.FC = () => {
   const resendPixLink = (order: DeliveryOrder) => {
     const vars = whatsAppVariables(order, settings.name, publicAppUrl());
     const msg = `Olá, ${order.customer_name.trim().split(' ')[0]}! Seu pedido #${order.order_number} está aguardando o pagamento. Pague por aqui: ${vars.link}`;
+    // Lançado sem WhatsApp: não há para quem abrir a conversa
+    if (!order.phone) { void navigator.clipboard?.writeText(vars.link ?? '').then(() => notify('Link de pagamento copiado.', 'success')); return; }
     window.open(buildWhatsAppLink(order.phone, msg), '_blank', 'noopener,noreferrer');
   };
 
@@ -261,7 +263,7 @@ export const DeliveryManagementView: React.FC = () => {
     const pickup = isPickupOrder(order);
     const advance = () => void handleAdvanceStatus(order);
     switch (order.status) {
-      case 'AWAITING_PAYMENT': return { label: 'Enviar link de pagamento', short: 'Link', icon: Send, tone: 'btn-secondary', run: () => resendPixLink(order) };
+      case 'AWAITING_PAYMENT': return { label: order.phone ? 'Enviar link de pagamento' : 'Copiar link de pagamento', short: 'Link', icon: Send, tone: 'btn-secondary', run: () => resendPixLink(order) };
       case 'CONFIRMED': return { label: 'Iniciar preparo', short: 'Preparar', icon: BRAND.id === 'pontox' ? ChefHat : Flame, tone: 'btn-primary', run: advance };
       case 'PREPARING': return { label: sendLabel(order), short: 'Pronto', icon: PackageCheck, tone: 'btn-success', run: advance };
       case 'READY': return pickup ? { label: isDineInOrder(order) ? 'Concluir pedido' : 'Cliente retirou', short: isDineInOrder(order) ? 'Concluir' : 'Retirou', icon: CheckCheck, tone: 'btn-success', run: advance } : { label: 'Saiu para entrega', short: 'Saiu', icon: Bike, tone: 'btn-primary', run: advance };
@@ -310,7 +312,7 @@ export const DeliveryManagementView: React.FC = () => {
 
         <div className="flex items-baseline justify-between gap-2 text-[15px]">
           <span className="min-w-0 truncate font-semibold text-ink">{order.customer_name}</span>
-          <a href={`tel:${order.phone.replace(/\D/g, '')}`} className="shrink-0 font-mono text-sm text-ink-secondary hover:text-ink">{order.phone}</a>
+          {order.phone ? <a href={`tel:${order.phone.replace(/\D/g, '')}`} className="shrink-0 font-mono text-sm text-ink-secondary hover:text-ink">{order.phone}</a> : <span className="shrink-0 text-sm text-ink-muted">Sem WhatsApp</span>}
         </div>
 
         {!isPickup && (
@@ -394,9 +396,9 @@ export const DeliveryManagementView: React.FC = () => {
             </div>
           )}
           <div className="flex gap-2">
-            <button type="button" onClick={() => sendWhatsAppUpdate(order)} className="btn-secondary min-h-[44px] flex-1 px-3.5" aria-label="Enviar atualização de status no WhatsApp do cliente">
+            {order.phone && <button type="button" onClick={() => sendWhatsAppUpdate(order)} className="btn-secondary min-h-[44px] flex-1 px-3.5" aria-label="Enviar atualização de status no WhatsApp do cliente">
               <MessageCircle className="h-4 w-4 text-ink-muted" aria-hidden="true" />WhatsApp
-            </button>
+            </button>}
             {isActive && canCancel && (
               <details className="relative">
                 <summary className="btn-secondary flex min-h-[44px] min-w-[44px] cursor-pointer list-none items-center justify-center px-3 [&::-webkit-details-marker]:hidden" aria-label={`Mais opções do pedido #${order.order_number}`}>
