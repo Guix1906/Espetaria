@@ -11,6 +11,7 @@ import { TopTabs } from './components/layout/TopTabs';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { BrandLoader } from './components/ui/BrandLoader';
 import { BRAND } from './lib/brand';
+import { useLandscapeDesktop } from './lib/landscapePhone';
 import { lazyNamed } from './lib/lazyWithReload';
 import { useAuthStore } from './stores/useAuthStore';
 import { useDeliveryStore } from './stores/useDeliveryStore';
@@ -106,6 +107,7 @@ export function AdminWorkspace() {
   const [whatsAppOrderDraft, setWhatsAppOrderDraft] = useState<WhatsAppOrder | null>(readOpenOrder);
   // Mesmos papéis que o banco aceita em place_staff_order
   const canTakeOrders = ['MASTER', 'GERENTE', 'CAIXA'].includes(currentProfile.role);
+  useLandscapeDesktop(BRAND.id === 'pontox');
   const mainRef = useRef<HTMLElement>(null);
   const previousTab = useRef(activeTab);
 

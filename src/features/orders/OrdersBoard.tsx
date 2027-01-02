@@ -51,7 +51,8 @@ function useFillHeight(on: boolean) {
   const measure = () => {
     const el = ref.current;
     if (!on || !el) return;
-    setHeight(window.matchMedia('(min-width: 1024px)').matches ? fillHeight(window.innerHeight, el.getBoundingClientRect().top + window.scrollY) : undefined);
+    // Celular deitado: a altura das colunas vem do index.css (data-deitado)
+    setHeight(window.matchMedia('(min-width: 1024px)').matches && document.documentElement.dataset.deitado === undefined ? fillHeight(window.innerHeight, el.getBoundingClientRect().top + window.scrollY) : undefined);
   };
   // A cada desenho da tela (pedido novo, relógio) e quando a janela muda de tamanho
   useEffect(measure);
@@ -426,7 +427,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     <div className="space-y-3">
       {searchSlot && createPortal(searchField, searchSlot)}
       {/* Sanduba (01/01): a busca sobe para o topo e esta linha some; "Lançar entrega" repetia o "Novo pedido" */}
-      <div className={`flex flex-wrap items-center gap-3 ${sanduba && searchSlot ? 'xl:hidden' : ''}`}>
+      <div className={`board-search flex flex-wrap items-center gap-3 ${sanduba && searchSlot ? 'xl:hidden' : ''}`}>
         {!sanduba && <NewOrderButton label="Lançar entrega ou retirada" className="btn-secondary min-h-[40px] px-3.5" />}
         <div className={`min-w-0 flex-1 sm:max-w-sm ${searchSlot ? (sanduba ? 'xl:hidden' : '2xl:hidden') : ''}`}>{searchField}</div>
         {!sanduba && awaiting.length > 0 && (
