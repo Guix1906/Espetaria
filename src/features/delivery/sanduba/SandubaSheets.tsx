@@ -12,14 +12,14 @@ import { sheetText, type ItemKind } from './itemRules';
 import './sanduba.css';
 
 /** Janela que sobe do rodapé: tela cheia no celular, centralizada no notebook. */
-function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="sdel sd-shade" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={label} className="sd-sheet no-scrollbar" onClick={(e) => e.stopPropagation()}>{children}</div>
     </div>
   );
 }
-const Close = ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose} aria-label="Fechar" className="sd-round sd-close"><X className="sd-ic" /></button>;
+export const Close = ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose} aria-label="Fechar" className="sd-round sd-close"><X className="sd-ic" /></button>;
 
 export function Quantity({ value, onChange, min = 1, max = 99, label }: { value: number; onChange: (delta: number) => void; min?: number; max?: number; label?: string }) {
   return (

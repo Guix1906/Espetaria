@@ -38,6 +38,8 @@ import { goodPhoto } from './sanduba/art';
 import { SandubaBag, SandubaBagLines, SandubaCheckout, type BagLine } from './sanduba/SandubaCheckout';
 import { SandubaMenu } from './sanduba/SandubaMenu';
 import { flyToBag } from './sanduba/flyToBag';
+import { asksForFries, friesOptions } from './sanduba/fries';
+import { FriesSheet } from './sanduba/FriesSheet';
 import type { LatLng } from '../courier/cityGraph';
 import { saveDestination } from '../courier/courierApi';
 import { extrasFor, withExtras, withoutExtras } from '../../lib/extras';
@@ -418,6 +420,11 @@ export function PublicMenuApp() {
   useEffect(() => { if (deliveryPaused && orderMode === 'DELIVERY') setOrderMode('PICKUP'); }, [deliveryPaused, orderMode]);
   const [query, setQuery] = useState('');
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null);
+  // Sanduba: pôs um hambúrguer na sacola, a janela seguinte oferece batata (nome do lanche). Recusou, não pergunta de novo nesta sacola
+  const [friesFor, setFriesFor] = useState<string | null>(null);
+  const friesRefused = useRef(false);
+  const closeFries = useCallback(() => { friesRefused.current = true; setFriesFor(null); }, []);
+  useEffect(() => { if (!cart.length) friesRefused.current = false; }, [cart.length]);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [activeCat, setActiveCat] = useState<string>('');
   const [customer, setCustomer] = useState<Customer>(loadCustomer);
@@ -442,7 +449,7 @@ export function PublicMenuApp() {
   /* Sanduba: a janela do produto entra no histórico, e o "voltar" do celular fecha só ela (antes saía do cardápio) */
   const sheetInHistory = useRef(false);
   const skipPop = useRef(false);
-  const sheetOpen = !!(sheetProduct || editingItem);
+  const sheetOpen = !!(sheetProduct || editingItem || friesFor);
   useEffect(() => {
     if (!SANDUBA) return;
     if (sheetOpen && !sheetInHistory.current) {
@@ -460,7 +467,7 @@ export function PublicMenuApp() {
     const onPop = (e: PopStateEvent) => {
       // Fechou pelo X ou adicionou: a volta foi nossa, só para tirar a entrada da janela
       if (skipPop.current) { skipPop.current = false; return; }
-      if (sheetInHistory.current) { sheetInHistory.current = false; setSheetProduct(null); setEditingItem(null); return; }
+      if (sheetInHistory.current) { sheetInHistory.current = false; setSheetProduct(null); setEditingItem(null); closeFries(); return; }
       setStep((e.state?.pmStep as Step) || 'menu'); window.scrollTo(0, 0); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -999,6 +1006,8 @@ export function PublicMenuApp() {
   };
   /** Número no botão da lista: o item dos sucos soma todos os sabores. */
   const qtyOnCard = (id: string) => { const line = juiceLine(products.find((p) => p.id === id)?.name ?? ''); return line ? juiceMembers(products, line).reduce((s, p) => s + qtyInCart(p.id), 0) : qtyInCart(id); };
+  const fries = SANDUBA ? friesOptions(products, (id) => catName.get(id), canSell) : [];
+  const offersFries = (item: Product) => fries.length > 0 && !friesRefused.current && !fries.some((p) => qtyInCart(p.id)) && asksForFries(item, catName.get(item.category_id));
   const sheetJuice = juiceOf(sheetProduct);
   const editingJuice = juiceOf(editingItem?.product);
   const changeLine = (line: BagLine, delta: number) => {
@@ -1402,7 +1411,15 @@ export function PublicMenuApp() {
         <PizzaSheet publicMenu closedText={closedText} product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e && SANDUBA && !isDesktop) flyToBag(pizza, true); return e; }} />
       )}
       {sheetProduct && !sizesOf(sheetProduct).length && !sheetJuice && (
-        <ProductSheet closedText={closedText} product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
+        <ProductSheet closedText={closedText} product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { if (offersFries(item)) setFriesFor(sheetProduct.name); else if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
+      )}
+      {friesFor && !sheetProduct && (
+        <FriesSheet burger={friesFor} options={fries} onClose={closeFries}
+          onAdd={(list) => {
+            const e = addGroups(list.map(({ product, qty }) => ({ product, lines: [{ qty, doneness: null, notes: '' }] })), useDeliveryStore.getState().cart);
+            if (!e) { if (!isDesktop && step === 'menu') flyToBag(list[0]!.product, false); setFriesFor(null); }
+            return e;
+          }} />
       )}
     </div>
   );
