@@ -3,6 +3,7 @@ import { Bike, Minus, Pencil, Plus, Search, ShoppingBag, Store, Trash2, X, type 
 import { Dialog } from '../../components/ui/Dialog';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { extrasFor } from '../../lib/extras';
+import { burgerOnlyProblem } from '../../lib/burgerOnly';
 import { cashbackForOrder } from '../loyalty/loyalty';
 import { useLoyalty } from '../loyalty/LoyaltyNotice';
 import { formatBRL, formatDoneness } from '../../lib/formatters';
@@ -209,7 +210,9 @@ export function StaffOrderDialog({
   // Rascunho de antes pode trazer uma forma que não existe mais ("PIX já recebido"): a atendente escolhe de novo
   const payment = payments.some((p) => p.id === form.payment) ? form.payment : null;
   const order: StaffOrderForm = { ...form, payment };
-  const missing = comanda ? (cart.length ? null : 'Escolha pelo menos um item.') : missingField(order, cart, totals, zoneNames, minimum) ?? (original ? paidProblem(original, totals.total, payment) : null);
+  // Batata P: só junto com hambúrguer, contando o que a mesa já pediu
+  const alone = burgerOnlyProblem(cart.map((i) => i.product), (id) => allCategories.find((c) => c.id === id)?.name, (comanda?.items ?? []).filter((i) => i.status !== 'CANCELLED').flatMap((i) => products.find((p) => p.id === i.product_id) ?? []));
+  const missing = alone ?? (comanda ? (cart.length ? null : 'Escolha pelo menos um item.') : missingField(order, cart, totals, zoneNames, minimum) ?? (original ? paidProblem(original, totals.total, payment) : null));
 
   const active = useMemo(() => products.filter((p) => p.active), [products]);
   const categories = useMemo(() => [...allCategories].filter((c) => c.active && active.some((p) => p.category_id === c.id)).sort((a, b) => a.display_order - b.display_order), [allCategories, active]);

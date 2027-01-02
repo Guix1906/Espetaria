@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { withoutBurgerRule } from '../../../lib/burgerOnly';
 import { formatBRL } from '../../../lib/formatters';
 import type { Product } from '../../../types/domain';
 import { goodPhoto } from './art';
@@ -31,7 +32,7 @@ export function FriesSheet({ burger, options, onClose, onAdd }: { burger: string
               return (
                 <li key={p.id} className={count ? 'is-on' : undefined}>
                   {photo && <span className="sd-thumb" aria-hidden="true" style={{ backgroundImage: `url("${photo}")` }} />}
-                  <span className="sd-fries-text"><b>{p.name.replace(/^Porção de /i, '')}</b>{p.description && <small>{p.description}</small>}{formatBRL(p.price)}</span>
+                  <span className="sd-fries-text"><b>{p.name.replace(/^Porção de /i, '')}</b>{p.description && <small>{withoutBurgerRule(p.description)}</small>}{formatBRL(p.price)}</span>
                   {count
                     ? <Quantity value={count} min={0} label={p.name} onChange={(d) => change(p.id, d)} />
                     : <button type="button" onClick={() => change(p.id, 1)} aria-label={`Adicionar ${p.name}, ${formatBRL(p.price)}`} className="sd-round"><Plus className="sd-ic" /></button>}

@@ -43,6 +43,7 @@ import { FriesSheet } from './sanduba/FriesSheet';
 import type { LatLng } from '../courier/cityGraph';
 import { saveDestination } from '../courier/courierApi';
 import { extrasFor, withExtras, withoutExtras } from '../../lib/extras';
+import { burgerOnlyProblem, hasBurger, isBurgerOnly } from '../../lib/burgerOnly';
 import type { ExtraChoice } from '../../types/domain';
 import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
 import { SandubaProductView } from './sanduba/SandubaSheets';
@@ -527,15 +528,17 @@ export function PublicMenuApp() {
   }, [products, cart, sending]);
   const canSell = (p: Product) => stockOf(p).isAvailable;
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  // Batata P: só aparece na lista com hambúrguer na sacola (e na janela que vem depois dele)
+  const withBurger = hasBurger(cart.map((c) => c.product), (id) => catName.get(id));
   const visible = useMemo(() => {
     if (SANDUBA) {
       const words = searchWords(query);
       // Sucos do copo e da jarra: um item só, com todos os sabores
-      return groupJuices(products, canSell).filter((p) => p.active && matchesSearch({ name: p.name, description: p.description, category: catName.get(p.category_id) }, words));
+      return groupJuices(products, canSell).filter((p) => p.active && (withBurger || !isBurgerOnly(p)) && matchesSearch({ name: p.name, description: p.description, category: catName.get(p.category_id) }, words));
     }
     const q = query.trim().toLocaleLowerCase('pt-BR');
     return products.filter((p) => p.active && (!q || `${p.name} ${p.description || ''}`.toLocaleLowerCase('pt-BR').includes(q)));
-  }, [products, query, catName, dailyPrepStock]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [products, query, catName, dailyPrepStock, withBurger]); // eslint-disable-line react-hooks/exhaustive-deps
   // Espeto com a versão "com acompanhamento": o combo sai da lista e vira opção do card
   const comboOf = useMemo(() => {
     const byName = new Map(products.filter((p) => p.active && COMBO_SUFFIX.test(p.name)).map((p) => [p.name.replace(COMBO_SUFFIX, '').trim().toLowerCase(), p]));
@@ -654,7 +657,8 @@ export function PublicMenuApp() {
 
   const minOrder = BRAND.id === 'pontox' ? Number(settings.min_delivery_order ?? 0) : 0;
   // Sanduba: esfirra e mini burguer têm mínimo escrito no cadastro; vale na sacola e antes de enviar
-  const shortItems = SANDUBA ? missingMinimums(cart, products, (id) => catName.get(id)) : [];
+  const alone = burgerOnlyProblem(cart.map((c) => c.product), (id) => catName.get(id));
+  const shortItems = SANDUBA ? [...missingMinimums(cart, products, (id) => catName.get(id)), ...(alone ? [{ text: alone, deliveryOnly: false }] : [])] : [];
   const validateDelivery = () => {
     const short = shortItems.find((item) => !item.deliveryOnly || orderMode === 'DELIVERY');
     if (short) return short.text;
@@ -1017,7 +1021,7 @@ export function PublicMenuApp() {
     if (e) setCartError(e);
   };
   const editLine = (id: string) => setEditingItem(cart.find((c) => c.id === id) ?? null);
-  const side = products.find((p) => p.active && /batata|porç/i.test(catName.get(p.category_id) ?? '') && goodPhoto(p) && stockOf(p).isAvailable && !qtyInCart(p.id));
+  const side = products.find((p) => p.active && (withBurger || !isBurgerOnly(p)) && /batata|porç/i.test(catName.get(p.category_id) ?? '') && goodPhoto(p) && stockOf(p).isAvailable && !qtyInCart(p.id));
   const newDrinks = drinks.filter((d) => !qtyInCart(d.id)).slice(0, 2);
 
   if (SANDUBA && step === 'sent' && !dineInDone && activeTrackingOrder) {

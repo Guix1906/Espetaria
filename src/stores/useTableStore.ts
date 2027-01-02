@@ -1,5 +1,6 @@
 import { resolvePizza } from '../lib/pizza';
 import { resolveExtras } from '../lib/extras';
+import { burgerOnlyProblem } from '../lib/burgerOnly';
 import type { ExtraChoice, PizzaChoice } from '../types/domain';
 import { useSettingsStore } from './useSettingsStore';
 import { tableShortLabel } from '../lib/localTables';
@@ -314,6 +315,13 @@ export const useTableStore = create<TableState>((set, get) => ({
     if (items.some((i) => i.extras?.length && !productOf(i))) {
       throw new Error('Um adicional saiu do cardápio. Escolha os adicionais de novo.');
     }
+
+    // Item que só sai com hambúrguer (Batata P do Sanduba): vale o que a mesa já pediu
+    const byId = (ids: (string | null | undefined)[]) => ids.flatMap((id) => products.find((p) => p.id === id) ?? []);
+    const { categories } = useStockStore.getState();
+    const alone = burgerOnlyProblem(byId(items.map((i) => i.productId)), (id) => categories.find((c) => c.id === id)?.name,
+      byId(get().getTabOrderItems(tab.id).filter((i) => i.status !== 'CANCELLED').map((i) => i.product_id)));
+    if (alone) throw new Error(alone);
 
     // EXECUTA BAIXA ATÔMICA NO ESTOQUE (Se faltar 1 item, falha tudo e não cria pedido!)
     useStockStore.getState().consumeStockAtomic(shiftId, itemsToConsume, userId, orderId);

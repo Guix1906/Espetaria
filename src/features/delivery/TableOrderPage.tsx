@@ -7,6 +7,7 @@ import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useStockStore } from '../../stores/useStockStore';
 import type { MeatDoneness } from '../../types/enums';
 import type { Product } from '../../types/domain';
+import { burgerOnlyProblem, hasBurger, isBurgerOnly } from '../../lib/burgerOnly';
 import { DONENESS, ProductSheet, categoryOf, groupOrder } from './PublicMenuApp';
 import { BRAND } from '../../lib/brand';
 import { menuFlavors } from '../../lib/productAvailability';
@@ -59,17 +60,19 @@ export function TableOrderPage({ token }: { token: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  const categoryName = (id: string) => categories.find((c) => c.id === id)?.name;
+  const withBurger = hasBurger(lines.map((l) => l.product), categoryName);
   const groups = useMemo(() => {
     const byName = new Map(categories.map((c) => [c.id, c.name]));
     const map = new Map<string, Product[]>();
-    const shown = products.filter((p) => p.active && p.available && !comboBlockedByBase(p, products, stock));
+    const shown = products.filter((p) => p.active && p.available && !comboBlockedByBase(p, products, stock) && (withBurger || !isBurgerOnly(p)));
     // Sanduba: sucos do copo e da jarra em um item só, como no cardápio
     (BRAND.id === 'pontox' ? groupJuices(shown, () => true) : shown).forEach((p) => {
       const name = categoryOf(p, byName.get(p.category_id));
       map.set(name, [...(map.get(name) ?? []), p]);
     });
     return groupOrder(categories.map((c) => c.name)).filter((c) => map.has(c)).map((c) => ({ name: c, items: map.get(c)! }));
-  }, [products, categories]);
+  }, [products, categories, withBurger]);
 
   const remaining = (product: Product, except = 0) => {
     // Combo também ocupa o espeto e o arroz
@@ -104,6 +107,8 @@ export function TableOrderPage({ token }: { token: string }) {
   const count = lines.reduce((s, l) => s + l.quantity, 0);
 
   const send = async () => {
+    const alone = burgerOnlyProblem(lines.map((l) => l.product), categoryName);
+    if (alone) { setError(alone); return; }
     setSending(true);
     setError(null);
     const { data, error: rpcError } = await supabase.rpc('create_table_qr_order', {
