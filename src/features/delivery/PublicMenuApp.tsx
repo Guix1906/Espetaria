@@ -43,7 +43,7 @@ import { FriesSheet } from './sanduba/FriesSheet';
 import type { LatLng } from '../courier/cityGraph';
 import { saveDestination } from '../courier/courierApi';
 import { extrasFor, withExtras, withoutExtras } from '../../lib/extras';
-import { burgerOnlyProblem, hasBurger, isBurgerOnly } from '../../lib/burgerOnly';
+import { sideOnlyProblem, hasDish, isSideOnly } from '../../lib/sideOnly';
 import type { ExtraChoice } from '../../types/domain';
 import { SandubaOrderStatus } from './sanduba/SandubaOrderStatus';
 import { SandubaProductView } from './sanduba/SandubaSheets';
@@ -421,11 +421,13 @@ export function PublicMenuApp() {
   useEffect(() => { if (deliveryPaused && orderMode === 'DELIVERY') setOrderMode('PICKUP'); }, [deliveryPaused, orderMode]);
   const [query, setQuery] = useState('');
   const [sheetProduct, setSheetProduct] = useState<Product | null>(null);
-  // Sanduba: pôs um hambúrguer na sacola, a janela seguinte oferece batata (nome do lanche). Recusou, não pergunta de novo nesta sacola
+  // Sanduba: pôs um prato na sacola, a janela seguinte oferece batata (nome do prato). Recusou, não pergunta de novo nesta sacola
   const [friesFor, setFriesFor] = useState<string | null>(null);
   const friesRefused = useRef(false);
   const closeFries = useCallback(() => { friesRefused.current = true; setFriesFor(null); }, []);
   useEffect(() => { if (!cart.length) friesRefused.current = false; }, [cart.length]);
+  const friesTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(friesTimer.current), []);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [activeCat, setActiveCat] = useState<string>('');
   const [customer, setCustomer] = useState<Customer>(loadCustomer);
@@ -528,17 +530,17 @@ export function PublicMenuApp() {
   }, [products, cart, sending]);
   const canSell = (p: Product) => stockOf(p).isAvailable;
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
-  // Batata P: só aparece na lista com hambúrguer na sacola (e na janela que vem depois dele)
-  const withBurger = hasBurger(cart.map((c) => c.product), (id) => catName.get(id));
+  // Batata P: só aparece na lista com um prato na sacola (e na janela que vem depois dele)
+  const withDish = hasDish(cart.map((c) => c.product), (id) => catName.get(id));
   const visible = useMemo(() => {
     if (SANDUBA) {
       const words = searchWords(query);
       // Sucos do copo e da jarra: um item só, com todos os sabores
-      return groupJuices(products, canSell).filter((p) => p.active && (withBurger || !isBurgerOnly(p)) && matchesSearch({ name: p.name, description: p.description, category: catName.get(p.category_id) }, words));
+      return groupJuices(products, canSell).filter((p) => p.active && (withDish || !isSideOnly(p)) && matchesSearch({ name: p.name, description: p.description, category: catName.get(p.category_id) }, words));
     }
     const q = query.trim().toLocaleLowerCase('pt-BR');
     return products.filter((p) => p.active && (!q || `${p.name} ${p.description || ''}`.toLocaleLowerCase('pt-BR').includes(q)));
-  }, [products, query, catName, dailyPrepStock, withBurger]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [products, query, catName, dailyPrepStock, withDish]); // eslint-disable-line react-hooks/exhaustive-deps
   // Espeto com a versão "com acompanhamento": o combo sai da lista e vira opção do card
   const comboOf = useMemo(() => {
     const byName = new Map(products.filter((p) => p.active && COMBO_SUFFIX.test(p.name)).map((p) => [p.name.replace(COMBO_SUFFIX, '').trim().toLowerCase(), p]));
@@ -657,7 +659,7 @@ export function PublicMenuApp() {
 
   const minOrder = BRAND.id === 'pontox' ? Number(settings.min_delivery_order ?? 0) : 0;
   // Sanduba: esfirra e mini burguer têm mínimo escrito no cadastro; vale na sacola e antes de enviar
-  const alone = burgerOnlyProblem(cart.map((c) => c.product), (id) => catName.get(id));
+  const alone = sideOnlyProblem(cart.map((c) => c.product), (id) => catName.get(id));
   const shortItems = SANDUBA ? [...missingMinimums(cart, products, (id) => catName.get(id)), ...(alone ? [{ text: alone, deliveryOnly: false }] : [])] : [];
   const validateDelivery = () => {
     const short = shortItems.find((item) => !item.deliveryOnly || orderMode === 'DELIVERY');
@@ -1012,6 +1014,17 @@ export function PublicMenuApp() {
   const qtyOnCard = (id: string) => { const line = juiceLine(products.find((p) => p.id === id)?.name ?? ''); return line ? juiceMembers(products, line).reduce((s, p) => s + qtyInCart(p.id), 0) : qtyInCart(id); };
   const fries = SANDUBA ? friesOptions(products, (id) => catName.get(id), canSell) : [];
   const offersFries = (item: Product) => fries.length > 0 && !friesRefused.current && !fries.some((p) => qtyInCart(p.id)) && asksForFries(item, catName.get(item.category_id));
+  /** Entrou na sacola: no celular o item voa até ela e, quando chega, vem a oferta da batata. Chamar antes de fechar a janela. */
+  const celebrate = (item: Product, pizza: boolean) => {
+    const offer = offersFries(item);
+    const label = item.name.split(':')[0]!.replace(/ \(\+.*$/, '');
+    const flies = SANDUBA && !isDesktop && step === 'menu';
+    if (flies) flyToBag(item, pizza);
+    if (!offer) return;
+    window.clearTimeout(friesTimer.current);
+    if (flies) friesTimer.current = window.setTimeout(() => { if (useDeliveryStore.getState().cart.length) setFriesFor(label); }, 1000);
+    else setFriesFor(label);
+  };
   const sheetJuice = juiceOf(sheetProduct);
   const editingJuice = juiceOf(editingItem?.product);
   const changeLine = (line: BagLine, delta: number) => {
@@ -1021,7 +1034,7 @@ export function PublicMenuApp() {
     if (e) setCartError(e);
   };
   const editLine = (id: string) => setEditingItem(cart.find((c) => c.id === id) ?? null);
-  const side = products.find((p) => p.active && (withBurger || !isBurgerOnly(p)) && /batata|porç/i.test(catName.get(p.category_id) ?? '') && goodPhoto(p) && stockOf(p).isAvailable && !qtyInCart(p.id));
+  const side = products.find((p) => p.active && (withDish || !isSideOnly(p)) && /batata|porç/i.test(catName.get(p.category_id) ?? '') && goodPhoto(p) && stockOf(p).isAvailable && !qtyInCart(p.id));
   const newDrinks = drinks.filter((d) => !qtyInCart(d.id)).slice(0, 2);
 
   if (SANDUBA && step === 'sent' && !dineInDone && activeTrackingOrder) {
@@ -1412,13 +1425,13 @@ export function PublicMenuApp() {
           }} />
       )}
       {sheetProduct && sizesOf(sheetProduct).length > 0 && (
-        <PizzaSheet publicMenu closedText={closedText} product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e && SANDUBA && !isDesktop) flyToBag(pizza, true); return e; }} />
+        <PizzaSheet publicMenu closedText={closedText} product={sheetProduct} onClose={() => setSheetProduct(null)} onAdd={(pizza, quantity, notes) => { const e = addLines(pizza, [{ qty: quantity, doneness: null, notes }], useDeliveryStore.getState().cart); if (!e) celebrate(pizza, true); return e; }} />
       )}
       {sheetProduct && !sizesOf(sheetProduct).length && !sheetJuice && (
-        <ProductSheet closedText={closedText} product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { if (offersFries(item)) setFriesFor(sheetProduct.name); else if (SANDUBA && !isDesktop && step === 'menu') flyToBag(sheetProduct, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
+        <ProductSheet closedText={closedText} product={sheetProduct} riceOptions={settings.daily_rice_flavors ?? []} juiceOptions={juiceFlavors} onClose={() => setSheetProduct(null)} onAdd={(lines, item) => { const e = addLines(item, lines, useDeliveryStore.getState().cart); if (!e) { celebrate(item, isPizza(sheetProduct)); setSheetProduct(null); } return e; }} />
       )}
       {friesFor && !sheetProduct && (
-        <FriesSheet burger={friesFor} options={fries} onClose={closeFries}
+        <FriesSheet dish={friesFor} options={fries} onClose={closeFries}
           onAdd={(list) => {
             const e = addGroups(list.map(({ product, qty }) => ({ product, lines: [{ qty, doneness: null, notes: '' }] })), useDeliveryStore.getState().cart);
             if (!e) { if (!isDesktop && step === 'menu') flyToBag(list[0]!.product, false); setFriesFor(null); }

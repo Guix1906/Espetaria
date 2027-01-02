@@ -5,8 +5,8 @@ import { FriesSheet } from '../sanduba/FriesSheet';
 
 const product = (id: string, name: string, price: number, category_id: string, description = '', more = {}) => ({ id, name, price, category_id, description, active: true, available: true, image_url: null, ...more }) as never;
 
-describe('batata depois do hambúrguer', () => {
-  it('pergunta nos hambúrgueres, e não em combo, pizza ou no que já vem com batata', () => {
+describe('batata depois do prato', () => {
+  it('pergunta em hambúrguer, pizza, hot dog, esfirra...; não no que já vem com batata nem em bebida', () => {
     expect(asksForFries({ name: 'Texas', description: 'Pão, 2 carnes, ovo e bacon.' }, 'Hambúrgueres')).toBe(true);
     expect(asksForFries({ name: 'Duplo Caramelado', description: null }, 'Hambúrgueres Caramelizados')).toBe(true);
     // Pão de batata e batata palha não contam como porção
@@ -15,7 +15,11 @@ describe('batata depois do hambúrguer', () => {
     expect(asksForFries({ name: 'Combo Minis', description: '3 mini hambúrgueres, batata palha e batata.' }, 'Hambúrgueres Especiais')).toBe(false);
     expect(asksForFries({ name: 'Barca do Del', description: '3 mini hambúrgueres, batata com cheddar.' }, 'Hambúrgueres Especiais')).toBe(false);
     expect(asksForFries({ name: 'Combo Texas', description: 'Texas + batata.' }, 'Combos')).toBe(false);
-    expect(asksForFries({ name: 'Calabresa', description: null }, 'Pizzas Tradicionais')).toBe(false);
+    for (const category of ['Pizzas Tradicionais', 'Esfirras', 'Refeições', 'Massas']) expect(asksForFries({ name: 'Item', description: null }, category)).toBe(true);
+    expect(asksForFries({ name: 'Dog Tradicional', description: 'Pão, salsicha e batata palha.' }, 'Hot Dogs')).toBe(true);
+    // Batata na cobertura da pizza não é a porção
+    expect(asksForFries({ name: 'Pizza Família: Alcatra com Fritas', description: 'Massa, alcatra e batata frita.' }, 'Pizzas Premium')).toBe(true);
+    for (const category of ['Bebidas', 'Paletas e Picolés', 'Sorvetes', 'Batatas e Porções']) expect(asksForFries({ name: 'Item', description: null }, category)).toBe(false);
     expect(asksForFries({ name: 'Texas', description: null }, undefined)).toBe(false);
   });
 
@@ -35,7 +39,7 @@ describe('batata depois do hambúrguer', () => {
   });
 
   it('a janela diz o que já entrou e deixa seguir sem', () => {
-    const html = renderToStaticMarkup(<FriesSheet burger="Texas" options={[product('d', 'Porção de Batata Simples', 25, 'b', 'Batata frita, 200 g.')]} onClose={() => {}} onAdd={() => null} />).replace(/\u00a0/g, ' ');
+    const html = renderToStaticMarkup(<FriesSheet dish="Texas" options={[product('d', 'Porção de Batata Simples', 25, 'b', 'Batata frita, 200 g.')]} onClose={() => {}} onAdd={() => null} />).replace(/\u00a0/g, ' ');
     for (const text of ['Quer batata junto?', 'Texas já está na sacola.', '>Batata Simples<', 'R$ 25,00', 'Seguir sem batata']) expect(html).toContain(text);
   });
 });

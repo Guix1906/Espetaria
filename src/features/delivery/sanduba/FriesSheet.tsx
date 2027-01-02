@@ -1,13 +1,13 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { withoutBurgerRule } from '../../../lib/burgerOnly';
+import { withoutSideRule } from '../../../lib/sideOnly';
 import { formatBRL } from '../../../lib/formatters';
 import type { Product } from '../../../types/domain';
 import { goodPhoto } from './art';
 import { Close, Quantity, Sheet } from './SandubaSheets';
 
-/** Depois do hambúrguer: as batatas do cadastro, com um toque para pôr e um para seguir sem. */
-export function FriesSheet({ burger, options, onClose, onAdd }: { burger: string; options: Product[]; onClose: () => void; /** Devolve o motivo quando o item não entrou. */ onAdd: (list: { product: Product; qty: number }[]) => string | null }) {
+/** Depois do lanche, da pizza ou de outro prato: as batatas do cadastro, com um toque para pôr e um para seguir sem. */
+export function FriesSheet({ dish, options, onClose, onAdd }: { dish: string; options: Product[]; onClose: () => void; /** Devolve o motivo quando o item não entrou. */ onAdd: (list: { product: Product; qty: number }[]) => string | null }) {
   const [qty, setQty] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -23,7 +23,7 @@ export function FriesSheet({ burger, options, onClose, onAdd }: { burger: string
     <Sheet label="Quer batata junto?" onClose={onClose}>
       <div className="sd-fries-top"><Close onClose={onClose} /></div>
       <div className="sd-grow pb-5">
-        <div className="sd-head"><h2>Quer batata junto?</h2><p>{burger} já está na sacola.</p></div>
+        <div className="sd-head"><h2>Quer batata junto?</h2><p>{dish} já está na sacola.</p></div>
         <div className="sd-blk">
           <ul className="sd-extras sd-fries" aria-label="Batatas">
             {options.map((p) => {
@@ -32,7 +32,7 @@ export function FriesSheet({ burger, options, onClose, onAdd }: { burger: string
               return (
                 <li key={p.id} className={count ? 'is-on' : undefined}>
                   {photo && <span className="sd-thumb" aria-hidden="true" style={{ backgroundImage: `url("${photo}")` }} />}
-                  <span className="sd-fries-text"><b>{p.name.replace(/^Porção de /i, '')}</b>{p.description && <small>{withoutBurgerRule(p.description)}</small>}{formatBRL(p.price)}</span>
+                  <span className="sd-fries-text"><b>{p.name.replace(/^Porção de /i, '')}</b>{p.description && <small>{withoutSideRule(p.description)}</small>}{formatBRL(p.price)}</span>
                   {count
                     ? <Quantity value={count} min={0} label={p.name} onChange={(d) => change(p.id, d)} />
                     : <button type="button" onClick={() => change(p.id, 1)} aria-label={`Adicionar ${p.name}, ${formatBRL(p.price)}`} className="sd-round"><Plus className="sd-ic" /></button>}

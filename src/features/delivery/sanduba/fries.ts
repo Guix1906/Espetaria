@@ -1,8 +1,9 @@
 import { splitExtras } from '../../../lib/extras';
+import { isDishCategory } from '../../../lib/sideOnly';
 import type { Product } from '../../../types/domain';
 
 /**
- * Batata depois do hambúrguer (Sanduba, 01/01, pedido do dono): quem põe um hambúrguer na sacola vê as batatas do cadastro.
+ * Batata depois do prato (Sanduba, 01/01, pedidos do dono): quem põe hambúrguer, pizza, hot dog, esfirra... na sacola vê as batatas do cadastro.
  * Nada aqui é lista fixa: batata nova, preço novo ou batata pausada em Produtos muda a janela sozinha.
  */
 type Item = Pick<Product, 'name' | 'description'>;
@@ -12,9 +13,9 @@ const plain = (text?: string | null) => (text ?? '').normalize('NFD').replace(/[
 const FRIES = /batata|fritas/;
 const mentionsFries = (text?: string | null) => FRIES.test(plain(text).replace(/pao de batatas?|batatas? palha|pure de batatas?/g, ''));
 
-/** Hambúrguer que não vem com batata (a Barca do Del e o Combo Minis já vêm) e sem batata nos adicionais. */
-export const asksForFries = (burger: Item, categoryName?: string) =>
-  plain(categoryName).includes('hamburguer') && !mentionsFries(burger.description) && !splitExtras(burger.name).extras.some(mentionsFries);
+/** Prato que não vem com batata (combos, Barca do Del e Combo Minis já vêm) e sem batata nos adicionais. Batata na cobertura da pizza não conta. */
+export const asksForFries = (dish: Item, categoryName?: string) =>
+  isDishCategory(categoryName) && (/^pizza/.test(plain(categoryName).trim()) || !mentionsFries(dish.description)) && !splitExtras(dish.name).extras.some(mentionsFries);
 
 /** Batatas à venda agora, da mais barata para a mais cara. */
 export const friesOptions = (products: Product[], categoryName: (id: string) => string | undefined, canSell: (p: Product) => boolean): Product[] =>

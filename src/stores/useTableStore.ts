@@ -1,6 +1,6 @@
 import { resolvePizza } from '../lib/pizza';
 import { resolveExtras } from '../lib/extras';
-import { burgerOnlyProblem } from '../lib/burgerOnly';
+import { sideOnlyProblem } from '../lib/sideOnly';
 import type { ExtraChoice, PizzaChoice } from '../types/domain';
 import { useSettingsStore } from './useSettingsStore';
 import { tableShortLabel } from '../lib/localTables';
@@ -316,10 +316,10 @@ export const useTableStore = create<TableState>((set, get) => ({
       throw new Error('Um adicional saiu do cardápio. Escolha os adicionais de novo.');
     }
 
-    // Item que só sai com hambúrguer (Batata P do Sanduba): vale o que a mesa já pediu
+    // Item que só acompanha outro (Batata P do Sanduba): vale o que a mesa já pediu
     const byId = (ids: (string | null | undefined)[]) => ids.flatMap((id) => products.find((p) => p.id === id) ?? []);
     const { categories } = useStockStore.getState();
-    const alone = burgerOnlyProblem(byId(items.map((i) => i.productId)), (id) => categories.find((c) => c.id === id)?.name,
+    const alone = sideOnlyProblem(byId(items.map((i) => i.productId)), (id) => categories.find((c) => c.id === id)?.name,
       byId(get().getTabOrderItems(tab.id).filter((i) => i.status !== 'CANCELLED').map((i) => i.product_id)));
     if (alone) throw new Error(alone);
 

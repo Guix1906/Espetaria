@@ -7,7 +7,7 @@ import { useDeliveryStore } from '../../stores/useDeliveryStore';
 import { useStockStore } from '../../stores/useStockStore';
 import type { MeatDoneness } from '../../types/enums';
 import type { Product } from '../../types/domain';
-import { burgerOnlyProblem, hasBurger, isBurgerOnly } from '../../lib/burgerOnly';
+import { sideOnlyProblem, hasDish, isSideOnly } from '../../lib/sideOnly';
 import { DONENESS, ProductSheet, categoryOf, groupOrder } from './PublicMenuApp';
 import { BRAND } from '../../lib/brand';
 import { menuFlavors } from '../../lib/productAvailability';
@@ -61,18 +61,18 @@ export function TableOrderPage({ token }: { token: string }) {
   }, [token]);
 
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name;
-  const withBurger = hasBurger(lines.map((l) => l.product), categoryName);
+  const withDish = hasDish(lines.map((l) => l.product), categoryName);
   const groups = useMemo(() => {
     const byName = new Map(categories.map((c) => [c.id, c.name]));
     const map = new Map<string, Product[]>();
-    const shown = products.filter((p) => p.active && p.available && !comboBlockedByBase(p, products, stock) && (withBurger || !isBurgerOnly(p)));
+    const shown = products.filter((p) => p.active && p.available && !comboBlockedByBase(p, products, stock) && (withDish || !isSideOnly(p)));
     // Sanduba: sucos do copo e da jarra em um item só, como no cardápio
     (BRAND.id === 'pontox' ? groupJuices(shown, () => true) : shown).forEach((p) => {
       const name = categoryOf(p, byName.get(p.category_id));
       map.set(name, [...(map.get(name) ?? []), p]);
     });
     return groupOrder(categories.map((c) => c.name)).filter((c) => map.has(c)).map((c) => ({ name: c, items: map.get(c)! }));
-  }, [products, categories, withBurger]);
+  }, [products, categories, withDish]);
 
   const remaining = (product: Product, except = 0) => {
     // Combo também ocupa o espeto e o arroz
@@ -107,7 +107,7 @@ export function TableOrderPage({ token }: { token: string }) {
   const count = lines.reduce((s, l) => s + l.quantity, 0);
 
   const send = async () => {
-    const alone = burgerOnlyProblem(lines.map((l) => l.product), categoryName);
+    const alone = sideOnlyProblem(lines.map((l) => l.product), categoryName);
     if (alone) { setError(alone); return; }
     setSending(true);
     setError(null);
