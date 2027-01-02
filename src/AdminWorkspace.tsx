@@ -8,6 +8,7 @@ import { ShiftOpenModal } from './features/shifts/ShiftOpenModal';
 import { NewOrderChime } from './features/delivery/NewOrderChime';
 import { PaymentLinkNotices } from './features/orders/PaymentLinkNotices';
 import { TopTabs } from './components/layout/TopTabs';
+import { OverviewBar } from './components/layout/OverviewBar';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { BrandLoader } from './components/ui/BrandLoader';
 import { BRAND } from './lib/brand';
@@ -185,9 +186,12 @@ export function AdminWorkspace() {
   const exhaustedCount = useStockStore((s) => s.dailyPrepStock.filter((stock) => stock.is_exhausted || stock.current_quantity <= 0).length);
   const activeDeliveriesCount = useDeliveryStore((s) => s.deliveryOrders.filter((order) => ['CONFIRMED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'].includes(order.status) && !isDineInOrder(order)).length);
 
+  // Sanduba (02/01, prévia aprovada pelo dono): na Visão geral do computador há uma barra só e o menu fica no botão de três riscos.
+  // Com o WhatsApp Web aberto no programa do PC a barra volta aos 68px, que é onde o programa encaixa o WhatsApp.
+  const slimOverview = BRAND.id === 'pontox' && activeTab === 'master';
+
   return (
-    // Sanduba (01/01, pedido do dono): na Visão geral o menu vira uma faixa de ícones, para as colunas ficarem maiores; abre ao passar o mouse
-    <div className={`app-shell ${BRAND.id === 'pontox' && activeTab === 'master' ? 'menu-slim' : ''}`}>
+    <div className={`app-shell ${slimOverview ? `overview-slim ${showingWhatsApp ? '' : 'overview-slim--low'}` : ''}`}>
       {BRAND.id === 'pontox' && canTakeOrders && <NewOrderChime />}
       {BRAND.id === 'pontox' && canTakeOrders && <PaymentLinkNotices onLaunched={() => { if (allowedTabs.includes('master')) setActiveTab('master'); }} />}
       <a href="#main-content" className="skip-link">Pular para o conteúdo</a>
@@ -204,7 +208,10 @@ export function AdminWorkspace() {
             setActiveTab('whatsapp');
           }
         }}
-      />
+        onMenu={slimOverview ? () => setIsMobileMenuOpen(true) : undefined}
+      >
+        {slimOverview && <OverviewBar allowedTabs={allowedTabs} onNavigate={setActiveTab} />}
+      </TopTabs>
       <NavigationTabs allowed={allowedTabs} activeTab={activeTab} onChangeTab={setActiveTab} openTablesCount={openTablesCount} exhaustedCount={exhaustedCount} pendingProductionCount={pendingProductionCount} waitingBillCount={waitingBillCount} activeDeliveriesCount={activeDeliveriesCount} isMobileOpen={isMobileMenuOpen} onCloseMobile={() => setIsMobileMenuOpen(false)} />
       <div className="app-workspace flex flex-col">
         <PWAInstallBanner />

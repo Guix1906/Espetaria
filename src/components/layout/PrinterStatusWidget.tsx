@@ -57,22 +57,46 @@ export const usePrinterHealth = () => {
   };
 };
 
-export const PrinterAlertBanner: React.FC = () => {
+/** O que a equipe precisa saber da impressora agora (null = nada). */
+export function usePrinterAlert(): { kind: 'offline' | 'failed'; failed: number } | null {
   const { isBridgeAlive, failedJobs, allOk } = usePrinterHealth();
-  const { currentProfile } = useAuthStore();
+  const role = useAuthStore((s) => s.currentProfile.role);
+  const hasShift = useShiftStore((s) => s.currentShift?.status === 'ABERTO');
+  const openOverride = useSettingsStore((s) => s.settings.delivery_open_override_date);
+  // Sanduba (31/12): loja fechada = PC desligado, não é defeito. Com turno aberto ou no horário, avisa como sempre.
+  const storeResting = BRAND.id === 'pontox' && !hasShift && !failedJobs.length && !isWithinStoreHours(new Date(), openOverride);
+  if (allOk || !BANNER_ROLES.includes(role) || storeResting) return null;
+  return { kind: isBridgeAlive ? 'failed' : 'offline', failed: failedJobs.length };
+}
+
+/** O aviso da impressora dentro da barra preta (Visão geral do Sanduba). O toque abre teste, reenvio e detalhes. */
+export const PrinterAlertPill: React.FC = () => {
+  const alert = usePrinterAlert();
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      {alert && (
+        <button type="button" role="alert" onClick={() => setIsOpen(true)} title={alert.kind === 'offline' ? 'Os pedidos não estão saindo no papel. Confira se o computador da loja está ligado e com internet.' : 'Impressora desligada ou sem energia. Toque para reenviar.'}
+          className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-rose-600 px-2.5 text-sm font-bold text-white hover:bg-rose-700">
+          <Printer className="h-4 w-4" aria-hidden="true" />
+          {alert.kind === 'offline' ? 'Impressora sem sinal' : alert.failed === 1 ? '1 cupom não saiu' : `${alert.failed} cupons não saíram`}
+        </button>
+      )}
+      <PrinterDiagnosticsModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
+    </>
+  );
+};
+
+export const PrinterAlertBanner: React.FC = () => {
+  const { isBridgeAlive, failedJobs } = usePrinterHealth();
+  const alert = usePrinterAlert();
   const { retryAllFailedJobs, sendTestPrintAll } = usePrintStore();
   const { notify } = useFeedback();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
 
-  const isManagerOrCashier = BANNER_ROLES.includes(currentProfile.role);
-  const hasShift = useShiftStore((s) => s.currentShift?.status === 'ABERTO');
-  const openOverride = useSettingsStore((s) => s.settings.delivery_open_override_date);
-  // Sanduba (31/12): loja fechada = PC desligado, não é defeito. Com turno aberto ou no horário, avisa como sempre.
-  const storeResting = BRAND.id === 'pontox' && !hasShift && !failedJobs.length && !isWithinStoreHours(new Date(), openOverride);
-
-  if (allOk || !isManagerOrCashier || storeResting) return null;
+  if (!alert) return null;
 
   const handleTest = async () => {
     setIsTesting(true);

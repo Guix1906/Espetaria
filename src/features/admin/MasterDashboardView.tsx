@@ -37,7 +37,8 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
 
   // Lugar das ações na barra do topo (criado pelo Header só na Visão geral)
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setHeaderSlot(document.getElementById('overview-header-actions')); }, []);
+  const [moreSlot, setMoreSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setHeaderSlot(document.getElementById('overview-header-actions')); setMoreSlot(document.getElementById('overview-more-actions')); }, []);
 
   const isDeliveryClosed = isDeliveryManuallyClosed(new Date(now), settings.delivery_cutoff_time, settings.updated_at);
 
@@ -85,12 +86,26 @@ export const MasterDashboardView: React.FC<MasterDashboardViewProps> = ({ onNavi
     </>
   ) : null;
 
+  // Sanduba no computador (02/01): na barra preta fica só o "Novo pedido"; fechar e pausar vão para os três pontinhos
+  const moreItem = 'flex min-h-[44px] w-full items-center gap-3 rounded-md px-3 text-left text-[15px] font-semibold text-ink hover:bg-surface-muted';
+  const isShiftOpen = currentShift?.status === 'ABERTO';
+  const newOrder = isShiftOpen && onNavigateTab ? (
+    <button type="button" onClick={() => setIsOrdering(true)} className="inline-flex h-[42px] items-center gap-2 whitespace-nowrap rounded-lg bg-white px-5 text-[17px] font-bold text-[#111111] hover:bg-[#E4E4E7]"><Plus className="h-[18px] w-[18px]" aria-hidden="true" />Novo pedido</button>
+  ) : null;
+  const moreActions = isShiftOpen ? (
+    <>
+      <button type="button" onClick={handleToggleDelivery} className={moreItem}>{isDeliveryClosed ? <PlayCircle className="h-[18px] w-[18px]" aria-hidden="true" /> : <PauseCircle className="h-[18px] w-[18px]" aria-hidden="true" />}{isDeliveryClosed ? 'Retomar delivery' : 'Pausar delivery'}</button>
+      <button type="button" onClick={() => setIsCloseModalOpen(true)} className={moreItem}><Lock className="h-[18px] w-[18px]" aria-hidden="true" />Fechar turno</button>
+    </>
+  ) : null;
+
   return (
-    <div className={`page-layout !max-w-none !space-y-2 !p-2.5 !pt-2 ${boardOnly ? '' : 'lg:-mb-8'}`}>
+    <div className={`page-layout !max-w-none !space-y-2 !p-2.5 !pt-2 ${boardOnly ? '' : 'lg:!pt-0 lg:-mb-8'}`}>
       {/* Cabeçalho (layout "Visão Geral Header v3"): no computador as ações sobem para a barra do topo;
           em tela menor ficam aqui, quebrando linha quando faltar espaço */}
       <h1 className="sr-only">Visão geral</h1>
-      {headerActions && headerSlot && createPortal(headerActions, headerSlot)}
+      {headerSlot && createPortal(moreSlot ? newOrder : headerActions, headerSlot)}
+      {moreSlot && createPortal(moreActions, moreSlot)}
       {headerActions && (
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2.5 lg:hidden">{headerActions}</div>
       )}

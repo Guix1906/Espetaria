@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { Children, type CSSProperties, type ReactNode } from 'react';
 
 /** Cores dos quadros (as mesmas nas duas lojas): petróleo, roxo e grafite (vermelho fica só para atraso). */
 export const BOARD_TONES = {
@@ -20,26 +20,35 @@ interface BoardColumnProps {
   bar?: ReactNode;
   /** Altura no computador (o padrão deixa espaço para os filtros da aba Delivery). */
   height?: string;
+  /** Nome curto no computador, para os botões caberem no cabeçalho. */
+  shortTitle?: string;
+  /** Quantas fileiras de cartões: cada filho é uma lista de cartões. */
+  rows?: number;
+  /** Cartões em grade (mesas em quadradinhos). */
+  tiles?: boolean;
   /** Cartões mais juntos (Visão geral do Sanduba). */
   dense?: boolean;
   children: ReactNode;
 }
 
 /** Um quadro: cabeçalho colorido com a contagem e a lista rolando dentro dele. */
-export function BoardColumn({ title, icon: Icon, tone, count, empty, action, bar, height = 'lg:h-[calc(100vh-15rem)]', dense = false, children }: BoardColumnProps) {
+export function BoardColumn({ title, icon: Icon, tone, count, empty, action, bar, height = 'lg:h-[calc(100vh-15rem)]', dense = false, shortTitle, rows = 1, tiles = false, children }: BoardColumnProps) {
   const colors = BOARD_TONES[tone];
   return (
     <section aria-label={title} className={`board-column flex min-h-[12rem] min-w-0 flex-col overflow-hidden rounded-xl ${colors.body} ${height} lg:min-h-[26rem]`}>
-      <header className={`flex shrink-0 items-center gap-2.5 text-white ${dense ? 'min-h-[42px] px-3 py-1' : 'min-h-[52px] px-4 py-2'} ${colors.header}`}>
-        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-        <h3 className="min-w-0 flex-1 text-lg font-bold leading-tight text-white">{title}</h3>
-        {action}
+      <header className={`flex shrink-0 items-center gap-2.5 text-white ${dense ? 'min-h-[42px] px-3 py-1 lg:gap-2' : 'min-h-[52px] px-4 py-2'} ${colors.header}`}>
+        <Icon className={`h-5 w-5 shrink-0 ${shortTitle ? 'lg:hidden 2xl:block' : ''}`} aria-hidden="true" />
+        <h3 className={`min-w-0 text-lg font-bold leading-tight text-white ${dense ? 'flex-1 lg:flex-none' : 'flex-1'}`}>{shortTitle ? <><span className="lg:hidden">{title}</span><span className="hidden lg:inline">{shortTitle}</span></> : title}</h3>
+        {!dense && action}
         <span className="shrink-0 rounded-md bg-white/20 px-2.5 py-0.5 font-mono text-lg font-bold">{count}</span>
+        {dense && action}
       </header>
       {bar}
       {count === 0
         ? <p className="m-auto max-w-[16rem] p-6 text-center text-sm text-ink-secondary">{empty}</p>
-        : <ul style={{ '--board-bar': colors.bar } as CSSProperties} className={`board-scroll flex-1 overflow-y-auto ${dense ? 'space-y-2 p-2' : 'space-y-3 p-3'}`}>{children}</ul>}
+        : rows > 1
+          ? <div style={{ '--board-bar': colors.bar } as CSSProperties} className="board-scroll flex flex-1 items-start gap-2 overflow-y-auto p-2">{Children.map(children, (row) => <ul className="min-w-0 flex-1 space-y-2">{row}</ul>)}</div>
+          : <ul style={{ '--board-bar': colors.bar } as CSSProperties} className={`board-scroll flex-1 overflow-y-auto ${tiles ? 'grid auto-rows-max grid-cols-2 content-start gap-[7px] p-2' : dense ? 'space-y-2 p-2' : 'space-y-3 p-3'}`}>{children}</ul>}
     </section>
   );
 }

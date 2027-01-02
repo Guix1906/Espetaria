@@ -212,16 +212,16 @@ html:has(.waiter-shell) { overflow: hidden; scrollbar-gutter: auto; overscroll-b
 @media (min-width: 1024px) {
   .app-workspace { margin-left: var(--sidebar-width); }
   .floating-cart { left: var(--sidebar-width); }
-  /* Visão geral do Sanduba: menu em faixa de ícones. Passou o mouse (ou o teclado), abre por cima, sem empurrar as colunas */
-  .menu-slim .app-workspace { margin-left: 60px; }
-  .menu-slim aside.app-sidebar { z-index: 31; width: 60px; overflow: hidden; transition: width 160ms ease 60ms; }
-  html:not([data-deitado]) .menu-slim aside.app-sidebar:hover, .menu-slim aside.app-sidebar:has(:focus-visible) { width: var(--sidebar-width); box-shadow: 12px 0 28px -12px rgb(0 0 0 / 0.5); transition-delay: 220ms; }
-  .menu-slim aside.app-sidebar nav { width: var(--sidebar-width); overflow-x: hidden; }
-  .menu-slim aside.app-sidebar .nav-item { width: 44px; padding-left: 13px; padding-right: 0; }
-  .menu-slim aside.app-sidebar .nav-item > .flex-1, .menu-slim aside.app-sidebar .nav-group-label { opacity: 0; white-space: nowrap; transition: opacity 120ms ease; }
-  .menu-slim aside.app-sidebar .nav-count { position: absolute; left: 25px; top: 0; padding: 0 4px; font-size: 11px; line-height: 15px; border-radius: 8px; background: rgb(228 228 231); color: #111111; }
-  html:not([data-deitado]) .menu-slim aside.app-sidebar:hover .nav-item, .menu-slim aside.app-sidebar:has(:focus-visible) .nav-item { width: 100%; padding-right: 12px; }
-  html:not([data-deitado]) .menu-slim aside.app-sidebar:hover .nav-item > .flex-1, html:not([data-deitado]) .menu-slim aside.app-sidebar:hover .nav-group-label, .menu-slim aside.app-sidebar:has(:focus-visible) .nav-item > .flex-1, .menu-slim aside.app-sidebar:has(:focus-visible) .nav-group-label { opacity: 1; transition-delay: 240ms; }
+  /* Visão geral do Sanduba (02/01): uma barra só e menu no botão de três riscos, para as colunas tomarem a tela */
+  html:not([data-deitado]) .overview-slim--low { --app-topbar-height: 56px; }
+  .overview-slim .app-workspace { margin-left: 0; }
+  .overview-slim aside.app-sidebar { display: none; }
+  /* O menu aberto pelos três riscos cabe inteiro, sem rolar */
+  .dialog-root--navigation nav { padding-top: 8px; padding-bottom: 8px; }
+  .dialog-root--navigation .nav-group + .nav-group { margin-top: 8px; }
+  .dialog-root--navigation .nav-item { padding-top: 0; padding-bottom: 0; min-height: clamp(30px, calc((100dvh - 190px) / var(--nav-count, 14) - 2px), 44px); }
+  .overview-slim .app-topbar #overview-header-search input { height: 38px; color: #ffffff; background: #232326; border-color: #52525b; font-size: 15px; }
+  .overview-slim .app-topbar #overview-header-search input::placeholder { color: #b4b4bb; }
 }
 @media (min-width: 640px) {
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -245,10 +245,7 @@ html:has(.waiter-shell) { overflow: hidden; scrollbar-gutter: auto; overscroll-b
    colunas do tamanho exato do que sobra embaixo do cabeçalho: na Visão geral cabem sem rolar a página. */
 html[data-brand][data-deitado] { --app-topbar-height: 50px; background: #111111; }
 html[data-deitado] .board-column { height: calc(100dvh - var(--app-header-height) - 26px); min-height: 220px; }
-/* A busca do quadro sobe para o vão da barra preta */
-html[data-deitado] .board-search { position: fixed; top: 7px; right: 12px; width: 320px; z-index: 31; }
-html[data-deitado] .board-search ~ * { margin-top: 0 !important; }
-html[data-deitado] #overview-header-actions button { height: 38px; min-height: 0; font-size: 15px; }
+html[data-deitado] #overview-header-actions button { height: 38px; font-size: 15px; padding: 0 12px; }
 * { scrollbar-width: thin; scrollbar-color: rgb(var(--color-line-strong)) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }

@@ -1,4 +1,5 @@
-import { LayoutGrid, MessageCircle } from 'lucide-react';
+import { LayoutGrid, Menu, MessageCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { PanelLogo } from './BrandMark';
 import { BRAND } from '../../lib/brand';
 
@@ -6,27 +7,34 @@ interface TopTabsProps {
   showingWhatsApp?: boolean;
   onSystem?: () => void;
   onWhatsApp?: () => void;
+  /** Visão geral do Sanduba no computador: o menu fica escondido atrás deste botão. */
+  onMenu?: () => void;
+  /** O que mais cabe na barra (busca, avisos e ações da Visão geral). */
+  children?: ReactNode;
 }
 
 /** Faixa do topo: exibe a marca e as abas Sistema / WhatsApp Web no lado esquerdo. */
-export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTabsProps) {
+export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp, onMenu, children }: TopTabsProps) {
   const isSanduba = BRAND.id === 'pontox';
   const hasDesktop = typeof window !== 'undefined' && Boolean(window.pontoDesktop);
   const showTabs = hasDesktop || isSanduba;
 
   return (
-    <nav aria-label="Áreas do sistema" className="app-topbar gap-4">
+    <nav aria-label="Áreas do sistema" className={`app-topbar gap-4 ${onMenu ? 'lg:gap-2.5' : ''}`}>
+      {onMenu && (
+        <button type="button" onClick={onMenu} aria-label="Abrir menu" title="Menu" className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/85 hover:bg-white/10 hover:text-white lg:inline-flex"><Menu className="h-5 w-5" aria-hidden="true" /></button>
+      )}
       {isSanduba ? (
-        <div className="flex shrink-0 items-center gap-3 px-4">
+        <div className={`flex shrink-0 items-center gap-3 px-4 ${onMenu ? 'lg:gap-2 lg:px-0' : ''}`}>
           <div className="shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.55)]">
-            <PanelLogo size={38} />
+            <PanelLogo size={onMenu ? 32 : 38} />
           </div>
           <img
             src="/brand/wordmark-sanduba-do-del.webp"
             alt={BRAND.shortName}
             width={615}
             height={120}
-            className="hidden h-[30px] w-auto shrink-0 select-none object-contain sm:block drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]"
+            className={`hidden w-auto shrink-0 select-none object-contain sm:block drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)] ${onMenu ? 'h-[30px] lg:hidden lg:h-6 xl:block' : 'h-[30px]'}`}
           />
         </div>
       ) : (
@@ -75,6 +83,7 @@ export function TopTabs({ showingWhatsApp = false, onSystem, onWhatsApp }: TopTa
           </button>
         </div>
       )}
+      {children}
     </nav>
   );
 }

@@ -31,6 +31,23 @@ export function useConnectionProblem(): { problem: ConnectionProblem; since: num
 
 const hourOf = (ms: number) => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 
+/** O mesmo aviso dentro da barra preta (Visão geral do Sanduba). O toque tenta de novo. */
+export function ConnectionAlertPill() {
+  const { problem } = useConnectionProblem();
+  const [retrying, setRetrying] = useState(false);
+  if (!problem) return null;
+  const retry = async () => {
+    setRetrying(true);
+    try { await syncService.hydrateAll(); } finally { setRetrying(false); }
+  };
+  return (
+    <button type="button" role="alert" onClick={() => void retry()} disabled={retrying} title="Os pedidos desta tela podem estar desatualizados. Tudo volta sozinho quando a conexão voltar. Toque para tentar agora."
+      className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-rose-600 px-2.5 text-sm font-bold text-white hover:bg-rose-700">
+      <WifiOff className="h-4 w-4" aria-hidden="true" />{retrying ? 'Tentando…' : problem === 'offline' ? 'Sem internet' : 'Sem conexão'}
+    </button>
+  );
+}
+
 /** Faixa vermelha no topo: a tela pode estar mostrando dados velhos ou faltando. */
 export function ConnectionBanner({ className = '' }: { className?: string }) {
   const { problem, since } = useConnectionProblem();
