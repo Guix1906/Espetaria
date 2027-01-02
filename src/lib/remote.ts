@@ -19,7 +19,7 @@ const NETWORK_ERROR = /fetch|network|timeout|connection|abort|load failed/i;
 /** O banco desfez a transação (deadlock entre garçons, tempo esgotado, banco ocupado): repetir é seguro. */
 const RETRY_CODES = new Set(['40P01', '57014', '55P03', 'PGRST000', 'PGRST001', 'PGRST002', 'PGRST003', '502', '503', '504', '520']);
 /** Conflito de versão: o item mudou em outro aparelho. Só atualiza a tela, sem assustar com aviso vermelho. */
-const VERSION_CONFLICT = '40001';
+const VERSION_CONFLICT = new Set(['PT409', '40001']);
 
 const isTransient = (error: RpcError) => RETRY_CODES.has(error.code ?? '') || NETWORK_ERROR.test(error.message ?? '');
 
@@ -70,7 +70,7 @@ export async function callRpc<T = unknown>(
     if (attempt > 0 && alreadyApplied(error)) return { duplicate: true } as T;
 
     logger.error({ context, message: `Falha na operação remota ${fn}`, error });
-    if (error.code !== VERSION_CONFLICT) useRemoteErrorStore.setState({ lastError: friendlyRpcError(fn, error) });
+    if (!VERSION_CONFLICT.has(error.code ?? '')) useRemoteErrorStore.setState({ lastError: friendlyRpcError(fn, error) });
     const { syncService } = await import('./syncService');
     await syncService.hydrateAll();
     return null;

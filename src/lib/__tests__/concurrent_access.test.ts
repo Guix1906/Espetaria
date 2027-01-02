@@ -61,8 +61,8 @@ describe('callRpc com vários aparelhos', () => {
     expect(useRemoteErrorStore.getState().lastError).toContain('Estoque insuficiente');
   });
 
-  it('item alterado em outro aparelho só atualiza a tela, sem aviso vermelho', async () => {
-    db.rpc.mockResolvedValue(fail('40001', 'CONFLITO: versão'));
+  it.each(['PT409', '40001'])('item alterado em outro aparelho (%s) só atualiza a tela, sem aviso vermelho', async (code) => {
+    db.rpc.mockResolvedValue(fail(code, 'CONFLITO: versão'));
     await expect(callRpc('update_order_item_status', {}, 'teste')).resolves.toBeNull();
     expect(useRemoteErrorStore.getState().lastError).toBeNull();
   });
