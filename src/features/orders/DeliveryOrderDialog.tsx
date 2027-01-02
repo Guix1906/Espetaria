@@ -19,7 +19,8 @@ export function DeliveryOrderDialog({ order, onClose, onDelivery }: { order: Del
   const [editing, setEditing] = useState(false);
   const pickup = isPickupOrder(order);
   // Se o pedido sair da produção com a edição aberta, ela continua na tela e o banco explica ao salvar
-  if (editing) return <Suspense fallback={null}><StaffOrderDialog edit={order} onClose={() => setEditing(false)} /></Suspense>;
+  // Salvou: fecha tudo (01/01, pedido do dono). Desistiu: volta para o pedido
+  if (editing) return <Suspense fallback={null}><StaffOrderDialog edit={order} onSent={onClose} onClose={() => setEditing(false)} /></Suspense>;
   const Icon = pickup ? ShoppingBag : Bike;
   return (
     <Dialog label={`Pedido ${order.order_number}`} onClose={onClose} placement="sheet">

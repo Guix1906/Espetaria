@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bike, Check, CheckCircle2, Copy, MessageCircle, Minus, Pencil, Plus, Search, ShoppingBag, Store, Trash2, X, type LucideIcon } from 'lucide-react';
+import { Bike, Minus, Pencil, Plus, Search, ShoppingBag, Store, Trash2, X, type LucideIcon } from 'lucide-react';
 import { Dialog } from '../../components/ui/Dialog';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { extrasFor } from '../../lib/extras';
@@ -98,6 +98,7 @@ export function StaffOrderDialog({
   initialCustomer?: { name?: string; phone?: string };
   edit?: DeliveryOrder;
   comanda?: ComandaTarget;
+  /** Lançou ou salvou. Na comanda vale no lugar do `onClose`: desistir volta para a conta, lançar fecha tudo. */
   onSent?: () => void;
   onClose: () => void;
 }) {
@@ -135,8 +136,6 @@ export function StaffOrderDialog({
   const filled = useRef<Partial<StaffOrderForm> | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<StaffOrderResult | null>(null);
-  const [copied, setCopied] = useState(false);
   // Sem rascunho guardado, os itens que sobraram deste cliente são de outro dia
   useEffect(() => {
     // Rascunho esquecido de outro cliente desta mesa não entra nesta conta
@@ -147,9 +146,9 @@ export function StaffOrderDialog({
     return () => clearCart(CART);
   }, []);
   useEffect(() => {
-    if (!scope || original || done || phoneDigits(form.phone) !== customerPhone) return;
+    if (!scope || original || phoneDigits(form.phone) !== customerPhone) return;
     try { sessionStorage.setItem(DRAFT + scope, JSON.stringify({ at: Date.now(), form })); } catch { /* sem espaço: só não guarda */ }
-  }, [form, done]);
+  }, [form]);
   const set = (change: Partial<StaffOrderForm>) => { setForm((f) => ({ ...f, ...change })); setError(null); };
 
   useEffect(() => {
@@ -253,7 +252,7 @@ export function StaffOrderDialog({
       await new Promise((resolve) => setTimeout(resolve, 0)); // a recusa chega logo depois de sair da fila
       if (refused) throw new Error(useRemoteErrorStore.getState().lastError ?? 'O pedido não foi aceito. Confira os itens e tente de novo.');
       notify(settled ? `Lançado: ${target}. Já foi para a cozinha.` : 'Sem internet agora. O pedido está guardado e sai sozinho quando voltar. Não lance de novo.', settled ? 'success' : 'info');
-      onClose();
+      (onSent ?? onClose)();
     } finally { setSent(null); }
   };
 
@@ -283,29 +282,24 @@ export function StaffOrderDialog({
       }
       const result = data as StaffOrderResult;
       onSent?.();
-      // Lançou (01/01, pedido do dono): a janela não fica aberta em nenhuma forma de pagamento; o aviso do canto conta o que houve.
-      // Só a edição continua mostrando o resultado, porque o cliente não é avisado sozinho
+      // Lançou ou alterou (01/01, pedido do dono): nenhuma janela fica aberta; o aviso do canto conta o que houve.
       const placed = { ...result, total: Number(result.total) };
-      if (original) setDone(placed);
       clearCart(CART);
       orderKey(scope, true);
       try { sessionStorage.removeItem(DRAFT + scope); } catch { /* nada a apagar */ }
       if (form.type === 'LOCAL') void syncService.hydrateAll(); else void useDeliveryStore.getState().pollDeliveryOrders();
-      if (!original) {
-        const url = `${publicAppUrl()}/#/pedido/${placed.id}`;
-        const note = placed.duplicate ? 'Já tinha entrado antes de a internet cair. Confira os itens na lista.'
+      const url = `${publicAppUrl()}/#/pedido/${placed.id ?? original?.id}`;
+      const note = original ? 'O cupom corrigido já foi para a impressora.'
+          : placed.duplicate ? 'Já tinha entrado antes de a internet cair. Confira os itens na lista.'
           : placed.awaiting_payment && placed.id ? undefined
           : form.type === 'LOCAL' ? 'Já foi para a cozinha. Para receber: Salão, aba Consumo local.' : 'Já foi para a cozinha.';
-        usePaymentLinks.getState().add({ id: placed.id ?? `pedido-${placed.order_number}`, orderNumber: placed.order_number, name: form.name, phone: form.phone, total: placed.total, url, note, whatsapp: buildWhatsAppLink(form.phone, customerMessage(form, placed, url)) });
-        onClose();
-      }
+      usePaymentLinks.getState().add({ id: placed.id ?? `pedido-${placed.order_number}`, orderNumber: placed.order_number, name: form.name, phone: form.phone, total: placed.total, url, note, edited: !!original, whatsapp: buildWhatsAppLink(form.phone, customerMessage(form, placed, url, !!original)) });
+      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível lançar o pedido.');
     } finally { setSending(false); }
   };
 
-  // Consumo no local é comanda: não tem página de acompanhamento
-  const link = done?.id && form.type !== 'LOCAL' ? `${publicAppUrl()}/#/pedido/${done.id}` : null;
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
 
@@ -319,30 +313,12 @@ export function StaffOrderDialog({
 
   return (
     <Dialog label={comanda ? `Lançar itens: ${target}` : original ? `Editar pedido ${original.order_number}` : 'Novo pedido'} onClose={() => void close()}>
-      <div data-pedido-painel={done ? undefined : ''} className="dialog-panel flex h-full w-full max-w-[1440px] flex-col !overflow-hidden">
+      <div data-pedido-painel="" className="dialog-panel flex h-full w-full max-w-[1440px] flex-col !overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 lg:py-1.5">
           <div className="min-w-0 lg:flex lg:items-baseline lg:gap-3"><h2 className="font-semibold text-ink lg:shrink-0">{comanda ? `Lançar itens · ${target}` : original ? `Editar pedido #${original.order_number}` : 'Novo pedido'}</h2><p className="truncate text-sm text-ink-muted">{comanda ? [local ? 'Consumo local' : customer, 'Soma na conta que já está aberta'].filter(Boolean).join(' · ') : original ? 'Ao salvar, sai na impressora o cupom corrigido.' : 'Para lançar o que o cliente pediu pelo WhatsApp ou telefone.'}</p></div>
           <button type="button" onClick={() => void close()} className="btn-ghost h-11 w-11 shrink-0 px-0 lg:h-9 lg:!min-h-0" aria-label="Fechar"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
 
-        {done ? (
-          <div className="flex-1 overflow-y-auto p-5">
-            <div className="mx-auto max-w-lg space-y-4 py-6 text-center" role="status">
-              <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-700" aria-hidden="true" />
-              <h3 className="font-semibold text-ink">Pedido #{done.order_number} alterado</h3>
-              <p className="text-ink-secondary">O cupom corrigido já foi para a impressora. O total agora é {formatBRL(done.total)}.</p>
-              <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                <a className="btn-secondary min-h-[48px] px-4" href={buildWhatsAppLink(form.phone, customerMessage(form, done, link, true))} target="_blank" rel="noreferrer">
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />Avisar no WhatsApp</a>
-                {link && <button type="button" className="btn-secondary min-h-[48px] px-4" onClick={() => { void navigator.clipboard?.writeText(link).then(() => setCopied(true)); }}>
-                  {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}{copied ? 'Link copiado' : 'Copiar o link'}</button>}
-              </div>
-              <div className="flex justify-center gap-2 border-t border-line pt-4">
-                <button type="button" className="btn-ghost" onClick={onClose}>Fechar</button>
-              </div>
-            </div>
-          </div>
-        ) : (
           <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_480px] xl:grid-cols-[minmax(0,1fr)_540px] lg:overflow-hidden">
             {/* Cardápio: no computador as categorias ficam em coluna à esquerda e os itens em uma linha (30/12, pedido do dono) */}
             <section aria-label="Cardápio" className="flex min-h-0 flex-col border-b border-line p-4 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-3 lg:gap-y-2.5 lg:border-b-0 lg:border-r lg:py-3">
@@ -487,7 +463,6 @@ export function StaffOrderDialog({
               </div>
             </section>
           </div>
-        )}
       </div>
 
       {picking && sizesOf(picking.product).length > 0 && (

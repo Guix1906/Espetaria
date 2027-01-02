@@ -7,6 +7,8 @@ import { useLinkNotice, type LinkNotice } from './useLinkNotice';
 
 /** Deu certo: some sozinho. Não saiu: fica até alguém resolver, senão o cliente nunca recebe o link. */
 const SENT_MS = 6000;
+/** Pedido alterado: tempo para a operadora tocar em "Avisar no WhatsApp". */
+const EDITED_MS = 15000;
 
 export function PaymentLinkCard({ link, notice, onClose }: { link: PaymentLink; notice: LinkNotice; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
@@ -18,11 +20,12 @@ export function PaymentLinkCard({ link, notice, onClose }: { link: PaymentLink; 
       <div className="flex items-start gap-2.5">
         <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${notice === 'SENT' ? 'text-emerald-700' : manual ? 'text-amber-700' : 'animate-spin text-ink-muted'}`} aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold leading-snug text-ink">Pedido #{link.orderNumber} · {first} · {formatBRL(link.total)}</p>
+          <p className="text-[15px] font-semibold leading-snug text-ink">Pedido #{link.orderNumber}{link.edited ? ' alterado' : ''} · {first} · {formatBRL(link.total)}</p>
           <p className="text-sm leading-snug text-ink-secondary">{link.note ?? (notice === 'SENT' ? `Link de pagamento enviado no WhatsApp ${maskPhoneInput(link.phone)}.` : manual ? 'O link de pagamento não saiu sozinho. Mande pelo botão.' : 'Enviando o link de pagamento...')}</p>
         </div>
         <button type="button" onClick={onClose} aria-label={`Fechar o aviso do pedido ${link.orderNumber}`} className="-mr-1 -mt-1 flex h-9 !min-h-0 w-9 !min-w-0 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted"><X className="h-4 w-4" aria-hidden="true" /></button>
       </div>
+      {link.edited && <a href={link.whatsapp} target="_blank" rel="noreferrer" onClick={onClose} className="btn-secondary mt-2.5 min-h-[44px] w-full px-3"><MessageCircle className="h-4 w-4" aria-hidden="true" />Avisar no WhatsApp</a>}
       {manual && (
         <div className="mt-2.5 flex gap-2">
           <a href={link.whatsapp} target="_blank" rel="noreferrer" className="btn-primary min-h-[44px] flex-1 px-3"><MessageCircle className="h-4 w-4" aria-hidden="true" />Mandar o link</a>
@@ -40,7 +43,7 @@ function Watched({ link }: { link: PaymentLink }) {
   const close = () => usePaymentLinks.getState().remove(link.id);
   useEffect(() => {
     if (notice !== 'SENT') return undefined;
-    const timer = window.setTimeout(close, SENT_MS);
+    const timer = window.setTimeout(close, link.edited ? EDITED_MS : SENT_MS);
     return () => window.clearTimeout(timer);
   }, [notice]); // eslint-disable-line react-hooks/exhaustive-deps
   return <PaymentLinkCard link={link} notice={notice} onClose={close} />;
@@ -51,7 +54,7 @@ export function PaymentLinkNotices({ onLaunched }: { /** Lançou um pedido: volt
   const links = usePaymentLinks((s) => s.links);
   const launched = useRef(onLaunched);
   launched.current = onLaunched;
-  useEffect(() => usePaymentLinks.subscribe((now, before) => { if (now.links.length > before.links.length) launched.current(); }), []);
+  useEffect(() => usePaymentLinks.subscribe((now, before) => { if (now.launched !== before.launched) launched.current(); }), []);
   if (!links.length) return null;
   return <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 space-y-2 sm:left-auto sm:w-[380px]">{links.map((link) => <Watched key={link.id} link={link} />)}</div>;
 }

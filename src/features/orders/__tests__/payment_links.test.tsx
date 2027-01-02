@@ -22,6 +22,23 @@ describe('aviso do link de pagamento depois de lançar', () => {
     expect(html).not.toContain('ink de pagamento');
   });
 
+  it('pedido alterado: avisa no canto, com o botão para contar ao cliente', () => {
+    const html = renderToStaticMarkup(<PaymentLinkCard link={{ ...link, note: 'O cupom corrigido já foi para a impressora.', edited: true }} notice="SENT" onClose={() => {}} />);
+    expect(html).toContain('Pedido #42 alterado');
+    expect(html).toContain('Avisar no WhatsApp');
+    expect(html).not.toContain('Mandar o link');
+  });
+
+  it('lançar (entrega ou mesa) volta para a Visão geral; alterar um pedido não troca de tela', () => {
+    const { add, finish, remove } = usePaymentLinks.getState();
+    const at = () => usePaymentLinks.getState().launched;
+    const start = at();
+    add({ ...link, edited: true }); expect(at()).toBe(start);
+    add(link); expect(at()).toBe(start + 1);
+    finish(); expect(at()).toBe(start + 2);
+    remove('p1'); expect(at()).toBe(start + 2);
+  });
+
   it('guarda um aviso por pedido, sem repetir', () => {
     const { add, remove } = usePaymentLinks.getState();
     add(link); add({ ...link, total: 50 }); add({ ...link, id: 'p2' });

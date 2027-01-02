@@ -9,6 +9,7 @@ import { formatBRL, formatDoneness } from '../../lib/formatters';
 import { getProductAvailability, getStockLevel, productFlavors, type StockLevel } from '../../lib/productAvailability';
 import { pairCombos, remainingFor } from '../../lib/comboStock';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { usePaymentLinks } from '../orders/paymentLinks';
 import { useCartStore } from '../../stores/useCartStore';
 import { useStockStore } from '../../stores/useStockStore';
 import { useTableStore } from '../../stores/useTableStore';
@@ -118,7 +119,9 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
   const panel = !dedicated && BRAND.id === 'pontox';
   const [launching, setLaunching] = useState(panel && !directBill);
   const launchItems = () => { showMenu(); setLaunching(true); };
-  /** Terminou ou desistiu: volta para a conta; mesa sem nada lançado (ou já encerrada) volta para as mesas. */
+  /** Lançou (01/01, pedido do dono): nenhuma janela fica aberta e a tela volta para a Visão geral. */
+  const launched = () => { setLaunching(false); onBackToTables(); usePaymentLinks.getState().finish(); };
+  /** Desistiu: volta para a conta; mesa sem nada lançado (ou já encerrada) volta para as mesas. */
   const backToBill = () => {
     setLaunching(false);
     const { tabs: current, getTabOrderItems } = useTableStore.getState();
@@ -719,7 +722,7 @@ export function WaiterOrderPad({ table, onBackToTables, dedicated = false, onTab
       <WaiterCartDrawer table={table} isOpen={isCartDrawerOpen} onClose={() => setIsCartDrawerOpen(false)} onSuccess={afterSend} />
       {panel && launching && activeTab && (
         <Suspense fallback={null}>
-          <StaffOrderDialog key={activeTab.id} onClose={backToBill}
+          <StaffOrderDialog key={activeTab.id} onClose={backToBill} onSent={launched}
             comanda={{ table, tab: activeTab, items: useTableStore.getState().getTabOrderItems(activeTab.id), onRelease: local ? undefined : () => void releaseTable() }} />
         </Suspense>
       )}
