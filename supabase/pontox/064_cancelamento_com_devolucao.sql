@@ -1,7 +1,7 @@
 -- 064 (01/01, SÓ no Sanduba, pedido do dono): pedido pago pelo Mercado Pago e cancelado em até 1 hora do pagamento tem o
 -- dinheiro devolvido sozinho.
 --  * O CLIENTE cancela pela página do pedido, só enquanto está em preparo: pronto ou na rua não (receberia o lanche e o dinheiro).
---  * A EQUIPE cancelando dentro da mesma 1 hora também devolve. Depois disso continua o aviso "Devolver pagamento".
+--  * A EQUIPE cancelando dentro da mesma 1 hora também devolve. Completou 1 hora, não devolve mais.
 --  * Quem fala com o Mercado Pago é a função pagamento-online; aqui fica a fila (`online_refunds`), uma linha por pedido.
 --  * Confirmada a devolução, o cliente recebe um WhatsApp (evento REFUNDED).
 --  * Cancelamentos de antes desta migração não entram na fila.
