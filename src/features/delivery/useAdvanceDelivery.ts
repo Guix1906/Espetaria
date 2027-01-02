@@ -19,6 +19,16 @@ export function useNewOnTop(newest: string | undefined, enabled: boolean) {
   }, [newest, enabled]);
 }
 
+/** Cartão que sai do lugar (foi para "Na rua", outro aparelho confirmou) puxa os de baixo: o toque desse instante não vale. Entrar no fim não mexe em ninguém. */
+export function useSteadyOrder(ids: string[], enabled: boolean) {
+  const key = ids.map((id) => `${id},`).join('');
+  const seen = useRef(key);
+  useLayoutEffect(() => {
+    if (enabled && !key.startsWith(seen.current)) allowTap.moved(Date.now());
+    seen.current = key;
+  }, [key, enabled]);
+}
+
 /** Leva o pedido para a próxima etapa. Na saída para entrega pergunta quem leva (no Sanduba sai direto, pedido do dono, 21/12). */
 export function useAdvanceDelivery() {
   const { requestText, notify } = useFeedback();

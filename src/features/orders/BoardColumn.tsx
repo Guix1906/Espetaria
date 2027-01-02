@@ -33,6 +33,11 @@ interface BoardColumnProps {
   children?: ReactNode;
 }
 
+/** Título de um grupo dentro da lista de cartões. */
+export function GroupTitle({ title, count }: { title: string; count: number }) {
+  return <li className="flex items-center gap-2 pt-0.5 text-[15px] font-bold leading-tight text-ink">{title}<span className="rounded-sm bg-white px-1.5 font-mono text-sm">{count}</span></li>;
+}
+
 /** Um quadro: cabeçalho colorido com a contagem e a lista rolando dentro dele. */
 export function BoardColumn({ title, icon: Icon, tone, count, empty, action, bar, height = 'lg:h-[calc(100vh-15rem)]', dense = false, shortTitle, sides, tiles = false, children }: BoardColumnProps) {
   const colors = BOARD_TONES[tone];

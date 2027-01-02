@@ -1,5 +1,5 @@
 import { ArrowRight, Bike, CheckCheck, ChefHat, ChevronRight, Clock3, MapPin, MessageSquareText, PackageCheck, Search, ShoppingBag, UtensilsCrossed, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFeedback } from '../../components/ui/FeedbackProvider';
 import { StatusTag } from '../../components/ui/StatusTag';
@@ -20,14 +20,14 @@ import { useTableStore } from '../../stores/useTableStore';
 import type { DeliveryOrder, Tab } from '../../types/domain';
 import type { MeatDoneness } from '../../types/enums';
 import { useConfirmReceived } from '../cashier/confirmReceived';
-import { allowTap, useAdvanceDelivery, useNewOnTop } from '../delivery/useAdvanceDelivery';
-import { BOARD_TONES, BoardColumn, type BoardTone } from './BoardColumn';
+import { allowTap, useAdvanceDelivery, useNewOnTop, useSteadyOrder } from '../delivery/useAdvanceDelivery';
+import { BOARD_TONES, BoardColumn, GroupTitle, type BoardTone } from './BoardColumn';
 import type { ActiveTab } from '../../components/layout/navigation';
 import { NewOrderButton } from './NewOrderButton';
 import { useLineNumbers } from './useLineNumbers';
 import { useMinWidth } from './useMinWidth';
 import { DeliveryOrderDialog } from './DeliveryOrderDialog';
-import { byReadyTime, byTableNeed, clientNotice, deadline, isReadyColumn, newestFirst, nextStep, orderFlags, orderStage, readyWait, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
+import { byReadyTime, byTableNeed, clientNotice, deadline, isReadyColumn, newestFirst, nextStep, orderFlags, orderStage, readyGroups, readyWait, sendLabel, servedByBill, withAdditions, type TableNeed } from './orderBoard';
 
 const LEVEL = {
   ok: { bar: 'bg-emerald-600', text: 'text-emerald-700', chip: 'bg-emerald-50 text-emerald-800' },
@@ -244,7 +244,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
   const inStage = (stage: string) => deliveries.filter((o) => orderStage(o.status) === stage);
   const awaiting = inStage('awaiting');
-  // Quem saiu não muda de lugar: se mudasse, outro botão pararia embaixo do dedo
+  // Sabor da Carne: quem saiu não muda de lugar. Sanduba: desce para "Na rua" (readyGroups)
   const ready = deliveries.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
   const tableRows = tabRows.filter((r) => r.stage === 'tables');
 
@@ -301,6 +301,8 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
     return { title, count: cards.length, empty, cards: cards.map((p) => p.card()) };
   };
   useNewOnTop(production[0]?.latest, sanduba);
+  const groups = readyGroups(ready);
+  useSteadyOrder(groups.flatMap((g) => g.orders.map((o) => o.id)), sanduba);
   // O mais novo fica em cima, então o atrasado pode estar lá embaixo: o aviso do cabeçalho leva até ele
   const late = desktop ? production.filter((p) => deadline(p.since, p.limit, now).level === 'late').length : 0;
   const showLate = () => {
@@ -478,7 +480,7 @@ export function OrdersBoard({ now, openTabs, tabInfo, activeDeliveries, go, goTa
           {!splitProduction && production.map((p) => p.card())}
         </BoardColumn>
         <BoardColumn dense={sanduba} height={columnHeight} title="Prontos para entrega" icon={PackageCheck} tone="ready" shortTitle={sanduba ? 'Prontos' : undefined} action={desktop && readyBar} bar={!desktop && readyBar} count={ready.length} empty={term ? 'Nada encontrado aqui.' : 'Toque em "Mandar para entrega" na produção e o pedido vem para cá.'}>
-          {ready.map((o) => orderCard(o, 'ready'))}
+          {sanduba ? groups.map((g) => <Fragment key={g.title}><GroupTitle title={g.title} count={g.orders.length} />{g.orders.map((o) => orderCard(o, 'ready'))}</Fragment>) : ready.map((o) => orderCard(o, 'ready'))}
         </BoardColumn>
         <BoardColumn dense={sanduba} height={columnHeight} title="Mesas" icon={UtensilsCrossed} tone="neutral" tiles={desktop} count={sanduba ? summaryRows.length : tableRows.length} empty={term ? 'Nada encontrado aqui.' : sanduba ? 'Nenhuma mesa aberta.' : 'Nenhuma mesa servida ou esperando a conta.'}>
           {sanduba ? summaryRows.map(tableSummary) : tableRows.map((r) => tabCard(r, 'neutral'))}

@@ -150,12 +150,12 @@ import { RefundNotices } from './RefundNotices';
 import { useCancelDeliveryOrder } from './useCancelDeliveryOrder';
 import { useReprintDelivery } from '../orders/useReprintDelivery';
 import { isEditableOrder } from '../orders/staffOrder';
-import { useAdvanceDelivery, useNewOnTop } from './useAdvanceDelivery';
+import { useAdvanceDelivery, useNewOnTop, useSteadyOrder } from './useAdvanceDelivery';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
-import { BoardColumn } from '../orders/BoardColumn';
+import { BoardColumn, GroupTitle } from '../orders/BoardColumn';
 import { NewOrderButton } from '../orders/NewOrderButton';
 import { DriverLinkButton } from '../courier/DriverLinkButton';
-import { byReadyTime, isReadyColumn, newestFirst, orderStage, sendLabel } from '../orders/orderBoard';
+import { byReadyTime, isReadyColumn, newestFirst, orderStage, readyGroups, sendLabel } from '../orders/orderBoard';
 import { useShiftStore } from '../../stores/useShiftStore';
 import { KDSElapsedTimer, LEVEL_STRIP, useNow } from '../kds/KDSElapsedTimer';
 
@@ -441,6 +441,8 @@ export const DeliveryManagementView: React.FC = () => {
   const readyOrders = boardOrders.filter((o) => isReadyColumn(o.status)).sort(byReadyTime);
   const productionOrders = BRAND.id === 'pontox' ? inStage('production').sort((a, b) => newestFirst(a.created_at, b.created_at)) : inStage('production');
   useNewOnTop(productionOrders[0]?.created_at, BRAND.id === 'pontox');
+  const outGroups = readyGroups(readyOrders);
+  useSteadyOrder(outGroups.flatMap((g) => g.orders.map((o) => o.id)), BRAND.id === 'pontox');
   const finishAll = async () => {
     const out = inStage('out');
     const ok = await confirm({ title: 'Finalizar entregas', message: `Marcar como entregues os pedidos que já saíram: ${out.map((o) => `#${o.order_number}`).join(', ')}?`, confirmText: 'Finalizar' });
@@ -545,7 +547,7 @@ export const DeliveryManagementView: React.FC = () => {
             title="Prontos para entrega" icon={PackageCheck} tone="ready" count={readyOrders.length} empty="Os pedidos mandados pela produção aparecem aqui."
             action={canCancel && inStage('out').length > 0 && <button type="button" onClick={() => void finishAll()} className="min-h-[40px] rounded-md border border-white/70 px-3 text-sm font-semibold text-white hover:bg-white/15">Finalizar os que saíram</button>}
           >
-            {readyOrders.map(renderCard)}
+            {BRAND.id === 'pontox' ? outGroups.map((g) => <React.Fragment key={g.title}><GroupTitle title={g.title} count={g.orders.length} />{g.orders.map(renderCard)}</React.Fragment>) : readyOrders.map(renderCard)}
           </BoardColumn>
         </div>
       ) : filteredOrders.length === 0 ? (

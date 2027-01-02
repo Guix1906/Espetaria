@@ -53,6 +53,18 @@ const NEED_ORDER: Record<TableNeed, number> = { received: 0, bill: 1, ready: 2, 
 /** Coluna Mesas do Sanduba: quem precisa de alguém agora fica em cima (pagou, pediu a conta, item pronto); o resto por número. */
 export const byTableNeed = (a: { need: TableNeed; number: number }, b: { need: TableNeed; number: number }) => NEED_ORDER[a.need] - NEED_ORDER[b.need] || a.number - b.number;
 
+/**
+ * Coluna de prontos do Sanduba (02/01, aprovado pelo dono; substitui a regra de 21/12 de não mudar de lugar): em cima quem ainda
+ * espera, o mais antigo primeiro; embaixo quem já saiu, na ordem da saída. O toque no instante da mudança não vale (`useSteadyOrder`).
+ */
+export function readyGroups<O extends Pick<DeliveryOrder, 'status' | 'ready_at' | 'created_at' | 'dispatched_at'>>(orders: O[]): { title: string; orders: O[] }[] {
+  const left = (o: O) => Date.parse(o.dispatched_at ?? '') || Infinity;
+  return [
+    { title: 'Esperando sair', orders: orders.filter((o) => orderStage(o.status) === 'ready').sort(byReadyTime) },
+    { title: 'Na rua', orders: orders.filter((o) => orderStage(o.status) === 'out').sort((a, b) => (left(a) === left(b) ? byReadyTime(a, b) : left(a) - left(b))) },
+  ].filter((g) => g.orders.length > 0);
+}
+
 const REPEAT_MS = 700;
 const CONFIRM_AFTER_MS = 3000;
 /**

@@ -11,6 +11,7 @@ vi.mock('../useMinWidth', () => ({ useMinWidth: () => true }));
 const { FeedbackProvider } = await import('../../../components/ui/FeedbackProvider');
 const { useTableStore } = await import('../../../stores/useTableStore');
 const { OrdersBoard } = await import('../OrdersBoard');
+const { readyGroups } = await import('../orderBoard');
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60000).toISOString();
@@ -32,6 +33,15 @@ describe('Visão geral do Sanduba no computador', () => {
     expect(titles(menu)).toEqual(['#1', '#2', 'Consumo local', '#3']);
     expect(titles(tables)).toEqual(['Mesa 05']);
     expect(menu.split('data-late=').length - 1).toBe(1);
+  });
+
+  it('prontos: quem espera em cima, o mais antigo primeiro; quem saiu embaixo, na ordem da saída', () => {
+    const o = (id: string, status: string, ready: number, out?: number) => ({ id, status, created_at: ago(90), ready_at: ago(ready), dispatched_at: out === undefined ? null : ago(out) }) as never;
+    const list = [o('rua2', 'OUT_FOR_DELIVERY', 50, 5), o('novo', 'READY', 2), o('rua1', 'OUT_FOR_DELIVERY', 20, 15), o('velho', 'READY', 22), o('agora', 'OUT_FOR_DELIVERY', 60)];
+    expect(readyGroups<{ id: string } & Parameters<typeof readyGroups>[0][number]>(list).map((g) => [g.title, g.orders.map((x) => x.id)])).toEqual([['Esperando sair', ['velho', 'novo']], ['Na rua', ['rua1', 'rua2', 'agora']]]);
+    expect(readyGroups([])).toEqual([]);
+    expect(column('Prontos para entrega')).toContain('Esperando sair');
+    expect(column('Prontos para entrega')).not.toContain('Na rua');
   });
 
   it('os botões de entrega ficam dentro do cabeçalho, uma vez só', () => {
